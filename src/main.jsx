@@ -157,11 +157,35 @@ function UploadPanel({supabase,session,membership}) {
       const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha}).limit(1);
       if(dupErr) throw dupErr;
       if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
-      const workbook=XLSX.read(bytes,{type:'array',cellDates:true});
-      const sheetName=workbook.SheetNames[0];
-      if(!sheetName) throw new Error('文件中没有可读取的工作表。');
-      const sheet=workbook.Sheets[sheetName];
-      const rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:false});
+      let workbook;
+      let sheetName;
+      let rows;
+      if(ext==='csv'){
+        const hasUtf8Bom=bytes.length>=3 && bytes[0]===0xef && bytes[1]===0xbb && bytes[2]===0xbf;
+        let csvText='';
+        if(hasUtf8Bom){
+          csvText=new TextDecoder('utf-8').decode(bytes);
+        }else{
+          try{csvText=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+          catch{csvText=new TextDecoder('gb18030').decode(bytes);}
+        }
+        const firstLine=csvText.split(/\r?\n/,1)[0]||'';
+        const tabs=(firstLine.match(/\t/g)||[]).length;
+        const commas=(firstLine.match(/,/g)||[]).length;
+        const delimiter=tabs>commas?'\t':',';
+        workbook=XLSX.read(csvText,{type:'string',FS:delimiter,cellDates:true});
+        sheetName=workbook.SheetNames[0];
+        if(!sheetName) throw new Error('CSV 文件中没有可读取的数据。');
+        const sheet=workbook.Sheets[sheetName];
+        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:false});
+        rows=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>key.trim()!=='')));
+      }else{
+        workbook=XLSX.read(bytes,{type:'array',cellDates:true});
+        sheetName=workbook.SheetNames[0];
+        if(!sheetName) throw new Error('文件中没有可读取的工作表。');
+        const sheet=workbook.Sheets[sheetName];
+        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:false});
+      }
       if(!rows.length) throw new Error('首个工作表没有可读取的数据行。');
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k),v instanceof Date?v.toISOString():v])));
       const path='raw/'+session.user.id+'/'+sha+'.'+ext;
