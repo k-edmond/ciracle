@@ -21,6 +21,7 @@ function App() {
   const [error, setError] = useState('');
   const [report, setReport] = useState(null);
   const [reportState, setReportState] = useState('idle');
+  const [platformRows, setPlatformRows] = useState([]);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -48,15 +49,47 @@ function App() {
   useEffect(() => {
     let alive = true;
     async function loadReport() {
-      if (!supabase || !session || !membership || membership.denied) { setReport(null); return; }
+      if (!supabase || !session || !membership || membership.denied) { setReport(null); setPlatformRows([]); return; }
       setReportState('loading');
       const { data, error: queryError } = await supabase.from('weekly_batches')
         .select('id, week_start, week_end, period_type, status, totals_json')
         .eq('period_type', 'monthly').eq('status', 'confirmed')
         .order('week_end', { ascending: false }).limit(1).maybeSingle();
       if (!alive) return;
-      if (queryError) { setReportState('error'); setError('报表读取失败：' + queryError.message); }
-      else { setReport(data || null); setReportState(data ? 'ready' : 'empty'); }
+      if (queryError) { setReportState('error'); setError('报表读取失败：' + queryError.message); return; }
+      setReport(data || null);
+      if (!data) { setPlatformRows([]); setReportState('empty'); return; }
+      const [{ data: lines, error: linesError }, { data: gifts, error: giftsError }] = await Promise.all([
+        supabase.from('sales_lines').select('platform, quantity, source_amount, refund_amount, adjusted_amount').eq('batch_id', data.id),
+        supabase.from('gift_lines').select('platform, quantity').eq('batch_id', data.id)
+      ]);
+      if (!alive) return;
+      if (linesError || giftsError) {
+        setPlatformRows([]);
+        setError('平台明细读取失败：' + (linesError?.message || giftsError?.message));
+      } else {
+        const grouped = {};
+        for (const row of (lines || [])) {
+          const key = String(row.platform || '').toLowerCase();
+          if (!grouped[key]) grouped[key] = { platform: key, rows: 0, qty: 0, amount: 0, refunds: 0, adjusted: 0, gifts: 0 };
+          grouped[key].rows += 1;
+          grouped[key].qty += Number(row.quantity || 0);
+          grouped[key].amount += Number(row.source_amount || 0);
+          grouped[key].refunds += Number(row.refund_amount || 0);
+          grouped[key].adjusted += Number(row.adjusted_amount || 0);
+        }
+        for (const row of (gifts || [])) {
+          const key = String(row.platform || '').toLowerCase();
+          if (!grouped[key]) grouped[key] = { platform: key, rows: 0, qty: 0, amount: 0, refunds: 0, adjusted: 0, gifts: 0 };
+          grouped[key].gifts += Number(row.quantity || 0);
+        }
+        setPlatformRows(Object.values(grouped).sort((a,b) => (b.adjusted || 0) - (a.adjusted || 0)));
+        const detailTotal = Object.values(grouped).reduce((sum, row) => sum + row.adjusted, 0);
+        if (Math.abs(detailTotal - Number(data.totals_json?.adjusted || 0)) > 0.02) {
+          setError('提示：平台明细合计与月报总额存在差异，平台明细暂按原始批次展示，请以确认月报总额为准。');
+        }
+      }
+      setReportState('ready');
     }
     loadReport();
     return () => { alive = false; };
@@ -83,7 +116,7 @@ function App() {
       <section className="status"><span className="dot ok"></span><div><b>数据库已连接 · 已验证成员权限</b><p>仅显示已确认的月度报表；历史原始上传记录保持不变。</p></div></section>
       <section className="section-head"><div><h2>最新确认月报</h2><p>{report ? report.week_start + ' 至 ' + report.week_end : '尚无可显示的月度报表'}</p></div><span className="tag">{report?.id || (reportState === 'loading' ? '读取中' : '等待数据')}</span></section>
       {report ? <><div className="metrics"><Metric label="商品销售额" value={'¥' + money(totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥' + money(totals.refunds)} hint="退款及退货金额"/><Metric label="销售净额" value={'¥' + money(totals.adjusted)} hint="销售额扣除退款及调整"/><Metric label="商品销量" value={count(totals.qty)} hint="商品销售件数"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(totals.gifts)} hint="独立统计，不计入商品销量"/><Metric label="其他调整" value={'¥' + money(totals.adjustments)} hint="按已确认报表记录"/></div></> : <div className="empty-panel">{reportState === 'loading' ? '正在读取已确认的月度报表…' : reportState === 'error' ? '报表读取异常，请检查数据权限。' : '数据库中暂无已确认的月度报表。'}</div>}
-      <section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>平台维度明细将在完成统一口径核验后开放</p></div><span className="tag">数据口径校验中</span></div><div className="platforms">{Object.entries(platformNames).map(([key,name])=><div className="platform" key={key}><b>{name}</b><strong>—</strong><small>平台明细待核验</small></div>)}</div></section>
+      <section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>仅统计当前确认月报对应批次的原始商品明细</p></div><span className="tag">{platformRows.length ? '批次明细' : '暂无明细'}</span></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">当前月报批次没有可读取的平台明细。</div>}</section>
       <section className="panel"><div className="panel-head"><div><h2>统一数据规则</h2><p>经营报表统计原则</p></div></div><div className="rules"><div><b>重复数据</b><span>同一来源、同一期间仅选一个有效版本，原始上传记录保留。</span></div><div><b>非商品收入</b><span>952765037457 归类为会员注册收入，不计入商品销售额、销量及赠品。</span></div><div><b>产品编码</b><span>英文编码不区分大小写，f-31 与 F-31 视为同一产品。</span></div><div><b>期间汇总</b><span>周、月、年报表基于原始订单明细重算，不叠加重叠快照。</span></div></div></section>
       {error && <div className="error inline-error">{error}</div>}<footer>内部经营管理报表 · CIRACLE</footer>
     </main>
