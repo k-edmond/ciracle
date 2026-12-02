@@ -36,7 +36,7 @@ function App() {
       setLoading(true); setError('');
       const { data, error: memberError } = await supabase.from('app_users').select('display_name, role, is_active').eq('user_id', session.user.id).maybeSingle();
       if (!alive) return;
-      if (memberError) setError('无法验证成员权限：' + memberError.message);
+      if (memberError) { setError('无法验证成员权限：' + memberError.message); setMembership({ denied: true }); }
       else if (!data || !data.is_active) setMembership({ denied: true });
       else setMembership(data);
       setLoading(false);
