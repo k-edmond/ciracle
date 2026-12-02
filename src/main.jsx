@@ -20,6 +20,11 @@ function parsePlatformDate(value) {
     return y>=2000&&y<=2100?y+'-'+m+'-'+d:null;
   }
   if (typeof value === 'number' && Number.isFinite(value)) {
+    if (Number.isInteger(value) && value>=20000101 && value<=21001231) {
+      const s=String(value),y=Number(s.slice(0,4)),mo=Number(s.slice(4,6)),d=Number(s.slice(6,8));
+      const dt=new Date(Date.UTC(y,mo-1,d));
+      return y>=2000&&y<=2100&&dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d ? s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8) : null;
+    }
     if (value < 1 || value > 100000) return null;
     const p=XLSX.SSF.parse_date_code(value);
     if (!p || !p.y || !p.m || !p.d) return null;
@@ -27,6 +32,11 @@ function parsePlatformDate(value) {
   }
   const s=String(value).trim();
   if (!s) return null;
+  if (/^\d{8}$/.test(s)) {
+    const y=Number(s.slice(0,4)),mo=Number(s.slice(4,6)),d=Number(s.slice(6,8));
+    const dt=new Date(Date.UTC(y,mo-1,d));
+    return y>=2000&&y<=2100&&dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d ? s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8) : null;
+  }
   const serial=Number(s);
   if (/^\d{4,6}(\.\d+)?$/.test(s) && serial>=1 && serial<=100000) return parsePlatformDate(serial);
   let m=s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})\s*日?(?:[T\s].*)?$/);
