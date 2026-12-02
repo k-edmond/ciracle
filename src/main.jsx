@@ -192,7 +192,7 @@ function UploadPanel({supabase,session,membership}) {
       const bytes=await file.arrayBuffer();
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:2}).limit(1);
+      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:3}).limit(1);
       if(dupErr) throw dupErr;
       if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
       let workbook;
@@ -227,14 +227,14 @@ function UploadPanel({supabase,session,membership}) {
       if(!rows.length) throw new Error('首个工作表没有可读取的数据行。');
       const dateInfo=extractPlatformDates(rows,platform);
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
-      const path='raw/'+session.user.id+'/'+sha+'.v2.'+ext;
+      const path='raw/'+session.user.id+'/'+sha+'.v3.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
         file_name:file.name,storage_path:path,source_platform:platform,
         reporting_period_start:dateInfo.period_start,reporting_period_end:dateInfo.period_end,
         uploaded_by:session.user.id,status:'uploaded',
-        metadata:{sha256:sha,parser_version:2,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive'}
+        metadata:{sha256:sha,parser_version:3,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive'}
       }).select('id').single();
       if(sourceErr) throw sourceErr;
       const {data:batch,error:batchErr}=await supabase.from('import_batches').insert({
