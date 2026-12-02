@@ -29,8 +29,8 @@ function parsePlatformDate(value) {
   if (!s) return null;
   const serial=Number(s);
   if (/^\d{4,6}(\.\d+)?$/.test(s) && serial>=1 && serial<=100000) return parsePlatformDate(serial);
-  let m=s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})\s*日?(?:\s.*)?$/);
-  if (!m) m=s.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\s.*)?$/);
+  let m=s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})\s*日?(?:[T\s].*)?$/);
+  if (!m) m=s.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:[T\s].*)?$/);
   if (!m) return null;
   const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
   const dt=new Date(Date.UTC(y,mo-1,d));
