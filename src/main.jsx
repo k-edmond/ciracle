@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
+import { suggestFields } from './lib/import-engine.ts';
+import { buildMappingOverrides, dateKey, parsePlatformFile, previewPlatformImport } from './lib/import-preview.js';
 import './style.css';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -184,12 +186,43 @@ function UploadPanel({supabase,session,membership}) {
   const [message,setMessage]=useState('');
   const [err,setErr]=useState('');
   const [recent,setRecent]=useState([]);
+  const [pending,setPending]=useState([]);
+  const [preview,setPreview]=useState(null);
+  const [previewBusy,setPreviewBusy]=useState('');
+  const [previewErr,setPreviewErr]=useState('');
   const canUpload=['admin','editor'].includes(membership?.role);
+  async function loadPending(){
+    const {data:batches,error}=await supabase.from('import_batches').select('id,batch_name,source_file_id,source_platform,period_start,period_end,row_count,status,created_at').eq('status','pending').order('created_at',{ascending:false}).limit(30);
+    if(error){setPreviewErr('대기 배치 목록을 읽지 못했습니다: '+error.message);return;}
+    const ids=(batches||[]).map(x=>x.source_file_id).filter(Boolean);
+    if(!ids.length){setPending([]);return;}
+    const {data:files,error:fileError}=await supabase.from('source_files').select('id,file_name,storage_path').in('id',ids);
+    if(fileError){setPreviewErr('원본 파일 정보를 읽지 못했습니다: '+fileError.message);return;}
+    const byId=new Map((files||[]).map(x=>[x.id,x]));
+    setPending((batches||[]).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
+  }
   async function loadRecent(){
     const {data,error}=await supabase.from('source_files').select('id,file_name,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').order('uploaded_at',{ascending:false}).limit(8);
     if(!error) setRecent(data||[]);
+    await loadPending();
   }
   useEffect(()=>{loadRecent()},[]);
+  async function previewBatch(batch){
+    setPreviewBusy(batch.id);setPreview(null);setPreviewErr('');
+    try{
+      const {data:blob,error:downloadError}=await supabase.storage.from('ciracle-private-files').download(batch.storage_path);
+      if(downloadError)throw downloadError;
+      const original=new File([blob],batch.file_name||batch.batch_name,{type:blob.type||'application/octet-stream'});
+      const parsed=await parsePlatformFile(original,batch.source_platform);
+      const {data:mappings,error:mappingError}=await supabase.from('platform_mappings').select('platform,external_key,mapping_json').limit(5000);
+      if(mappingError)throw mappingError;
+      const overrides=buildMappingOverrides(mappings||[]);
+      const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
+      if(!result.ok)throw new Error(result.error||'원본 파일을 분석할 수 없습니다.');
+      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result});
+    }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 분석 실패: '+(ex.message||String(ex)));}
+    finally{setPreviewBusy('');}
+  }
   async function doUpload(e){
     e.preventDefault(); setErr('');setMessage('');
     if(!canUpload){setErr('当前账户只有查看权限，不能上传文件。');return;}
@@ -202,49 +235,26 @@ function UploadPanel({supabase,session,membership}) {
       const bytes=await file.arrayBuffer();
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:3}).limit(1);
+      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:4}).limit(1);
       if(dupErr) throw dupErr;
       if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
-      let workbook;
-      let sheetName;
-      let rows;
-      if(ext==='csv'){
-        const hasUtf8Bom=bytes.length>=3 && bytes[0]===0xef && bytes[1]===0xbb && bytes[2]===0xbf;
-        let csvText='';
-        if(hasUtf8Bom){
-          csvText=new TextDecoder('utf-8').decode(bytes);
-        }else{
-          try{csvText=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
-          catch{csvText=new TextDecoder('gb18030').decode(bytes);}
-        }
-        const firstLine=csvText.split(/\r?\n/,1)[0]||'';
-        const tabs=(firstLine.match(/\t/g)||[]).length;
-        const commas=(firstLine.match(/,/g)||[]).length;
-        const delimiter=tabs>commas?'\t':',';
-        workbook=XLSX.read(csvText,{type:'string',FS:delimiter,cellDates:true});
-        sheetName=workbook.SheetNames[0];
-        if(!sheetName) throw new Error('CSV 文件中没有可读取的数据。');
-        const sheet=workbook.Sheets[sheetName];
-        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:true});
-        rows=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>key.trim()!=='')));
-      }else{
-        workbook=XLSX.read(bytes,{type:'array',cellDates:true});
-        sheetName=workbook.SheetNames[0];
-        if(!sheetName) throw new Error('文件中没有可读取的工作表。');
-        const sheet=workbook.Sheets[sheetName];
-        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:true});
-      }
-      if(!rows.length) throw new Error('首个工作表没有可读取的数据行。');
-      const dateInfo=extractPlatformDates(rows,platform);
+      const parsed=await parsePlatformFile(file,platform);
+      const sheetName=parsed.sheet_name;
+      const fields=suggestFields(platform,parsed.headers);
+      const rows=parsed.rows;
+      const dates=rows.map(row=>dateKey(row[fields.date])||null);
+      const validDates=dates.filter(Boolean).sort();
+      const dateExceptions=rows.map((row,index)=>({row,date:dates[index],index})).filter(x=>!x.date&&Object.values(x.row).some(v=>String(v??'').trim())).map(x=>({source_row_number:Number(x.row.__source_row)||x.index+2,reason:fields.date?'date_parse_failed':'date_column_missing',value:fields.date?String(x.row[fields.date]??'').slice(0,80):null}));
+      const dateInfo={header:fields.date||'',header_found:Boolean(fields.date),dates,period_start:validDates[0]||null,period_end:validDates[validDates.length-1]||null,valid_count:validDates.length,exception_count:dateExceptions.length,exceptions:dateExceptions.slice(0,200)};
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
-      const path='raw/'+session.user.id+'/'+sha+'.v3.'+ext;
+      const path='raw/'+session.user.id+'/'+sha+'.v4.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
         file_name:file.name,storage_path:path,source_platform:platform,
         reporting_period_start:dateInfo.period_start,reporting_period_end:dateInfo.period_end,
         uploaded_by:session.user.id,status:'uploaded',
-        metadata:{sha256:sha,parser_version:3,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive',date_column:dateInfo.header,date_column_found:dateInfo.header_found,date_valid_count:dateInfo.valid_count,date_exception_count:dateInfo.exception_count}
+        metadata:{sha256:sha,parser_version:4,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive',date_column:dateInfo.header,date_column_found:dateInfo.header_found,date_valid_count:dateInfo.valid_count,date_exception_count:dateInfo.exception_count}
       }).select('id').single();
       if(sourceErr) throw sourceErr;
       const {data:batch,error:batchErr}=await supabase.from('import_batches').insert({
@@ -258,7 +268,7 @@ function UploadPanel({supabase,session,membership}) {
       const findCode=(obj)=>{const key=Object.keys(obj).find(k=>codeHeaders.some(h=>k.trim().toLowerCase()===h.toLowerCase())||/商品编码|产品编码|货品编码|商家编码/i.test(k));return key?String(obj[key]??'').trim()||null:null;};
       for(let i=0;i<clean.length;i+=500){
         const chunk=clean.slice(i,i+500).map((row,j)=>({
-          batch_id:batch.id,source_row_number:i+j+2,platform,record_date:dateInfo.dates[i+j],
+          batch_id:batch.id,source_row_number:Number(row.__source_row)||i+j+2,platform,record_date:dateInfo.dates[i+j],
           record_type:'unclassified',external_product_code:findCode(row),
           external_sku:null,raw_payload:row
         }));
@@ -291,6 +301,12 @@ function UploadPanel({supabase,session,membership}) {
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
     <div className="recent-head"><h3>最近上传记录</h3><button type="button" className="secondary" onClick={loadRecent}>刷新</button></div>
     <UploadRows rows={recent}/>
+    <section className="pending-review">
+      <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行只读预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
+      {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><button type="button" className="secondary" disabled={Boolean(previewBusy)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
+      {previewErr&&<div className="error">{previewErr}</div>}
+      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">只读预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}</div>}
+    </section>
   </section>;
 }
 function TranslationTerms({supabase,session,membership}) {
