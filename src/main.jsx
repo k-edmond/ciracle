@@ -12,6 +12,47 @@ const money = (value) => Number(value || 0).toLocaleString('zh-CN', { minimumFra
 const count = (value) => Number(value || 0).toLocaleString('zh-CN');
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
 
+const dateHeaderByPlatform = { tmall: '账期', jd: '结算时间', douyin: '结算时间', xhs: '结算时间' };
+function parsePlatformDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const y=value.getFullYear(),m=String(value.getMonth()+1).padStart(2,'0'),d=String(value.getDate()).padStart(2,'0');
+    return y>=2000&&y<=2100?y+'-'+m+'-'+d:null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value < 1 || value > 100000) return null;
+    const p=XLSX.SSF.parse_date_code(value);
+    if (!p || !p.y || !p.m || !p.d) return null;
+    return String(p.y).padStart(4,'0')+'-'+String(p.m).padStart(2,'0')+'-'+String(p.d).padStart(2,'0');
+  }
+  const s=String(value).trim();
+  if (!s) return null;
+  const serial=Number(s);
+  if (/^\d{4,6}(\.\d+)?$/.test(s) && serial>=1 && serial<=100000) return parsePlatformDate(serial);
+  let m=s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})\s*日?(?:\s.*)?$/);
+  if (!m) m=s.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\s.*)?$/);
+  if (!m) return null;
+  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if (y<2000||y>2100||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
+  return String(y).padStart(4,'0')+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+}
+function extractPlatformDates(rows,platform) {
+  const header=dateHeaderByPlatform[platform];
+  const dates=[],exceptions=[];
+  const headerKey=rows.length?Object.keys(rows[0]).find(k=>String(k).replace(/^\uFEFF/,'').trim()===header):null;
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i];
+    const key=headerKey||Object.keys(row).find(k=>String(k).replace(/^\uFEFF/,'').trim()===header);
+    const date=key?parsePlatformDate(row[key]):null;
+    dates.push(date);
+    if(!date)exceptions.push({source_row_number:i+2,reason:key?'date_parse_failed':'date_column_missing',value:key?String(row[key]??'').slice(0,80):null});
+  }
+  const valid=dates.filter(Boolean).sort();
+  return {dates,header,header_found:Boolean(headerKey),period_start:valid[0]||null,period_end:valid[valid.length-1]||null,valid_count:valid.length,exception_count:exceptions.length,exceptions:exceptions.slice(0,200)};
+}
+
+
 function App() {
   const [session, setSession] = useState(null);
   const [membership, setMembership] = useState(null);
@@ -128,8 +169,6 @@ function App() {
 
 function UploadPanel({supabase,session,membership}) {
   const [platform,setPlatform]=useState('tmall');
-  const [periodStart,setPeriodStart]=useState('');
-  const [periodEnd,setPeriodEnd]=useState('');
   const [file,setFile]=useState(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
@@ -144,8 +183,7 @@ function UploadPanel({supabase,session,membership}) {
   async function doUpload(e){
     e.preventDefault(); setErr('');setMessage('');
     if(!canUpload){setErr('当前账户只有查看权限，不能上传文件。');return;}
-    if(!file||!periodStart||!periodEnd){setErr('请选择文件并填写完整的统计期间。');return;}
-    if(periodEnd<periodStart){setErr('统计期间结束日期不能早于开始日期。');return;}
+    if(!file){setErr('请选择需要导入的文件。');return;}
     const ext=(file.name.split('.').pop()||'').toLowerCase();
     if(!['xlsx','xls','csv'].includes(ext)){setErr('目前支持 .xlsx、.xls、.csv 文件。');return;}
     if(file.size>50*1024*1024){setErr('文件不能超过 50MB。');return;}
@@ -177,39 +215,40 @@ function UploadPanel({supabase,session,membership}) {
         sheetName=workbook.SheetNames[0];
         if(!sheetName) throw new Error('CSV 文件中没有可读取的数据。');
         const sheet=workbook.Sheets[sheetName];
-        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:false});
+        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:true});
         rows=rows.map(row=>Object.fromEntries(Object.entries(row).filter(([key])=>key.trim()!=='')));
       }else{
         workbook=XLSX.read(bytes,{type:'array',cellDates:true});
         sheetName=workbook.SheetNames[0];
         if(!sheetName) throw new Error('文件中没有可读取的工作表。');
         const sheet=workbook.Sheets[sheetName];
-        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:false});
+        rows=XLSX.utils.sheet_to_json(sheet,{defval:null,raw:true});
       }
       if(!rows.length) throw new Error('首个工作表没有可读取的数据行。');
-      const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k),v instanceof Date?v.toISOString():v])));
+      const dateInfo=extractPlatformDates(rows,platform);
+      const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
       const path='raw/'+session.user.id+'/'+sha+'.v2.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
         file_name:file.name,storage_path:path,source_platform:platform,
-        reporting_period_start:periodStart,reporting_period_end:periodEnd,
+        reporting_period_start:dateInfo.period_start,reporting_period_end:dateInfo.period_end,
         uploaded_by:session.user.id,status:'uploaded',
         metadata:{sha256:sha,parser_version:2,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive'}
       }).select('id').single();
       if(sourceErr) throw sourceErr;
       const {data:batch,error:batchErr}=await supabase.from('import_batches').insert({
-        source_file_id:source.id,batch_name:platform+'_'+periodStart+'_'+periodEnd+'_'+file.name,
-        source_platform:platform,period_start:periodStart,period_end:periodEnd,status:'pending',
+        source_file_id:source.id,batch_name:platform+'_'+(dateInfo.period_start||'undated')+'_'+(dateInfo.period_end||'undated')+'_'+file.name,
+        source_platform:platform,period_start:dateInfo.period_start,period_end:dateInfo.period_end,status:'pending',
         row_count:clean.length,accepted_count:0,rejected_count:0,created_by:session.user.id,
-        validation_report:{stage:'raw_archive',note:'原始行已保存，尚未进行字段映射及销售口径确认。',sheet_name:sheetName}
+        validation_report:{stage:'raw_archive',note:'原始行已保存，尚未进行字段映射及销售口径确认。',sheet_name:sheetName,date_column:dateInfo.header,date_column_found:dateInfo.header_found,date_valid_count:dateInfo.valid_count,date_exception_count:dateInfo.exception_count,date_exceptions:dateInfo.exceptions}
       }).select('id').single();
       if(batchErr) throw batchErr;
       const codeHeaders=['商品编码','商品代码','产品编码','产品代码','货品编码','sku','商品id','产品id','商家编码','编码'];
       const findCode=(obj)=>{const key=Object.keys(obj).find(k=>codeHeaders.some(h=>k.trim().toLowerCase()===h.toLowerCase())||/商品编码|产品编码|货品编码|商家编码/i.test(k));return key?String(obj[key]??'').trim()||null:null;};
       for(let i=0;i<clean.length;i+=500){
         const chunk=clean.slice(i,i+500).map((row,j)=>({
-          batch_id:batch.id,source_row_number:i+j+2,platform,record_date:null,
+          batch_id:batch.id,source_row_number:i+j+2,platform,record_date:dateInfo.dates[i+j],
           record_type:'unclassified',external_product_code:findCode(row),
           external_sku:null,raw_payload:row
         }));
@@ -221,7 +260,7 @@ function UploadPanel({supabase,session,membership}) {
         }
       }
       await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
-      setMessage('上传成功：已安全保存原始文件及 '+clean.length.toLocaleString('zh-CN')+' 行原始数据。该批次尚未进入销售报表，等待字段映射与核验。');
+      setMessage('上传成功：已保存 '+clean.length.toLocaleString('zh-CN')+' 行原始数据。日期字段「'+dateInfo.header+'」有效 '+dateInfo.valid_count+' 行，异常 '+dateInfo.exception_count+' 行；统计期间 '+(dateInfo.period_start||'无有效日期')+' 至 '+(dateInfo.period_end||'无有效日期')+'。该批次尚未进入销售报表。');
       setFile(null);
       e.target.reset();
       await loadRecent();
@@ -232,13 +271,11 @@ function UploadPanel({supabase,session,membership}) {
     <div className="panel-head"><div><h2>Excel 数据导入</h2><p>保存原始文件与原始行，不直接覆盖已确认报表</p></div><span className="tag">原始数据归档</span></div>
     {!canUpload && <div className="error">当前账户为只读角色，无法上传。</div>}
     <form onSubmit={doUpload} className="upload-form">
-      <div className="upload-grid">
-        <label>销售平台<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="tmall">天猫</option><option value="jd">京东</option><option value="douyin">抖音</option><option value="xhs">小红书</option></select></label>
-        <label>统计开始日期<input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)} required/></label>
-        <label>统计结束日期<input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)} required/></label>
+      <div className="upload-grid upload-grid-single">
+        <label>销售平台<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="tmall">天猫（账期）</option><option value="jd">京东（结算时间）</option><option value="douyin">抖音（结算时间）</option><option value="xhs">小红书（结算时间）</option></select></label>
       </div>
-      <label className="file-pick">选择 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持 XLSX、XLS、CSV，最大 50MB；读取首个工作表'}</small></label>
-      <div className="upload-note"><b>导入保护规则</b><span>文件 SHA-256 完全相同则拒绝重复上传；原文件存入私有空间；原始行单独归档；本阶段不改动旧批次、不生成正式销售金额。</span></div>
+      <label className="file-pick">选择 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持 XLSX、XLS、CSV，最大 50MB；读取首个工作表并自动识别平台日期'}</small></label>
+      <div className="upload-note"><b>导入保护规则</b><span>文件 SHA-256 完全相同则拒绝重复上传；统计日期自动读取天猫「账期」或其他平台「结算时间」；无法识别的日期保留为空并记录异常；原始文件及原始行永久归档。</span></div>
       <button type="submit" disabled={busy||!canUpload}>{busy?'正在上传并归档…':'上传并保存原始数据'}</button>
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
