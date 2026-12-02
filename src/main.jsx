@@ -234,7 +234,7 @@ function UploadPanel({supabase,session,membership}) {
         file_name:file.name,storage_path:path,source_platform:platform,
         reporting_period_start:dateInfo.period_start,reporting_period_end:dateInfo.period_end,
         uploaded_by:session.user.id,status:'uploaded',
-        metadata:{sha256:sha,parser_version:3,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive'}
+        metadata:{sha256:sha,parser_version:3,file_size:file.size,sheet_name:sheetName,source_row_count:clean.length,upload_stage:'raw_archive',date_column:dateInfo.header,date_column_found:dateInfo.header_found,date_valid_count:dateInfo.valid_count,date_exception_count:dateInfo.exception_count}
       }).select('id').single();
       if(sourceErr) throw sourceErr;
       const {data:batch,error:batchErr}=await supabase.from('import_batches').insert({
@@ -343,11 +343,11 @@ function TranslationTerms({supabase,session,membership}) {
 }
 
 function UploadRows({rows}) {
-  return rows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{{tmall:'天猫',jd:'京东',douyin:'抖音',xhs:'小红书'}[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{r.status}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无上传记录</div>;
+  return rows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>日期校验</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{{tmall:'天猫',jd:'京东',douyin:'抖音',xhs:'小红书'}[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{(r.validation_report||r.metadata)?.date_column ? ((r.validation_report||r.metadata).date_column+' · 有效 '+((r.validation_report||r.metadata).date_valid_count??0)+' / 异常 '+((r.validation_report||r.metadata).date_exception_count??0)) : '未记录'}</td><td>{r.status}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无上传记录</div>;
 }
 function UploadHistory({supabase}) {
  const [rows,setRows]=useState([]); const [error,setError]=useState('');
- useEffect(()=>{supabase.from('import_batches').select('id,batch_name,source_platform,period_start,period_end,status,row_count,accepted_count,rejected_count,created_at').order('created_at',{ascending:false}).limit(30).then(({data,error})=>{if(error)setError(error.message);else setRows(data||[]);});},[]);
+ useEffect(()=>{supabase.from('import_batches').select('id,batch_name,source_platform,period_start,period_end,status,row_count,accepted_count,rejected_count,created_at,validation_report').order('created_at',{ascending:false}).limit(30).then(({data,error})=>{if(error)setError(error.message);else setRows(data||[]);});},[]);
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
 }
 
