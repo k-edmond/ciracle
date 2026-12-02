@@ -113,14 +113,14 @@ function App() {
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
 
   return <div className="shell">
-    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>经营总览</div><div className="nav-item" onClick={()=>setActivePage('platform')}>平台销售分析</div><div className="nav-label">数据管理</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>Excel 数据导入</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>产品编码映射</div><div className="nav-item" onClick={()=>setActivePage('history')}>导入版本记录</div><div className="sidebar-foot">上海稀拉克儿生物科技有限公司<br/>CIRACLE · 管理驾驶舱</div></aside>
+    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>经营总览</div><div className="nav-item" onClick={()=>setActivePage('platform')}>平台销售分析</div><div className="nav-label">数据管理</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>Excel 数据导入</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>产品编码映射</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>导入版本记录</div><div className={"nav-item "+(activePage==='translations'?'active':'')} onClick={()=>setActivePage('translations')}>翻译术语管理 / 번역 용어 관리</div><div className="sidebar-foot">上海稀拉克儿生物科技有限公司<br/>CIRACLE · 管理驾驶舱</div></aside>
     <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>经营总览</h1><p>线上渠道销售数据分析</p></div><div className="user-area"><span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
       <section className="status"><span className="dot ok"></span><div><b>数据库已连接 · 已验证成员权限</b><p>仅显示已确认的月度报表；历史原始上传记录保持不变。</p></div></section>
       {activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <><section className="section-head"><div><h2>最新确认月报</h2><p>{report ? report.week_start + ' 至 ' + report.week_end : '尚无可显示的月度报表'}</p></div><span className="tag">{report?.id || (reportState === 'loading' ? '读取中' : '等待数据')}</span></section>
       {report ? <><div className="metrics"><Metric label="商品销售额" value={'¥' + money(totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥' + money(totals.refunds)} hint="退款及退货金额"/><Metric label="销售净额" value={'¥' + money(totals.adjusted)} hint="销售额扣除退款及调整"/><Metric label="商品销量" value={count(totals.qty)} hint="商品销售件数"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(totals.gifts)} hint="独立统计，不计入商品销量"/><Metric label="其他调整" value={'¥' + money(totals.adjustments)} hint="按已确认报表记录"/></div></> : <div className="empty-panel">{reportState === 'loading' ? '正在读取已确认的月度报表…' : reportState === 'error' ? '报表读取异常，请检查数据权限。' : '数据库中暂无已确认的月度报表。'}</div>}
       <section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>仅统计当前确认月报对应批次的原始商品明细</p></div><span className="tag">{platformRows.length ? '批次明细' : '暂无明细'}</span></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">当前月报批次没有可读取的平台明细。</div>}</section>
       <section className="panel"><div className="panel-head"><div><h2>统一数据规则</h2><p>经营报表统计原则</p></div></div><div className="rules"><div><b>重复数据</b><span>同一来源、同一期间仅选一个有效版本，原始上传记录保留。</span></div><div><b>非商品收入</b><span>952765037457 归类为会员注册收入，不计入商品销售额、销量及赠品。</span></div><div><b>产品编码</b><span>英文编码不区分大小写，f-31 与 F-31 视为同一产品。</span></div><div><b>期间汇总</b><span>周、月、年报表基于原始订单明细重算，不叠加重叠快照。</span></div></div></section>
-      {error && <div className="error inline-error">{error}</div>}{activePage==='platform' && <section className="panel"><div className="panel-head"><div><h2>平台销售明细</h2><p>当前最新确认月报 · 按平台汇总</p></div></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">暂无平台明细</div>}</section>} </> : activePage==='mapping' ? <section className="panel"><h2>产品编码映射</h2><p>此模块将在原始文件导入及字段识别验证完成后启用。英文代码统一按小写标准化，f-31 与 F-31 视为同一编码。</p></section> : <UploadHistory supabase={supabase}/>}<footer>内部经营管理报表 · CIRACLE</footer>
+      {error && <div className="error inline-error">{error}</div>}{activePage==='platform' && <section className="panel"><div className="panel-head"><div><h2>平台销售明细</h2><p>当前最新确认月报 · 按平台汇总</p></div></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">暂无平台明细</div>}</section>} </> : activePage==='mapping' ? <section className="panel"><h2>产品编码映射</h2><p>此模块将在原始文件导入及字段识别验证完成后启用。英文代码统一按小写标准化，f-31 与 F-31 视为同一编码。</p></section> : activePage==='translations' ? <TranslationTerms supabase={supabase} session={session} membership={membership}/> : <UploadHistory supabase={supabase}/>}<footer>内部经营管理报表 · CIRACLE</footer>
     </main>
   </div>;
 }
@@ -246,6 +246,65 @@ function UploadPanel({supabase,session,membership}) {
     <UploadRows rows={recent}/>
   </section>;
 }
+function TranslationTerms({supabase,session,membership}) {
+  const [rows,setRows]=useState([]);
+  const [sourceText,setSourceText]=useState('');
+  const [targetText,setTargetText]=useState('');
+  const [category,setCategory]=useState('product');
+  const [note,setNote]=useState('');
+  const [filter,setFilter]=useState('pending');
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState('');
+  const canEdit=['admin','editor'].includes(membership?.role);
+  async function load(){
+    const q=supabase.from('translation_terms').select('id,source_text,target_text,category,status,context_note,created_at').order('created_at',{ascending:false}).limit(300);
+    const {data,error}=filter==='all'?await q:await q.eq('status',filter);
+    if(error)setError(error.message);else {setRows(data||[]);setError('');}
+  }
+  useEffect(()=>{load();},[filter]);
+  async function add(e){
+    e.preventDefault();setBusy(true);setError('');setMessage('');
+    const {error}=await supabase.from('translation_terms').insert({
+      source_text:sourceText.trim(),target_text:targetText.trim()||null,
+      category,context_note:note.trim()||null,created_by:session.user.id,status:targetText.trim()?'pending':'pending'
+    });
+    if(error)setError(error.code==='23505'?'该原文已有待审核记录，请在列表中处理。':error.message);
+    else {setSourceText('');setTargetText('');setNote('');setMessage('已加入术语审核列表。原文保持不变，未经批准不会作为正式翻译。');await load();}
+    setBusy(false);
+  }
+  async function review(id,status){
+    if(!canEdit)return;
+    const row=rows.find(x=>x.id===id);
+    const patch={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString()};
+    if(status==='approved'&&!row?.target_text){setError('请先填写正式译文，再批准。');return;}
+    const {error}=await supabase.from('translation_terms').update(patch).eq('id',id);
+    if(error)setError(error.message);else {setMessage(status==='approved'?'已批准并保存到官方术语库。':'已标记为暂不采用。');await load();}
+  }
+  async function editTranslation(id,value){
+    const {error}=await supabase.from('translation_terms').update({target_text:value}).eq('id',id);
+    if(error)setError(error.message);else await load();
+  }
+  const categoryName={product:'产品名称 / 제품명',person:'人名 / 인명',brand:'品牌及公司 / 브랜드·회사명',platform:'平台术语 / 플랫폼 용어',business:'经营及财务 / 경영·재무 용어',other:'其他 / 기타'};
+  return <section className="panel">
+    <div className="panel-head"><div><h2>翻译术语管理 / 번역 용어 관리</h2><p>原始中文不修改；未经确认的译名不进入正式报表。</p></div><span className="tag">官方术语库</span></div>
+    <form className="term-form" onSubmit={add}>
+      <div className="term-grid">
+        <label>中文原文 / 중국어 원문<input value={sourceText} onChange={e=>setSourceText(e.target.value)} required placeholder="输入产品名、人名或业务术语"/></label>
+        <label>韩文译名 / 한국어 번역<input value={targetText} onChange={e=>setTargetText(e.target.value)} placeholder="可先留空，待代表确认"/></label>
+        <label>分类 / 분류<select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categoryName).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+      </div>
+      <label className="term-note">出现位置或备注 / 사용 맥락<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="例如：天猫商品标题、员工姓名、月报指标"/></label>
+      <button disabled={busy||!canEdit}>{busy?'正在保存…':'加入待确认列表 / 검토 목록에 추가'}</button>
+      {!canEdit&&<small>当前账户只读，无法新增或审核术语。</small>}
+    </form>
+    {message&&<div className="success">{message}</div>}{error&&<div className="error">{error}</div>}
+    <div className="term-toolbar"><h3>术语审核清单 / 용어 검토 목록</h3><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">待确认 / 미확정</option><option value="approved">已批准 / 승인</option><option value="rejected">暂不采用 / 보류</option><option value="all">全部 / 전체</option></select></div>
+    {rows.length?<div className="table-wrap"><table className="sales-table term-table"><thead><tr><th>中文原文</th><th>한국어 공식 번역</th><th>分类</th><th>状态</th><th>审核操作</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><b>{r.source_text}</b>{r.context_note&&<small className="term-context">{r.context_note}</small>}</td><td><input className="term-translation" defaultValue={r.target_text||''} placeholder="待确认译名" disabled={!canEdit||r.status!=='pending'} onBlur={e=>{if(e.target.value!==(r.target_text||''))editTranslation(r.id,e.target.value);}}/></td><td>{categoryName[r.category]||r.category}</td><td>{({pending:'待确认',approved:'已批准',rejected:'暂不采用'})[r.status]||r.status}</td><td>{r.status==='pending'&&canEdit?<div className="term-actions"><button type="button" onClick={()=>review(r.id,'approved')}>批准</button><button type="button" className="secondary" onClick={()=>review(r.id,'rejected')}>暂不采用</button></div>: '—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前筛选条件下没有术语记录 / 해당 항목이 없습니다.</div>}
+    <div className="upload-note term-rule"><b>处理原则 / 처리 원칙</b><span>产品名、人名、品牌名等没有官方译名的内容统一收集。审批前保留原文，不自动翻译；批准后进入官方术语库，供韩文与中文经营报告共用。</span></div>
+  </section>;
+}
+
 function UploadRows({rows}) {
   return rows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{{tmall:'天猫',jd:'京东',douyin:'抖音',xhs:'小红书'}[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{r.status}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无上传记录</div>;
 }
