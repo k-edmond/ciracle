@@ -311,14 +311,14 @@ function UploadPanel({supabase,session,membership}) {
   const canDelete=membership?.role==='admin';
   const blockingPreviewIssues=preview?(preview.result.exceptions||[]).filter(x=>['error','critical'].includes(String(x.severity||'').toLowerCase())):[];
   async function loadPending(){
-    const {data:batches,error}=await supabase.from('import_batches').select('id,batch_name,source_file_id,source_platform,period_start,period_end,row_count,status,created_at').eq('status','pending').order('created_at',{ascending:false}).limit(30);
+    const {data:batches,error}=await supabase.from('import_batches').select('id,batch_name,source_file_id,source_platform,period_start,period_end,row_count,status,created_at').eq('status','pending').in('source_platform',['tmall','jd','douyin','xhs']).order('created_at',{ascending:false}).limit(30);
     if(error){setPreviewErr('대기 배치 목록을 읽지 못했습니다: '+error.message);return;}
     const ids=(batches||[]).map(x=>x.source_file_id).filter(Boolean);
     if(!ids.length){setPending([]);return;}
     const {data:files,error:fileError}=await supabase.from('source_files').select('id,file_name,storage_path').in('id',ids);
     if(fileError){setPreviewErr('원본 파일 정보를 읽지 못했습니다: '+fileError.message);return;}
     const byId=new Map((files||[]).map(x=>[x.id,x]));
-    setPending((batches||[]).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
+    setPending((batches||[]).filter(x=>['tmall','jd','douyin','xhs'].includes(x.source_platform)).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
   }
   async function loadRecent(){
     const {data,error}=await supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').not('source_platform','is',null).order('uploaded_at',{ascending:false}).limit(8);
@@ -355,6 +355,7 @@ function UploadPanel({supabase,session,membership}) {
   async function previewBatch(batch){
     setPreviewBusy(batch.id);setPreview(null);setPreviewErr('');
     try{
+      if(!['tmall','jd','douyin','xhs'].includes(batch.source_platform))throw new Error('该批次不是线上平台销售资料，不能使用平台规则预览。');
       const {data:blob,error:downloadError}=await supabase.storage.from('ciracle-private-files').download(batch.storage_path);
       if(downloadError)throw downloadError;
       const original=new File([blob],batch.file_name||batch.batch_name,{type:blob.type||'application/octet-stream'});
@@ -401,9 +402,20 @@ function UploadPanel({supabase,session,membership}) {
     if(!confirmed)return;
     setCommitBusy(true);setPreviewErr('');setCommitMessage('');
     try{
+      if(!['tmall','jd','douyin','xhs'].includes(batch.source_platform))throw new Error('该批次不是线上平台销售资料，已阻止正式反映。');
+      const {data:verifiedBatch,error:batchCheckError}=await supabase.from('import_batches').select('id,source_file_id,source_platform,status').eq('id',batch.id).maybeSingle();
+      if(batchCheckError)throw batchCheckError;
+      if(!verifiedBatch||verifiedBatch.source_file_id!==batch.source_file_id||verifiedBatch.source_platform!==batch.source_platform||verifiedBatch.status!=='pending')throw new Error('待处理批次信息已变化或不一致，请刷新列表后重新预览。');
+      const {data:verifiedFile,error:fileCheckError}=await supabase.from('source_files').select('id,source_platform,metadata').eq('id',verifiedBatch.source_file_id).maybeSingle();
+      if(fileCheckError)throw fileCheckError;
+      if(!verifiedFile||verifiedFile.id!==verifiedBatch.source_file_id||verifiedFile.source_platform!==verifiedBatch.source_platform)throw new Error('原始文件与批次的平台信息不一致，已阻止正式反映。');
+      const {data:rawRows,error:rawCheckError}=await supabase.from('raw_records').select('platform').eq('batch_id',verifiedBatch.id).limit(500);
+      if(rawCheckError)throw rawCheckError;
+      const rawPlatforms=[...new Set((rawRows||[]).map(x=>x.platform).filter(Boolean))];
+      if(rawPlatforms.some(x=>x!==verifiedBatch.source_platform))throw new Error('原始行的平台标记与批次不一致：'+rawPlatforms.join(', ')+'，已阻止正式反映。');
       const {data,error}=await supabase.rpc('commit_platform_daily_snapshots',{
-        p_platform:batch.source_platform,p_start:result.period_start,p_end:result.period_end,
-        p_snapshots:result.dailySnapshots,p_source_file_id:batch.source_file_id,p_import_batch_id:batch.id
+        p_platform:verifiedBatch.source_platform,p_start:result.period_start,p_end:result.period_end,
+        p_snapshots:result.dailySnapshots,p_source_file_id:verifiedFile.id,p_import_batch_id:verifiedBatch.id
       });
       if(error)throw error;
       setCommitMessage('正式反映完成：'+platformNames[batch.source_platform]+' '+result.period_start+' 至 '+result.period_end+'，更新 '+data+' 个日快照。周报、月报、年报及产品排名已按新数据自动重算。');
