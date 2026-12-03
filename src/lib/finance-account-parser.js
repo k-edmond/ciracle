@@ -81,7 +81,7 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         const monthStart = String(period).slice(0,4) + '-' + String(monthNumber).padStart(2,'0') + '-01';
         const monthEnd = new Date(Date.UTC(Number(String(period).slice(0,4)),monthNumber,0)).toISOString().slice(0,10);
         return {index,monthStart,monthEnd,monthNumber};
-      }).filter(Boolean);
+      }).filter(Boolean).filter(col => col.monthNumber <= month);
       const labels = [
         [['主营业务收入', '主營業務收入'], 'revenue'],
         [['主营业务成本', '主營業務成本'], 'product_cost'],
