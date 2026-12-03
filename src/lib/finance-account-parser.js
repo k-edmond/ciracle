@@ -1,6 +1,7 @@
 const accountRules = {
   '5401': 'product_cost',
   '5403': 'tax',
+  '560101': 'sales_service',
   '560102': 'marketing',
   '560103': 'marketing',
   '560106': 'marketing',
@@ -9,6 +10,7 @@ const accountRules = {
   '560110': 'other_sales',
   '560112': 'testing_filing',
   '560114': 'logistics',
+  '560202': 'other',
   '560204': 'other',
   '560205': 'other',
   '560206': 'other',
