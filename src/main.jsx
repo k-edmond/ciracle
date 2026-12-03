@@ -637,11 +637,45 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
  </section>;
 }
 
+function calculateManagementPnl(rows) {
+ const active=(rows||[]).filter(x=>x.source_type==='raw_data'&&x.record_status!=='excluded'&&x.record_status!=='superseded');
+ const docType=x=>String(x.source_row_ref||'').split('|')[1]||'';
+ const docs=new Set(active.map(docType));
+ const sum=(category,basis,types)=>{
+  return active.filter(x=>x.category===category&&x.amount_basis===basis&&(!types||types.includes(docType(x)))).reduce((n,x)=>n+Number(x.amount||0),0);
+ };
+ const revenue=sum('revenue','ex_vat',['sales_detail']);
+ const cogs=sum('product_cost','ex_vat',['profit_statement']);
+ const expenseRows=active.filter(x=>docType(x)==='expense_detail');
+ const expenseUnknown=expenseRows.some(x=>x.amount_basis!=='ex_vat');
+ const expenseCategories=['marketing','logistics','payroll_insurance','sales_service','other_sales','testing_filing','reimbursement','other','tax_surcharge'];
+ const expenseBreakdown={};
+ for(const key of expenseCategories) expenseBreakdown[key]=expenseRows.filter(x=>x.category===key&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
+ const operatingExpenses=Object.values(expenseBreakdown).reduce((n,x)=>n+x,0);
+ const financeCost=expenseRows.filter(x=>x.category==='finance_cost'&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
+ const incomeTax=expenseRows.filter(x=>x.category==='income_tax'&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
+ const salesVat=sum('sales_vat','tax',['sales_detail']);
+ const hasRevenue=docs.has('sales_detail')&&active.some(x=>x.category==='revenue'&&docType(x)==='sales_detail');
+ const hasCogs=docs.has('profit_statement')&&active.some(x=>x.category==='product_cost'&&docType(x)==='profit_statement');
+ const hasExpenses=docs.has('expense_detail')&&!expenseUnknown;
+ const missing=[];
+ if(!hasRevenue) missing.push('销售明细表');
+ if(!hasCogs) missing.push('销售利润表');
+ if(!docs.has('expense_detail')) missing.push('内部费用明细（科目编码）');
+ if(expenseUnknown) missing.push('费用金额含税口径确认');
+ const complete=hasRevenue&&hasCogs&&hasExpenses;
+ const grossProfit=hasRevenue&&hasCogs?revenue-cogs:null;
+ const operatingProfit=complete?revenue-cogs-operatingExpenses:null;
+ const profitBeforeTax=complete?operatingProfit-financeCost:null;
+ const netProfit=complete?profitBeforeTax-incomeTax:null;
+ return {revenue,cogs,expenseBreakdown,operatingExpenses,financeCost,incomeTax,salesVat,grossProfit,operatingProfit,profitBeforeTax,netProfit,complete,missing,months:[...new Set(active.map(x=>x.month_start))].sort(),docs:[...docs]};
+}
+
 function FinanceDashboard({supabase,session,membership}) {
  const [items,setItems]=useState([]),[checks,setChecks]=useState([]),[monthly,setMonthly]=useState([]),[sources,setSources]=useState([]);
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const canEdit=['admin','editor'].includes(membership?.role);
- const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
+ const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',sales_vat:'销项增值税（不作为费用扣减）',tax_surcharge:'税金及附加',income_tax:'所得税',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',internal_check_revenue:'销售利润表收入核对值',inventory_balance:'库存余额（资产存量）',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
  const sourceNames={raw_data:'内部原始数据',manual_statement:'内部手动报表',official_statement:'申报/ERP客观凭证',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
