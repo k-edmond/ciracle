@@ -130,16 +130,19 @@ function App() {
   const signIn = async (event) => {
     event.preventDefault(); if (!supabase) return;
     setBusy(true); setError('');
-    const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const loginId = email.trim();
+    const loginEmail = loginId.includes('@') ? loginId : `${loginId}@ciracle.com.cn`;
+    const { error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
     if (authError) setError('登录失败：' + authError.message);
     setBusy(false);
   };
   const signOut = async () => { await supabase?.auth.signOut(); setReport(null); setMembership(null); };
 
   if (!supabase) return <div className="center-page"><section className="login-card"><Brand/><h1>系统配置尚未完成</h1><p>请在 Netlify 的环境变量中设置 Supabase URL 与 Publishable Key，然后重新部署。</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code></section></div>;
-  if (!session) return <div className="center-page"><form className="login-card" onSubmit={signIn}><Brand/><h1>管理系统登录</h1><p>请输入已获授权的公司账户。</p><label>登录邮箱</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/><label>密码</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/><button disabled={busy}>{busy ? '正在登录…' : '登录系统'}</button>{error && <div className="error">{error}</div>}<small className="privacy">仅授权成员可访问公司经营数据</small></form></div>;
+  if (!session) return <div className="center-page"><form className="login-card" onSubmit={signIn}><Brand/><h1>管理系统登录</h1><p>请输入已获授权的公司账户。</p><label>登录ID / 邮箱</label><input type="text" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" placeholder="linka 或 linka@ciracle.com.cn" required/><label>密码</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/><button disabled={busy}>{busy ? '正在登录…' : '登录系统'}</button>{error && <div className="error">{error}</div>}<small className="privacy">仅授权成员可访问公司经营数据</small></form></div>;
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
+  if (membership?.role === 'viewer' && !onlineViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，只能查看线上平台周度与月度销售数据。</p><a className="view-link" href="/?view=online">进入线上平台报表</a><button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
   if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>线上平台销售实绩</h1><p>四个平台周度与月度数据 · 金额均为含税口径 · 只读</p></div><div className="online-view-user"><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>退出</button></div></header><OnlineViewer supabase={supabase}/><footer>线上渠道独立统计 · 不并入金蝶经营报表销售合计</footer></div>;
 
   return <div className="shell">
