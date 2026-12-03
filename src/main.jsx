@@ -698,7 +698,7 @@ function FinanceDashboard({supabase,session,membership}) {
   if(failed.length){setError(failed.map(x=>x.message).join(' · '));setLoading(false);return;}
   const nextItems=i.data||[],nextChecks=c.data||[],nextMonthly=m.data||[],nextSources=s.data||[];
   setItems(nextItems);setChecks(nextChecks);setMonthly(nextMonthly);setSources(nextSources);
-  const allMonths=[...new Set([...nextItems.map(x=>x.month_start),...nextChecks.map(x=>x.month_start),...nextMonthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse();
+  const allMonths=[...new Set([...nextItems.map(x=>x.month_start),...nextChecks.map(x=>x.month_start),...nextMonthly.map(x=>x.month_start),...nextSources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse();
   if(!month&&allMonths.length)setMonth(allMonths[0]);
   else if(month&&!allMonths.includes(month)&&allMonths.length)setMonth(allMonths[0]);
   setLoading(false);
@@ -798,7 +798,7 @@ function FinanceDashboard({supabase,session,membership}) {
   {key:'operating_profit',label:'经营利润（扣除财务费用）',internal:monthPnl.operatingProfit,official:sumSource('official_statement','official_check_operating_profit','official_ex_vat'),internalReady:monthPnl.complete}
  ];
  return <div className="finance-dashboard">
-  <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
+  <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
   <FinanceRawUpload supabase={supabase} session={session} canEdit={canEdit} onUploaded={load}/>
   {loading?<div className="empty-panel compact">正在读取财务数据…</div>:!month?<div className="empty-panel">尚无月度财务数据。先建立统一报表结构，后续上传文件后自动显示。</div>:<>
