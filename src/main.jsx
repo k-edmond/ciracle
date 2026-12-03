@@ -451,7 +451,6 @@ function FinanceDashboard({supabase,session,membership}) {
    const start=m+'-01';
    const nums=['不含税销售收入','产品销售成本','营销费用','人工及社保','物流费用','其他费用','经营利润'];
    const values=nums.map(k=>val(r,k));
-   if(values.some(x=>x!==null&&(!Number.isFinite(x)||x<0)&&k!=='经营利润')){}
    return {month_start:start,revenue_ex_vat:values[0],product_cogs:values[1],marketing_expense:values[2],payroll_expense:values[3],logistics_expense:values[4],other_expense:values[5],operating_profit:values[6],source_file_name:file.name,status:String(r['状态']||'').includes('确认')?'confirmed':'draft',notes:String(r['备注']||''),uploaded_by:session.user.id,updated_at:new Date().toISOString()};
   });
   const unique=new Map(payload.map(x=>[x.month_start,x]));
