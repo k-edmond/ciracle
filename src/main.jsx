@@ -156,69 +156,85 @@ function App() {
 
 
 function OnlineViewer({supabase}) {
- const [months,setMonths]=useState([]),[weeks,setWeeks]=useState([]),[platforms,setPlatforms]=useState([]),[products,setProducts]=useState([]),[error,setError]=useState('');
+ const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
+ const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
   let alive=true;
   async function load(){
-   const [m,w]=await Promise.all([
-    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count').eq('period_type','monthly').order('period_start',{ascending:false}).limit(24),
-    supabase.from('v_sales_weekly_platform').select('period_start,period_end,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,covered_platform_days').order('period_start',{ascending:false}).limit(180)
+   setLoading(true);setError('');
+   const [m,p,g]=await Promise.all([
+    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count,exception_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
+    supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,exception_count').order('period_start',{ascending:true}).limit(1200),
+    supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000)
    ]);
    if(!alive)return;
-   if(m.error||w.error){setError(m.error?.message||w.error?.message);return;}
-   const monthly=m.data||[],weekly=w.data||[];
-   setMonths(monthly);
-   const latest=monthly[0]?.period_start;
+   const failed=m.error||p.error||g.error;
+   if(failed){setError(failed.message||'读取销售数据失败');setLoading(false);return;}
+   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[];
+   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);
+   const latest=nextMonths[nextMonths.length-1];
    if(latest){
-    const [p,g]=await Promise.all([
-     supabase.from('v_sales_monthly_platform').select('platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty').eq('period_start',latest),
-     supabase.from('v_sales_monthly_product').select('product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').eq('month_start',latest).limit(5000)
-    ]);
-    if(!alive)return;
-    if(p.error||g.error){setError(p.error?.message||g.error?.message);return;}
-    setPlatforms(p.data||[]);setProducts(g.data||[]);
+    const latestYear=latest.period_start.slice(0,4);
+    setYear(latestYear);
+    setSelectedMonth(latest.period_start);
    }
-   setWeeks(weekly);
+   setLoading(false);
   }
   load();
   return ()=>{alive=false;};
  },[supabase]);
- const latest=months[0]||null;
- const weeklyGroups={};
- for(const r of weeks){
-  const k=r.period_start;
-  if(!weeklyGroups[k])weeklyGroups[k]={start:r.period_start,end:r.period_end,gross:0,refunds:0,net:0,qty:0,gifts:0,platforms:0,coverage:{}};
-  const x=weeklyGroups[k];x.gross+=Number(r.gross_amount||0);x.refunds+=Number(r.refund_amount||0);x.net+=Number(r.net_amount||0);x.qty+=Number(r.sales_qty||0);x.gifts+=Number(r.gift_qty||0);x.platforms++;x.coverage[r.platform]=Number(r.covered_platform_days||0);
+ const years=[...new Set(months.map(x=>x.period_start.slice(0,4)))].sort();
+ const yearMonths=months.filter(x=>x.period_start.slice(0,4)===year);
+ const cutoff=selectedMonth||yearMonths[yearMonths.length-1]?.period_start||'';
+ const ytdMonths=yearMonths.filter(x=>!cutoff||x.period_start<=cutoff);
+ const selected=months.find(x=>x.period_start===selectedMonth)||null;
+ const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
+ const ytd={gross:sum(ytdMonths,'gross_amount'),refunds:sum(ytdMonths,'refund_amount'),net:sum(ytdMonths,'net_amount'),qty:sum(ytdMonths,'sales_qty'),gifts:sum(ytdMonths,'gift_qty'),exceptions:sum(ytdMonths,'exception_count')};
+ const currentPlatforms=platformRows.filter(x=>x.period_start===selectedMonth);
+ const ytdPlatformMap={};
+ for(const r of platformRows.filter(x=>x.period_start.slice(0,4)===year&&(!cutoff||x.period_start<=cutoff))){
+  if(!ytdPlatformMap[r.platform])ytdPlatformMap[r.platform]={platform:r.platform,gross:0,refunds:0,net:0,qty:0,gifts:0,exceptions:0};
+  const x=ytdPlatformMap[r.platform];x.gross+=Number(r.gross_amount||0);x.refunds+=Number(r.refund_amount||0);x.net+=Number(r.net_amount||0);x.qty+=Number(r.sales_qty||0);x.gifts+=Number(r.gift_qty||0);x.exceptions+=Number(r.exception_count||0);
  }
- const weeklyRows=Object.values(weeklyGroups).sort((a,b)=>b.start.localeCompare(a.start));
- const productTotals={};
- for(const r of products){
-  const k=String(r.product_code||'').toUpperCase();
-  if(!productTotals[k])productTotals[k]={code:k,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,amount:0};
-  productTotals[k].qty+=Number(r.quantity||0);productTotals[k].gifts+=Number(r.gift_qty||0);productTotals[k].amount+=Number(r.gross_amount||0)-Number(r.refund_amount||0);
+ const ytdPlatforms=Object.values(ytdPlatformMap).sort((a,b)=>b.net-a.net);
+ const productMap={};
+ for(const r of productRows.filter(x=>x.month_start.slice(0,4)===year&&(!cutoff||x.month_start<=cutoff))){
+  const code=String(r.product_code||'').trim().toUpperCase();
+  if(!code)continue;
+  if(!productMap[code])productMap[code]={code,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,amount:0};
+  const x=productMap[code];x.qty+=Number(r.quantity||0);x.gifts+=Number(r.gift_qty||0);x.amount+=Number(r.gross_amount||0)-Number(r.refund_amount||0);
  }
- const ranked=Object.values(productTotals).sort((a,b)=>b.amount-a.amount).slice(0,30);
+ const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30);
+ const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
+ const availablePlatformCount=ytdPlatforms.length;
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
-  <div className="metrics">
-   <Metric label="最新月份销售净额（含税）" value={latest?'¥'+money(latest.net_amount):'—'} hint={latest?.period_start?.slice(0,7)||'暂无月度数据'}/>
-   <Metric label="商品销售数量" value={latest?count(latest.sales_qty):'—'} hint="退款数量已按原规则冲减"/>
-   <Metric label="赠品数量" value={latest?count(latest.gift_qty):'—'} hint="与商品销售分开统计"/>
-   <Metric label="覆盖平台" value={latest?count(latest.platform_count)+'/4':'—'} hint="天猫 · 京东 · 抖音 · 小红书"/>
-  </div>
-  <section className="panel"><div className="panel-head"><div><h2>月度销售汇总（含税）</h2><p>仅汇总四个平台原始数据映射后的销售结果，不与金蝶销售收入相加</p></div><span className="tag">{months.length} 个月</span></div>
-   {months.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台数</th></tr></thead><tbody>{[...months].reverse().map(r=><tr key={r.period_start}><td>{r.period_start?.slice(0,7)}</td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无月度数据</div>}
+  <section className="panel online-filter-panel">
+   <div className="panel-head"><div><h2>查询条件 / 查询期间</h2><p>按年度、月份切换；累计金额自动从当年1月汇总至所选月份</p></div><span className="tag">数据实时读取</span></div>
+   <div className="finance-month-tools">
+    <label>年度<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}年</option>)}</select></label>
+    <label>截止月份<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">全年累计</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
+    <button className="secondary" type="button" onClick={()=>window.location.reload()}>刷新数据</button>
+   </div>
   </section>
-  <section className="panel"><div className="panel-head"><div><h2>最新月份平台表现</h2><p>{latest?.period_start?.slice(0,7)||'—'} · 金额含税</p></div></div>
-   {platforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台明细</div>}
-  </section>
-  <section className="panel"><div className="panel-head"><div><h2>最新月份产品排名</h2><p>按商品销售净额排序 · 退款冲减 · 赠品单列</p></div></div>
-   {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code||'—'}</td><td>{r.name||'—'}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}
-  </section>
-  <section className="panel"><div className="panel-head"><div><h2>周度销售汇总（含税）</h2><p>同一平台同一自然日仅计一次，重叠旧批次不重复累计</p></div><span className="tag">{weeklyRows.length} 周</span></div>
-   {weeklyRows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>周期间</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台覆盖</th></tr></thead><tbody>{weeklyRows.map(r=><tr key={r.start}><td>{r.start} 至 {r.end}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.platforms}/4</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无周度数据</div>}
-  </section>
-  <p className="online-view-note">本页面为四个线上平台的独立运营分析。所有销售金额均为含税数据，不计入金蝶月度及年度经营报表销售合计。</p>
+  {loading?<div className="empty-panel compact">正在读取已确认的月度销售数据…</div>:!ytdMonths.length?<div className="empty-panel">所选年度暂无月度销售数据。</div>:<>
+   <div className="metrics">
+    <Metric label="年度累计销售净额（含税）" value={'¥'+money(ytd.net)} hint={year+'年1月至'+(cutoff?cutoff.slice(5,7)+'月':'全年')}/>
+    <Metric label="年度累计商品销量" value={count(ytd.qty)} hint="按销售规则统计，退款数量冲减"/>
+    <Metric label="年度累计赠品数量" value={count(ytd.gifts)} hint="赠品与付费销售分开统计"/>
+    <Metric label="所选月份销售净额" value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):'当前选择全年累计'}/>
+   </div>
+   <section className="panel"><div className="panel-head"><div><h2>{year}年 月度销售趋势（含税）</h2><p>销售净额 = 商品销售额 − 退款金额；四个平台独立汇总</p></div><span className="tag">{ytdMonths.length}个月</span></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台数</th><th>待核验记录</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td><td>{Number(r.exception_count||0)?count(r.exception_count):'—'}</td></tr>)}</tbody><tfoot><tr><th>累计</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
+   </section>
+   <section className="panel"><div className="panel-head"><div><h2>平台表现 / {year}年累计</h2><p>含税销售净额；平台之间不重复合并金蝶销售收入</p></div><span className="tag">{availablePlatformCount}/4个平台</span></div>
+    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>待核验记录</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台明细</div>}
+   </section>
+   <section className="panel"><div className="panel-head"><div><h2>产品销售排名 / {year}年累计</h2><p>截止{cutoff?cutoff.slice(0,7):'全年'} · 按销售净额排序 · 退款冲减 · 赠品单列</p></div><span className="tag">前30项</span></div>
+    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.name||'—'}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}
+   </section>
+   <p className="online-view-note">金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。待核验记录仅提示导入时需复查的行，不代表全部都是销售错误；未覆盖的日期也不会自动视为零销售。</p>
+  </>}
  </main>;
 }
 
