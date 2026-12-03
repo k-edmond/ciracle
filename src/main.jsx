@@ -439,6 +439,26 @@ function FinanceDashboard({supabase,session,membership}) {
   return XLSX.utils.sheet_to_json(sheet,{defval:'',raw:true});
  }
  const val=(row,key)=>row[key]===undefined||row[key]===''?null:Number(String(row[key]).replace(/[,，￥¥\s]/g,''));
+ async function archiveSource(file,kind,periodStart,periodEnd){
+  const bytes=await file.arrayBuffer();
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const {data:existing,error:lookupError}=await supabase.from('source_files').select('id').contains('metadata',{sha256:sha}).limit(1);
+  if(lookupError)throw lookupError;
+  if(existing?.length)return existing[0].id;
+  const ext=(file.name.split('.').pop()||'xlsx').toLowerCase();
+  const path='finance/'+session.user.id+'/'+sha+'.'+ext;
+  const {error:storageError}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
+  if(storageError)throw storageError;
+  const {data,error}=await supabase.from('source_files').insert({
+   file_name:file.name,storage_path:path,source_platform:null,
+   reporting_period_start:periodStart||null,reporting_period_end:periodEnd||null,
+   uploaded_by:session.user.id,status:'processed',
+   metadata:{sha256:sha,parser_version:1,source_type:kind,upload_stage:'finance_inventory_import'}
+  }).select('id').single();
+  if(error)throw error;
+  return data.id;
+ }
  async function importFinance(file){
   const rows=await readRows(file);
   if(!rows.length)throw new Error('没有可导入的数据行');
@@ -454,6 +474,9 @@ function FinanceDashboard({supabase,session,membership}) {
    return {month_start:start,revenue_ex_vat:values[0],product_cogs:values[1],marketing_expense:values[2],payroll_expense:values[3],logistics_expense:values[4],other_expense:values[5],operating_profit:values[6],source_file_name:file.name,status:String(r['状态']||'').includes('确认')?'confirmed':'draft',notes:String(r['备注']||''),uploaded_by:session.user.id,updated_at:new Date().toISOString()};
   });
   const unique=new Map(payload.map(x=>[x.month_start,x]));
+  const months=[...unique.keys()].sort();
+  const sourceFileId=await archiveSource(file,'monthly_pnl',months[0],months[months.length-1]);
+  for(const row of unique.values())row.source_file_id=sourceFileId;
   const {error}=await supabase.from('finance_monthly').upsert([...unique.values()],{onConflict:'month_start'});
   if(error)throw error;
   setMessage('损益表已导入 '+unique.size+' 个月；未标记“已确认”的月份保持草稿。');
@@ -471,6 +494,9 @@ function FinanceDashboard({supabase,session,membership}) {
    const key=date+'|'+code.toUpperCase();
    map.set(key,{as_of_date:date,product_code:code,product_name:String(r['商品名称']||''),opening_qty:val(r,'期初数量'),inbound_qty:val(r,'本期入库'),outbound_qty:val(r,'本期出库'),closing_qty:val(r,'期末数量'),unit_cost:val(r,'单位成本'),inventory_value:val(r,'库存金额'),source_file_name:file.name,uploaded_by:session.user.id});
   }
+  const dates=[...new Set([...map.values()].map(x=>x.as_of_date))].sort();
+  const sourceFileId=await archiveSource(file,'inventory_balance',dates[0],dates[dates.length-1]);
+  for(const row of map.values())row.source_file_id=sourceFileId;
   const {error}=await supabase.from('inventory_balances').upsert([...map.values()],{onConflict:'as_of_date,product_code_normalized'});
   if(error)throw error;
   setMessage('库存余额已导入 '+map.size+' 条商品记录。');
@@ -496,7 +522,7 @@ function FinanceDashboard({supabase,session,membership}) {
    {finance.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>不含税收入</th><th>产品成本</th><th>营销费用</th><th>人工社保</th><th>物流</th><th>其他费用</th><th>经营利润</th><th>成本率</th><th>利润率</th><th>状态</th></tr></thead><tbody>{[...finance].reverse().map(x=><tr key={x.month_start}><td>{x.month_start.slice(0,7)}</td><td>¥{money(x.revenue_ex_vat)}</td><td>¥{money(x.product_cogs)}</td><td>¥{money(x.marketing_expense)}</td><td>¥{money(x.payroll_expense)}</td><td>¥{money(x.logistics_expense)}</td><td>¥{money(x.other_expense)}</td><td>¥{money(x.operating_profit)}</td><td>{x.product_cost_rate==null?'—':x.product_cost_rate+'%'}</td><td>{x.operating_margin==null?'—':x.operating_margin+'%'}</td><td>{x.status==='confirmed'?'已确认':'草稿'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">尚未导入财务损益表。可先下载模板，再粘贴 ERP 月度数据。</div>}
   </section>
   <section className="panel"><div className="panel-head"><div><h2>库存余额 / 재고 잔액</h2><p>按最新截止日期展示商品库存及账面金额</p></div><span className="tag">{inventory.length} 个商品</span></div>
-   {inventory.length?<><div className="metrics"><Metric label="最新库存日期" value={inventory[0]?.as_of_date||'—'} hint="最新库存快照"/><Metric label="库存账面金额" value={'¥'+money(inventory.reduce((s,x)=>s+Number(x.inventory_value||0),0))} hint="仅统计最新商品余额"/></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>商品编码</th><th>商品名称</th><th>期初</th><th>入库</th><th>出库</th><th>期末</th><th>单位成本</th><th>库存金额</th></tr></thead><tbody>{inventory.map((x,i)=><tr key={x.product_code+'|'+x.as_of_date}><td>{x.product_code}</td><td>{x.product_name||'—'}</td><td>{count(x.opening_qty)}</td><td>{count(x.inbound_qty)}</td><td>{count(x.outbound_qty)}</td><td>{count(x.closing_qty)}</td><td>¥{money(x.unit_cost)}</td><td>¥{money(x.inventory_value)}</td></tr>)}</tbody></table></div></>:<div className="empty-panel compact">尚未导入库存余额表。</div>}
+   {inventory.length?<><div className="metrics"><Metric label="最新库存日期" value={(inventory.map(x=>x.as_of_date).sort().at(-1)||'—')} hint="最新库存快照"/><Metric label="库存账面金额" value={'¥'+money(inventory.reduce((s,x)=>s+Number(x.inventory_value||0),0))} hint="仅统计最新商品余额"/></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>商品编码</th><th>商品名称</th><th>期初</th><th>入库</th><th>出库</th><th>期末</th><th>单位成本</th><th>库存金额</th></tr></thead><tbody>{inventory.map((x,i)=><tr key={x.product_code+'|'+x.as_of_date}><td>{x.product_code}</td><td>{x.product_name||'—'}</td><td>{count(x.opening_qty)}</td><td>{count(x.inbound_qty)}</td><td>{count(x.outbound_qty)}</td><td>{count(x.closing_qty)}</td><td>¥{money(x.unit_cost)}</td><td>¥{money(x.inventory_value)}</td></tr>)}</tbody></table></div></>:<div className="empty-panel compact">尚未导入库存余额表。</div>}
   </section>
   <section className="panel"><div className="panel-head"><div><h2>利润指标口径</h2></div></div><div className="rules"><div><b>产品成本率</b><span>产品销售成本 ÷ 不含税销售收入</span></div><div><b>营销费用率</b><span>营销费用 ÷ 不含税销售收入</span></div><div><b>人工费用率</b><span>工资及社保 ÷ 不含税销售收入</span></div><div><b>经营利润率</b><span>经营利润 ÷ 不含税销售收入</span></div></div></section>
  </div>;
