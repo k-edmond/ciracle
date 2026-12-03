@@ -73,19 +73,19 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     } else {
       const monthIndex = rows[headerIndex].findIndex(cell => monthLabels.has(clean(cell)));
       const labels = [
-        ['主营业务收入', 'revenue'],
-        ['主营业务成本', 'product_cost'],
-        ['主营业务税金及附加', 'tax'],
-        ['营业费用', 'sales_expense_total'],
-        ['管理费用', 'admin_expense_total'],
-        ['财务费用', 'finance_cost_total'],
-        ['营业利润', 'operating_profit'],
-        ['利润总额', 'profit_before_tax'],
-        ['所得税', 'income_tax'],
-        ['净利润', 'net_profit']
+        [['主营业务收入', '主營業務收入'], 'revenue'],
+        [['主营业务成本', '主營業務成本'], 'product_cost'],
+        [['主营业务税金及附加', '主營業務稅金及附加'], 'tax'],
+        [['营业费用', '營業費用'], 'sales_expense_total'],
+        [['管理费用', '管理費用'], 'admin_expense_total'],
+        [['财务费用', '財務費用'], 'finance_cost_total'],
+        [['营业利润', '營業利潤'], 'operating_profit'],
+        [['利润总额', '利潤總額'], 'profit_before_tax'],
+        [['所得税', '所得稅'], 'income_tax'],
+        [['净利润', '淨利潤'], 'net_profit']
       ];
-      for (const [label, key] of labels) {
-        const index = findRow(rows, text => text.includes(label));
+      for (const [labelsForKey, key] of labels) {
+        const index = findRow(rows, text => labelsForKey.some(label => text.includes(label)));
         if (index >= 0) checks[key] = number(rows[index][monthIndex]);
       }
       if (checks.revenue !== undefined) {
