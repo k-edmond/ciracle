@@ -199,22 +199,18 @@ function UploadPanel({supabase,session,membership}) {
         const monthStart=start.slice(0,7)+'-01';
         const monthEnd=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
         if(start===monthStart&&end===monthEnd){
-          const {data:confirmed,error:confirmedError}=await supabase.from('weekly_batches').select('id,week_start,week_end,totals_json').eq('period_type','monthly').eq('status','confirmed').eq('week_start',monthStart).eq('week_end',monthEnd).maybeSingle();
-          if(confirmedError)throw confirmedError;
-          if(confirmed){
-            const [{data:lines,error:linesError},{data:gifts,error:giftsError}]=await Promise.all([
-              supabase.from('sales_lines').select('quantity,source_amount,refund_amount,adjusted_amount').eq('batch_id',confirmed.id).eq('platform',batch.source_platform),
-              supabase.from('gift_lines').select('quantity').eq('batch_id',confirmed.id).eq('platform',batch.source_platform)
-            ]);
-            if(linesError||giftsError)throw linesError||giftsError;
-            const existing={
-              amount:(lines||[]).reduce((n,x)=>n+Number(x.source_amount||0),0),
-              refunds:(lines||[]).reduce((n,x)=>n+Number(x.refund_amount||0),0),
-              adjusted:(lines||[]).reduce((n,x)=>n+Number(x.adjusted_amount||0),0),
-              qty:(lines||[]).reduce((n,x)=>n+Number(x.quantity||0),0),
-              gifts:(gifts||[]).reduce((n,x)=>n+Number(x.quantity||0),0)
+          const {data:existing,error:existingError}=await supabase.from('v_sales_monthly_platform')
+            .select('platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty')
+            .eq('period_start',monthStart).eq('platform',batch.source_platform).maybeSingle();
+          if(existingError)throw existingError;
+          if(existing){
+            const current={
+              amount:Number(existing.gross_amount||0),refunds:Number(existing.refund_amount||0),
+              adjusted:Number(existing.net_amount||0),qty:Number(existing.sales_qty||0),
+              gifts:Number(existing.gift_qty||0)
             };
-            comparison={report:confirmed,existing,difference:Object.fromEntries(Object.keys(existing).map(k=>[k,Number(result.totals[k]||0)-existing[k]]))};
+            comparison={report:{id:'raw-based monthly rollup',week_start:monthStart,week_end:monthEnd},existing:current,
+              difference:Object.fromEntries(Object.keys(current).map(k=>[k,Number(result.totals[k]||0)-current[k]]))};
           }
         }
       }
