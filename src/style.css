@@ -31,3 +31,5 @@
 .sidebar-language{padding:0 9px 10px}
 .online-view-user .language-toggle{margin-right:4px}
 @media(max-width:620px){.user-area{flex-wrap:wrap}.language-toggle button{padding:6px 8px}}
+
+.danger-button{border:1px solid #e6c7cc;background:#fff7f8;color:#a51f31;border-radius:6px;padding:7px 10px;font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}.danger-button:hover:not(:disabled){background:#fbe8eb}.danger-button:disabled{opacity:.55;cursor:not-allowed}.row-actions{display:flex;align-items:center;gap:7px}.muted{color:#aaa;font-size:11px}
