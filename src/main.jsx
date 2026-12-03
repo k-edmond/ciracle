@@ -916,14 +916,14 @@ function ExecutiveDashboard({supabase,lang}) {
      const code=String(payload.__EMPTY_4||'').trim().toUpperCase();
      const customer=String(payload.__EMPTY_3||'').trim();
      const amount=number(payload.__EMPTY_12),qty=number(payload.__EMPTY_9);
-     if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!code||!customer)continue;
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!code||!customer)continue;
      salesRows.push({date,month:date.slice(0,7),code,name:String(payload.__EMPTY_5||''),spec:String(payload.__EMPTY_6||''),customer,customerCode:String(payload.__EMPTY_2||''),channel:String(payload.__EMPTY_1||'未分类'),qty,amount});
     }else if(type==='profit_statement'){
      const date=String(payload['销售利润表']||'').slice(0,10);
      const rawCustomer=String(payload.__EMPTY||'').trim();
-     const customer=rawCustomer.replace(/^\\d+\\s*/,'').trim();
+     const customer=rawCustomer.replace(/^\d+\s*/,'').trim();
      const revenue=number(payload.__EMPTY_4),cost=number(payload.__EMPTY_5),gross=number(payload.__EMPTY_6);
-     if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!customer||(!revenue&&!cost))continue;
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!customer||(!revenue&&!cost))continue;
      profitRows.push({date,month:date.slice(0,7),customer,revenue,cost,gross});
     }
    }
