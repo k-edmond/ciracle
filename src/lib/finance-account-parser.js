@@ -68,12 +68,20 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     const rows = profitSheet.rows || [];
     const headerIndex = rows.findIndex(row =>
       row.some(cell => /^(項目|项目|항목)$/.test(clean(cell))) &&
-      row.some(cell => monthLabels.has(clean(cell)))
+      row.some(cell => /^(\\d{1,2})(月|월)$/.test(clean(cell)))
     );
     if (headerIndex < 0) {
-      issues.push('利润表未识别到所选月份列：' + month + '月');
+      issues.push('利润表未识别到月份列：' + month + '月');
     } else {
-      const monthIndex = rows[headerIndex].findIndex(cell => monthLabels.has(clean(cell)));
+      const monthColumns = rows[headerIndex].map((cell,index) => {
+        const match = clean(cell).match(/^(\\d{1,2})(月|월)$/);
+        if (!match) return null;
+        const monthNumber = Number(match[1]);
+        if (monthNumber < 1 || monthNumber > 12) return null;
+        const monthStart = String(period).slice(0,4) + '-' + String(monthNumber).padStart(2,'0') + '-01';
+        const monthEnd = new Date(Date.UTC(Number(String(period).slice(0,4)),monthNumber,0)).toISOString().slice(0,10);
+        return {index,monthStart,monthEnd,monthNumber};
+      }).filter(Boolean);
       const labels = [
         [['主营业务收入', '主營業務收入'], 'revenue'],
         [['主营业务成本', '主營業務成本'], 'product_cost'],
@@ -86,46 +94,60 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         [['所得税', '所得稅'], 'income_tax'],
         [['净利润', '淨利潤'], 'net_profit']
       ];
-      for (const [labelsForKey, key] of labels) {
-        const index = findRow(rows, text => labelsForKey.some(label => text.includes(label)));
-        if (index >= 0) checks[key] = number(rows[index][monthIndex]);
-      }
-      if (checks.revenue !== undefined) {
-        items.push({
-          category: 'revenue',
-          item_name: '5001 主营业务收入（ERP利润表参考）',
-          amount: checks.revenue,
-          amount_basis: 'official_ex_vat',
-          source_row_ref: 'official_statement|' + profitSheet.name + '|revenue'
-        });
-      } else {
-        issues.push('利润表未识别到主营业务收入');
-      }
-      const checkLabels = {
-        product_cost: '利润表核对：主营业务成本',
-        tax: '利润表核对：主营业务税金及附加',
-        sales_expense_total: '利润表核对：营业费用合计',
-        admin_expense_total: '利润表核对：管理费用合计',
-        finance_cost_total: '利润表核对：财务费用合计',
-        operating_profit: '利润表核对：营业利润',
-        profit_before_tax: '利润表核对：利润总额',
-        income_tax: '利润表核对：所得税',
-        net_profit: '利润表核对：净利润'
-      };
-      for (const [key, label] of Object.entries(checkLabels)) {
-        if (checks[key] !== undefined) {
+      const checksByMonth = {};
+      for (const col of monthColumns) {
+        const checksForMonth = {};
+        for (const [labelsForKey, key] of labels) {
+          const index = findRow(rows, text => labelsForKey.some(label => text.includes(label)));
+          const cell = index >= 0 ? rows[index][col.index] : null;
+          if (cell !== null && cell !== undefined && String(cell).trim() !== '') {
+            checksForMonth[key] = number(cell);
+          }
+        }
+        if (Object.keys(checksForMonth).length) checksByMonth[col.monthStart] = checksForMonth;
+        if (checksForMonth.revenue !== undefined) {
           items.push({
-            category: 'official_check_' + key,
-            item_name: label,
-            amount: checks[key],
-            amount_basis: key === 'tax' || key === 'income_tax' ? 'tax' : 'official_ex_vat',
-            source_row_ref: 'official_statement|' + profitSheet.name + '|check=' + key
+            month_start: col.monthStart,
+            source_period_start: col.monthStart,
+            source_period_end: col.monthEnd,
+            category: 'revenue',
+            item_name: '5001 主营业务收入（ERP利润表参考）',
+            amount: checksForMonth.revenue,
+            amount_basis: 'official_ex_vat',
+            source_row_ref: 'official_statement|' + profitSheet.name + '|month=' + col.monthStart.slice(0,7) + '|revenue'
           });
         }
+        const checkLabels = {
+          product_cost: '利润表核对：主营业务成本',
+          tax: '利润表核对：主营业务税金及附加',
+          sales_expense_total: '利润表核对：营业费用合计',
+          admin_expense_total: '利润表核对：管理费用合计',
+          finance_cost_total: '利润表核对：财务费用合计',
+          operating_profit: '利润表核对：营业利润',
+          profit_before_tax: '利润表核对：利润总额',
+          income_tax: '利润表核对：所得税',
+          net_profit: '利润表核对：净利润'
+        };
+        for (const [key, label] of Object.entries(checkLabels)) {
+          if (checksForMonth[key] !== undefined) {
+            items.push({
+              month_start: col.monthStart,
+              source_period_start: col.monthStart,
+              source_period_end: col.monthEnd,
+              category: 'official_check_' + key,
+              item_name: label,
+              amount: checksForMonth[key],
+              amount_basis: key === 'tax' || key === 'income_tax' ? 'tax' : 'official_ex_vat',
+              source_row_ref: 'official_statement|' + profitSheet.name + '|month=' + col.monthStart.slice(0,7) + '|check=' + key
+            });
+          }
+        }
       }
+      Object.assign(checks, checksByMonth[period + '-01'] || {});
+      checks.by_month = checksByMonth;
+      if (!Object.keys(checksByMonth).length) issues.push('利润表未提取到任何有效月份的金额');
     }
   }
-
   if (accountSheet) {
     const rows = accountSheet.rows || [];
     const headerIndex = rows.findIndex(row =>
@@ -145,6 +167,9 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         if (!amount) continue;
         const category = accountRules[code];
         items.push({
+          month_start: period + '-01',
+          source_period_start: period + '-01',
+          source_period_end: new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10),
           category,
           item_name: code + ' ' + name,
           amount,
@@ -162,6 +187,9 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         const closingBalance = Number((number(row[9]) - number(row[8])).toFixed(2));
         if (!closingBalance) continue;
         items.push({
+          month_start: period + '-01',
+          source_period_start: period + '-01',
+          source_period_end: new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10),
           category: 'tax_liability',
           item_name: code + ' ' + name + '（期末应付余额）',
           amount: closingBalance,
@@ -206,7 +234,8 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
   }
 
   if (!items.length) issues.push('未提取到可用于科目编码分类的财务数据');
-  return { items, checks, accountTotals, comparisons, issues, period };
+  const months = [...new Set(items.map(item => item.month_start).filter(Boolean))].sort();
+  return { items, checks, accountTotals, comparisons, issues, period, months };
 }
 
 export const financeAccountCategories = accountRules;
