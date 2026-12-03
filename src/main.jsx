@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 import { parseOfficialFinanceWorkbook } from './lib/finance-account-parser.js';
+import { parseManagementFinanceWorkbook } from './lib/finance-management-parser.js';
 import { suggestFields } from './lib/import-engine.ts';
 import { buildMappingOverrides, dateKey, parsePlatformFile, previewPlatformImport } from './lib/import-preview.js';
 import './style.css';
@@ -592,7 +593,28 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     await supabase.from('import_batches').update({accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'申报/ERP数据仅作客观凭证；不自动替代内部经营数据。科目编码明细已分类。'}}).eq('id',batch.id);
     setMessage('已归档并解析申报/ERP财务报表：'+period+'，提取 '+financeItems.length+' 条科目编码明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
    }else{
-    setMessage('已归档 '+types[docType]+'：'+period+'，共 '+totalRows.toLocaleString('zh-CN')+' 行，工作表 '+workbook.SheetNames.length+' 个。当前仅保存原始资料，未自动写入正式损益。');
+    const parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);
+    if(docType==='inventory_balance'){
+     await supabase.from('import_batches').update({status:'processed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,period_month:period,issues:parsed.issues,note:'库存余额属于资产存量，不直接计入当月损益。'}}).eq('id',batch.id);
+     setMessage('已归档库存余额表：'+period+'。库存资料保留为成本核对依据，不会错误计入当月费用。');
+    }else{
+     if(!parsed.items.length)throw new Error('原始文件已归档，但未能提取内部经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
+     const sourceType=docType==='manual_pnl'?'manual_statement':'raw_data';
+     const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start,source_period_end:item.source_period_end,record_status:'unreviewed',notes:'内部经营资料；按原始日期/月份自动归属。文件类型：'+docType,created_by:session.user.id}));
+     const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
+     if(financeInsertError)throw financeInsertError;
+     for(const monthStart of parsed.months){
+      const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type',sourceType).like('source_row_ref','finance|'+docType+'|%').neq('source_file_id',source.id).neq('record_status','excluded');
+      if(supersedeError)throw supersedeError;
+     }
+     const firstMonth=parsed.months[0],lastMonth=parsed.months[parsed.months.length-1];
+     if(firstMonth&&lastMonth){
+      await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10)}).eq('id',source.id);
+      await supabase.from('import_batches').update({period_start:firstMonth,period_end:new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10)}).eq('id',batch.id);
+     }
+     await supabase.from('import_batches').update({status:'processed',accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'internal_finance_parsed',document_type:docType,selected_period:period,parsed_months:parsed.months,parsed_items:financeItems.length,issues:parsed.issues,note:'按交易日期或工作表月份列归属，不以上传时选择月份覆盖明细月份。'}}).eq('id',batch.id);
+     setMessage('已解析并归档内部经营资料：'+types[docType]+'。自动归属月份：'+parsed.months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条经营明细。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):''));
+    }
    }
    await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
    setFile(null);e.target.reset();onUploaded?.();
