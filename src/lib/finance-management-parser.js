@@ -62,8 +62,10 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
       const dateCol = colIndex(h, ['销售日期']);
       const revenueCol = colIndex(h, ['销售收入']);
       const taxCol = colIndex(h, ['税额']);
+      const productCodeCol = colIndex(h, ['商品编号','商品编码','产品编码']);
       for (let i=hi+1;i<rows.length;i++) {
         const row=rows[i]||[], monthStart=monthOf(row[dateCol]);
+        if (productCodeCol >= 0 && !clean(row[productCodeCol])) continue;
         if (!monthStart) continue;
         add(monthStart,'revenue','金蝶销售收入（不含税）',amount(row[revenueCol]),'ex_vat',sheet.name+'|row='+(i+1));
         add(monthStart,'sales_vat','销售增值税（销项税额）',amount(row[taxCol]),'tax',sheet.name+'|row='+(i+1));
@@ -77,9 +79,11 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
       const hi=headerIndex(rows,[['单据日期'],['销售收入'],['销售成本']]);
       if(hi<0) continue;
       found=true;
-      const h=rows[hi],dateCol=colIndex(h,['单据日期']),revenueCol=colIndex(h,['销售收入']),costCol=colIndex(h,['销售成本']);
+      const h=rows[hi],dateCol=colIndex(h,['单据日期']),revenueCol=colIndex(h,['销售收入']),costCol=colIndex(h,['销售成本']),productCodeCol=colIndex(h,['商品编号','商品编码','产品编码']);
       for(let i=hi+1;i<rows.length;i++){
         const row=rows[i]||[],monthStart=monthOf(row[dateCol]);
+        // 金蝶利润表按订单先列订单合计（商品编号为空），再列商品明细；只统计商品明细，避免订单合计与商品行重复累计。
+        if (productCodeCol >= 0 && !clean(row[productCodeCol])) continue;
         if(!monthStart) continue;
         add(monthStart,'product_cost','金蝶销售成本',amount(row[costCol]),'ex_vat',sheet.name+'|row='+(i+1));
         add(monthStart,'internal_check_revenue','销售利润表收入核对值',amount(row[revenueCol]),'ex_vat',sheet.name+'|row='+(i+1));
