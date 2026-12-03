@@ -60,6 +60,8 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
   const issues = [];
   const items = [];
   const checks = {};
+  let accountDebitCol = 4;
+  let accountCreditCol = 5;
 
   if (!accountSheet) issues.push('未找到科目余额表 / 계정별 잔액표工作表');
   if (!profitSheet) issues.push('未找到利润表 / 이윤표工作表');
@@ -157,6 +159,13 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     if (headerIndex < 0) {
       issues.push('科目余额表未识别到“科目编码 / 科目名称”表头');
     } else {
+      const header = rows[headerIndex] || [];
+      const subHeader = rows[headerIndex + 1] || [];
+      const combinedHeaders = header.map((cell, index) => clean(cell) + clean(subHeader[index]));
+      const debitIndex = combinedHeaders.findIndex(value => value.includes('本期发生额') && value.includes('借方'));
+      const creditIndex = combinedHeaders.findIndex(value => value.includes('本期发生额') && value.includes('贷方'));
+      if (debitIndex >= 0) accountDebitCol = debitIndex;
+      if (creditIndex >= 0) accountCreditCol = creditIndex;
       const dataStart = headerIndex + 2;
       const periodEnd = new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10);
       // Expense parent accounts are the authoritative monthly totals.
@@ -172,8 +181,8 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         const name = String(row[1] ?? '').trim();
         if (!code || !name) continue;
         if (Object.prototype.hasOwnProperty.call(parentExpenseAccounts, code)) {
-          const debit = number(row[4]); // 本期发生额-借方
-          const credit = number(row[5]); // 本期发生额-贷方
+          const debit = number(row[accountDebitCol]); // 本期发生额-借方
+          const credit = number(row[accountCreditCol]); // 本期发生额-贷方
           const netAmount = Number((debit - credit).toFixed(2));
           const parent = parentExpenseAccounts[code];
           items.push({
@@ -188,7 +197,7 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
           });
         }
         if (!Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
-        const amount = Number((number(row[4]) - number(row[5])).toFixed(2));
+        const amount = Number((number(row[accountDebitCol]) - number(row[accountCreditCol])).toFixed(2));
         if (!amount) continue;
         const category = accountRules[code];
         items.push({
@@ -236,7 +245,7 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     const headerIndex = rows.findIndex(row => row.some(cell => clean(cell) === '科目编码') && row.some(cell => clean(cell) === '科目名称'));
     for (let i = headerIndex + 2; i < rows.length; i++) {
       const code = clean(rows[i]?.[0]);
-      const netAmount = Number((number(rows[i]?.[4]) - number(rows[i]?.[5])).toFixed(2));
+      const netAmount = Number((number(rows[i]?.[accountDebitCol]) - number(rows[i]?.[accountCreditCol])).toFixed(2));
       if (code === '5401') accountTotals.product_cost += netAmount;
       if (code === '5403') accountTotals.tax += netAmount;
       if (code === '5601') accountTotals.sales_expense_total += netAmount;
