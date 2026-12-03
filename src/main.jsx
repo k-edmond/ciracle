@@ -14,22 +14,22 @@ const money = (value) => Number(value || 0).toLocaleString('zh-CN', { minimumFra
 const count = (value) => Number(value || 0).toLocaleString('zh-CN');
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
 const productNames = {
- 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
- 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
- 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
- 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
- 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
- 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
- 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
- 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
- 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
- 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
- 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '씨라클 여드름 흔적 케어 크림' },
- 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '씨라클 핑크 스팟 케어 세트' },
- 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '씨라클 핑크 스팟 + 쉐이크 세럼 세트' },
- 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '씨라클 데이&나이트 멀티 여드름 케어 세트' },
- 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 3중 여드름 패치' },
- 'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 그린 퓨전 딥 클렌징 오일' }
+ 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 레드 스팟 핑크 파우더' },
+ 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
+ 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
+ 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
+ 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
+ 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
+ 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
+ 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 레드 스팟 핑크 파우더' },
+ 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 뉴 레드 스팟 핑크 파우더' },
+ 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 뉴 레드 스팟 핑크 파우더' },
+ 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '씨라클 레드 스팟 수딩 리페어 크림' },
+ 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '씨라클 레드 스팟 핑크 파우더 세트' },
+ 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '씨라클 데이-나이트 안티 블레미시 세트' },
+ 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '씨라클 데이-나이트 안티 블레미시 세트' },
+ 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 데이-나이트 수딩 애크니 패치' },
+ 'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 앱솔루트 딥 클렌징 오일' }
 };
 const productNameFor = (code, fallback, lang) => {
  const item = productNames[String(code || '').trim().toUpperCase()];
@@ -818,7 +818,7 @@ function UploadHistory({supabase}) {
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
 }
 
-function Brand(){return <div className="brand"><span className="mark">C</span><div><b>CIRACLE</b><small>稀拉克儿 씨라클</small></div></div>}
+function Brand(){return <div className="brand"><img className="brand-logo" src="/ciracle-logo.svg" alt="Ciracle 稀拉克儿"/></div>}
 function Metric({label,value,hint}){return <article className="metric"><span>{label}</span><strong>{value}</strong><small>{hint}</small></article>}
 
 createRoot(document.getElementById('root')).render(<App/>);
