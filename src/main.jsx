@@ -207,6 +207,29 @@ function OnlineViewer({supabase}) {
  const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30);
  const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
  const availablePlatformCount=ytdPlatforms.length;
+ const exportExcel=()=>{
+  const monthSheet=ytdMonths.map(r=>({
+   '月份':r.period_start.slice(0,7),'商品销售额（含税）':Number(r.gross_amount||0),
+   '退款金额':Number(r.refund_amount||0),'销售净额（含税）':Number(r.net_amount||0),
+   '商品销量':Number(r.sales_qty||0),'赠品数量':Number(r.gift_qty||0),
+   '平台数':Number(r.platform_count||0),'规则处理记录':Number(r.exception_count||0)
+  }));
+  const platformSheet=platformRows.filter(r=>r.period_start.slice(0,4)===year&&(!cutoff||r.period_start<=cutoff)).map(r=>({
+   '月份':r.period_start.slice(0,7),'平台':platformNames[r.platform]||r.platform,
+   '商品销售额（含税）':Number(r.gross_amount||0),'退款金额':Number(r.refund_amount||0),
+   '销售净额（含税）':Number(r.net_amount||0),'商品销量':Number(r.sales_qty||0),
+   '赠品数量':Number(r.gift_qty||0),'规则处理记录':Number(r.exception_count||0)
+  }));
+  const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
+   '产品编码':r.code,'产品名称':r.name,'规格':r.spec,'商品销量':r.qty,
+   '赠品数量':r.gifts,'销售净额（含税）':Number(r.amount.toFixed(2))
+  }));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),'月度汇总');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),'平台月度明细');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),'产品累计排名');
+  XLSX.writeFile(wb,'CIRACLE_线上销售_'+year+'_'+(cutoff?cutoff.slice(0,7):'全年')+'.xlsx');
+ };
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
   <section className="panel online-filter-panel">
@@ -215,6 +238,7 @@ function OnlineViewer({supabase}) {
     <label>年度<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}年</option>)}</select></label>
     <label>截止月份<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">全年累计</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
     <button className="secondary" type="button" onClick={()=>window.location.reload()}>刷新数据</button>
+    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>导出 Excel</button>
    </div>
   </section>
   {loading?<div className="empty-panel compact">正在读取已确认的月度销售数据…</div>:!ytdMonths.length?<div className="empty-panel">所选年度暂无月度销售数据。</div>:<>
