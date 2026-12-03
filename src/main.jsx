@@ -647,7 +647,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
      const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','official_statement').like('source_row_ref','official_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
      if(supersedeError)throw supersedeError;
     }
-    await supabase.from('import_batches').update({status:'processed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按该期归属。'}}).eq('id',batch.id);
+    await supabase.from('import_batches').update({status:'processed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按借方减贷方归属该期；本年累计发生额另存为年初至该期的累计参考，不重复计入月度损益。'}}).eq('id',batch.id);
     setMessage('已归档并解析科目余额表：自动识别会计期间 '+parsed.period+'，提取 '+financeItems.length+' 条科目数据。');
    }else{
     const parsed=managementParsed;
