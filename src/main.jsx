@@ -106,51 +106,26 @@ function App() {
     async function loadReport() {
       if (!supabase || !session || !membership || membership.denied) { setReport(null); setPlatformRows([]); return; }
       setReportState('loading');
-      const { data, error: queryError } = await supabase.from('weekly_batches')
-        .select('id, week_start, week_end, period_type, status, totals_json')
-        .eq('period_type', 'monthly').eq('status', 'confirmed')
-        .order('week_end', { ascending: false }).limit(1).maybeSingle();
-      if (!alive) return;
-      if (queryError) { setReportState('error'); setError('报表读取失败：' + queryError.message); return; }
-      setReport(data || null);
-      if (!data) { setPlatformRows([]); setReportState('empty'); return; }
-      const [{ data: lines, error: linesError }, { data: gifts, error: giftsError }] = await Promise.all([
-        supabase.from('sales_lines').select('platform, quantity, source_amount, refund_amount, adjusted_amount').eq('batch_id', data.id),
-        supabase.from('gift_lines').select('platform, quantity').eq('batch_id', data.id)
-      ]);
-      if (!alive) return;
-      if (linesError || giftsError) {
-        setPlatformRows([]);
-        setError('平台明细读取失败：' + (linesError?.message || giftsError?.message));
-      } else {
-        const grouped = {};
-        for (const row of (lines || [])) {
-          const key = String(row.platform || '').toLowerCase();
-          if (!grouped[key]) grouped[key] = { platform: key, rows: 0, qty: 0, amount: 0, refunds: 0, adjusted: 0, gifts: 0 };
-          grouped[key].rows += 1;
-          grouped[key].qty += Number(row.quantity || 0);
-          grouped[key].amount += Number(row.source_amount || 0);
-          grouped[key].refunds += Number(row.refund_amount || 0);
-          grouped[key].adjusted += Number(row.adjusted_amount || 0);
-        }
-        for (const row of (gifts || [])) {
-          const key = String(row.platform || '').toLowerCase();
-          if (!grouped[key]) grouped[key] = { platform: key, rows: 0, qty: 0, amount: 0, refunds: 0, adjusted: 0, gifts: 0 };
-          grouped[key].gifts += Number(row.quantity || 0);
-        }
-        setPlatformRows(Object.values(grouped).sort((a,b) => (b.adjusted || 0) - (a.adjusted || 0)));
-        const detailTotal = Object.values(grouped).reduce((sum, row) => sum + row.adjusted, 0);
-        if (Math.abs(detailTotal - Number(data.totals_json?.adjusted || 0)) > 0.02) {
-          setError('提示：平台明细合计与月报总额存在差异，平台明细暂按原始批次展示，请以确认月报总额为准。');
-        }
-      }
+      const {data,error:queryError}=await supabase.from('v_sales_period_total')
+        .select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count')
+        .eq('period_type','monthly').order('period_start',{ascending:false}).limit(1).maybeSingle();
+      if(!alive)return;
+      if(queryError){setReportState('error');setError('报表读取失败：'+queryError.message);return;}
+      setReport(data||null);
+      if(!data){setPlatformRows([]);setReportState('empty');return;}
+      const {data:lines,error:lineError}=await supabase.from('v_sales_monthly_platform')
+        .select('platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty')
+        .eq('period_start',data.period_start);
+      if(!alive)return;
+      if(lineError){setPlatformRows([]);setError('平台明细读取失败：'+lineError.message);}
+      else setPlatformRows((lines||[]).map(row=>({platform:row.platform,qty:Number(row.sales_qty||0),amount:Number(row.gross_amount||0),refunds:Number(row.refund_amount||0),adjusted:Number(row.net_amount||0),gifts:Number(row.gift_qty||0)})));
       setReportState('ready');
     }
     loadReport();
     return () => { alive = false; };
   }, [session, membership]);
 
-  const totals = report?.totals_json || {};
+  const totals = {adjusted:report?.net_amount||0,amount:report?.gross_amount||0,refunds:report?.refund_amount||0,qty:report?.sales_qty||0,gifts:report?.gift_qty||0};
   const signIn = async (event) => {
     event.preventDefault(); if (!supabase) return;
     setBusy(true); setError('');
