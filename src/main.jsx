@@ -800,7 +800,7 @@ function FinanceDashboard({supabase,session,membership}) {
   {key:'tax',label:'税金及附加',internal:sumSource('raw_data','tax_surcharge','ex_vat','expense_detail'),official:officialAmount('tax')||sumSource('official_statement','official_check_tax','tax'),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail'),officialReady:monthItems.some(x=>x.source_type==='official_statement'&&['tax','official_check_tax'].includes(x.category))},
   {key:'finance_cost',label:'财务费用',internal:monthPnl.financeCost,official:sumSource('official_statement','finance_cost_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='finance_cost_total')},
   {key:'sales_expense_total',label:'销售费用',internal:monthPnl.salesExpense,official:sumSource('official_statement','sales_expense_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='sales_expense_total')},\n  {key:'admin_expense_total',label:'管理费用',internal:monthPnl.adminExpense,official:sumSource('official_statement','admin_expense_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='admin_expense_total')},
-  {key:'operating_profit',label:'经营利润（扣除财务费用）',internal:monthPnl.operatingProfit,official:sumSource('official_statement','official_check_operating_profit','official_ex_vat'),internalReady:monthPnl.complete}
+  {key:'operating_profit',label:'经营利润（未扣财务费用）',internal:monthPnl.operatingProfit,official:sumSource('official_statement','official_check_operating_profit','official_ex_vat'),internalReady:monthPnl.complete}
  ];
  return <div className="finance-dashboard">
   <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
@@ -813,7 +813,7 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="经营利润率" value={margin===null?'—':margin.toFixed(2)+'%'} hint="经营利润 ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；财务报表客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>销售收入和产品成本采用金蝶内部明细；销售、管理及财务费用采用科目余额表本期发生额。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
      <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售明细表</td></tr>
      <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
