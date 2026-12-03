@@ -175,19 +175,17 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
           const debit = number(row[4]); // 本期发生额-借方
           const credit = number(row[5]); // 本期发生额-贷方
           const netAmount = Number((debit - credit).toFixed(2));
-          if (netAmount) {
-            const parent = parentExpenseAccounts[code];
-            items.push({
-              month_start: period + '-01',
-              source_period_start: period + '-01',
-              source_period_end: periodEnd,
-              category: parent.category,
-              item_name: code + ' ' + (parent.label || name),
-              amount: netAmount,
-              amount_basis: 'official_ex_vat',
-              source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|period_total'
-            });
-          }
+          const parent = parentExpenseAccounts[code];
+          items.push({
+            month_start: period + '-01',
+            source_period_start: period + '-01',
+            source_period_end: periodEnd,
+            category: parent.category,
+            item_name: code + ' ' + (parent.label || name),
+            amount: netAmount,
+            amount_basis: 'official_ex_vat',
+            source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|period_total'
+          });
         }
         if (!Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
         const amount = Number((number(row[4]) - number(row[5])).toFixed(2));
