@@ -181,11 +181,11 @@ function App() {
 
   useEffect(() => {
     if (!session?.user || !membership || membership.denied || !supabase) return;
-    const key = session.user.id;
+    const key = session.user.id + ':' + (onlineViewerMode ? 'online' : activePage);
     if (visitLoggedFor.current === key) return;
     visitLoggedFor.current = key;
-    supabase.from('app_access_logs').insert({ user_id: session.user.id, display_name: membership.display_name || session.user.email, event_type: 'visit', route: onlineViewerMode ? '/?view=online' : '/', user_agent: navigator.userAgent });
-  }, [session, membership]);
+    supabase.from('app_access_logs').insert({ user_id: session.user.id, display_name: membership.display_name || session.user.email, event_type: 'visit', route: onlineViewerMode ? '/?view=online' : '/' + activePage, user_agent: navigator.userAgent });
+  }, [session, membership, activePage]);
 
   if (!supabase) return <div className="center-page"><section className="login-card"><Brand/><h1>系统配置尚未完成</h1><p>请在 Netlify 的环境变量中设置 Supabase URL 与 Publishable Key，然后重新部署。</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code></section></div>;
   if (!session) return <div className="center-page"><form className="login-card" onSubmit={signIn}><Brand/><h1>管理系统登录</h1><p>请输入已获授权的公司账户。</p><label>登录ID / 邮箱</label><input type="text" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" placeholder="linka 或 linka@ciracle.com.cn" required/><label>密码</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/><button disabled={busy}>{busy ? '正在登录…' : '登录系统'}</button>{error && <div className="error">{error}</div>}<small className="privacy">仅授权成员可访问公司经营数据</small></form></div>;
@@ -331,11 +331,11 @@ function UploadPanel({supabase,session,membership}) {
   const blockingPreviewIssues=preview?(preview.result.exceptions||[]).filter(x=>['error','critical'].includes(String(x.severity||'').toLowerCase())):[];
   async function loadPending(){
     const {data:batches,error}=await supabase.from('import_batches').select('id,batch_name,source_file_id,source_platform,period_start,period_end,row_count,status,created_at').eq('status','pending').in('source_platform',['tmall','jd','douyin','xhs']).order('created_at',{ascending:false}).limit(30);
-    if(error){setPreviewErr('대기 배치 목록을 읽지 못했습니다: '+error.message);return;}
+    if(error){setPreviewErr('无法读取待处理批次：'+error.message);return;}
     const ids=(batches||[]).map(x=>x.source_file_id).filter(Boolean);
     if(!ids.length){setPending([]);return;}
     const {data:files,error:fileError}=await supabase.from('source_files').select('id,file_name,storage_path').in('id',ids);
-    if(fileError){setPreviewErr('원본 파일 정보를 읽지 못했습니다: '+fileError.message);return;}
+    if(fileError){setPreviewErr('无法读取原始文件信息：'+fileError.message);return;}
     const byId=new Map((files||[]).map(x=>[x.id,x]));
     setPending((batches||[]).filter(x=>['tmall','jd','douyin','xhs'].includes(x.source_platform)).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
   }
@@ -383,7 +383,7 @@ function UploadPanel({supabase,session,membership}) {
       if(mappingError)throw mappingError;
       const overrides=buildMappingOverrides(mappings||[]);
       const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
-      if(!result.ok)throw new Error(result.error||'원본 파일을 분석할 수 없습니다.');
+      if(!result.ok)throw new Error(result.error||'无法解析原始文件。');
       let comparison=null;
       const start=result.period_start,end=result.period_end;
       if(start&&end&&start.slice(0,7)===end.slice(0,7)){
