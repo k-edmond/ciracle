@@ -116,7 +116,8 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
       const basis=h.some(x=>/不含税/.test(String(x)))?'ex_vat':h.some(x=>/含税/.test(String(x)))?'incl_vat':'unknown';
       for(let i=hi+1;i<rows.length;i++){
         const row=rows[i]||[],code=clean(row[codeCol]),name=String(row[nameCol]??'').trim();
-        const category=financeAccountCategories[code];
+        const mappedCategory=financeAccountCategories[code];
+        const category=mappedCategory==='tax'?'tax_surcharge':mappedCategory;
         if(!category||!name) continue;
         const monthStart=dateCol>=0?monthOf(row[dateCol]):String(selectedPeriod)+'-01';
         add(monthStart,category,code+' '+name,amount(row[valueCol]),basis,sheet.name+'|row='+(i+1)+'|account='+code);
@@ -142,6 +143,7 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
         else if(/营销|广告|推广|마케팅|광고/.test(text)) category='marketing';
         else if(/工资|薪酬|社保|公积金|인건비|급여/.test(text)) category='payroll_insurance';
         else if(/物流|仓储|快递|运费|물류/.test(text)) category='logistics';
+        else if(/所得税|所得稅/.test(text)) category='income_tax';
         else if(/税金及附加|附加税|세금/.test(text)) category='tax_surcharge';
         else if(/检测|备案/.test(text)) category='testing_filing';
         else if(/报销|其他|기타/.test(text)) category='other';
