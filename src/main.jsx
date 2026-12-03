@@ -173,7 +173,7 @@ function App() {
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
   if (membership?.role === 'viewer' && !onlineViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，只能查看线上平台周度与月度销售数据。</p><a className="view-link" href="/?view=online">进入线上平台报表</a><button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
-  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함 · 읽기 전용':'四个平台周度与月度数据 · 金额均为含税口径 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{tr('退出','로그아웃')}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
+  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함 · 읽기 전용':'四个平台周度与月度数据 · 金额均为含税口径 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
     <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><a className="nav-item online-nav-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 별도 보고서 ↗':'线上平台独立报表 ↗'}</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'재무 및 손익 관리':'财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div><div className="sidebar-foot">稀拉克儿 씨라클<br/>CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
@@ -240,26 +240,26 @@ function OnlineViewer({supabase,lang,setLang}) {
  const availablePlatformCount=ytdPlatforms.length;
  const exportExcel=()=>{
   const monthSheet=ytdMonths.map(r=>({
-   '月份':r.period_start.slice(0,7),'商品销售额（含税）':Number(r.gross_amount||0),
-   '退款金额':Number(r.refund_amount||0),'销售净额（含税）':Number(r.net_amount||0),
-   '商品销量':Number(r.sales_qty||0),'赠品数量':Number(r.gift_qty||0),
-   '平台数':Number(r.platform_count||0),'规则处理记录':Number(r.exception_count||0)
+   [tr('月份','월')]:r.period_start.slice(0,7),[tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),
+   [tr('退款金额','환불 금액')]:Number(r.refund_amount||0),[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),
+   [tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),[tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),
+   [tr('平台数','플랫폼 수')]:Number(r.platform_count||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
   }));
   const platformSheet=platformRows.filter(r=>r.period_start.slice(0,4)===year&&(!cutoff||r.period_start<=cutoff)).map(r=>({
-   '月份':r.period_start.slice(0,7),'平台':platformNames[r.platform]||r.platform,
-   '商品销售额（含税）':Number(r.gross_amount||0),'退款金额':Number(r.refund_amount||0),
-   '销售净额（含税）':Number(r.net_amount||0),'商品销量':Number(r.sales_qty||0),
-   '赠品数量':Number(r.gift_qty||0),'规则处理记录':Number(r.exception_count||0)
+   [tr('月份','월')]:r.period_start.slice(0,7),[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
+   [tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),[tr('退款金额','환불 금액')]:Number(r.refund_amount||0),
+   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),[tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),
+   [tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
   }));
   const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
-   '产品编码':r.code,'产品名称':r.name,'规格':r.spec,'商品销量':r.qty,
-   '赠品数量':r.gifts,'销售净额（含税）':Number(r.amount.toFixed(2))
+   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),[tr('规格','규격')]:r.spec,[tr('商品销量','상품 판매 수량')]:r.qty,
+   [tr('赠品数量','증정품 수량')]:r.gifts,[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.amount.toFixed(2))
   }));
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),'月度汇总');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),'平台月度明细');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),'产品累计排名');
-  XLSX.writeFile(wb,'CIRACLE_线上销售_'+year+'_'+(cutoff?cutoff.slice(0,7):'全年')+'.xlsx');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),tr('月度汇总','월별 요약'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),tr('平台月度明细','플랫폼 월별 상세'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),tr('产品累计排名','제품 누계 순위'));
+  XLSX.writeFile(wb,'CIRACLE_'+(lang==='ko'?'온라인매출':'线上销售')+'_'+year+'_'+(cutoff?cutoff.slice(0,7):(lang==='ko'?'연간':'全年'))+'.xlsx');
  };
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
