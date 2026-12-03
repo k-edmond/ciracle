@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
+import { parseOfficialFinanceWorkbook } from './lib/finance-account-parser.js';
 import { suggestFields } from './lib/import-engine.ts';
 import { buildMappingOverrides, dateKey, parsePlatformFile, previewPlatformImport } from './lib/import-preview.js';
 import './style.css';
@@ -518,7 +519,7 @@ function UploadPanel({supabase,session,membership}) {
 function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
  const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail'),[period,setPeriod]=useState('2026-11');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',marketing_expense:'营销投放费用明细',expense_detail:'其他费用明细',manual_pnl:'手动经营损益表'};
+ const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',marketing_expense:'营销投放费用明细',expense_detail:'其他费用明细',manual_pnl:'手动经营损益表',official_financial_statements:'申报/ERP财务报表（资产表、利润表、科目余额表）'};
  async function upload(e){
   e.preventDefault();setError('');setMessage('');
   if(!canEdit){setError('当前账户没有财务资料上传权限。');return;}
@@ -541,6 +542,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     const rows=XLSX.utils.sheet_to_json(workbook.Sheets[name],{defval:null,raw:false});
     return {name,rows:rows.filter(row=>Object.values(row).some(v=>v!==null&&String(v).trim()!==''))};
    });
+   const rawSheets=workbook.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,defval:null,raw:true})}));
    const totalRows=sheetRows.reduce((n,x)=>n+x.rows.length,0);
    if(!totalRows)throw new Error('未识别到有效数据行，请检查表头和工作表内容。');
    const [year,monthNum]=period.split('-').map(Number);
@@ -579,8 +581,20 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
      throw rowError;
     }
    }
+   if(docType==='official_financial_statements'){
+    const parsed=parseOfficialFinanceWorkbook(rawSheets,period);
+    if(!parsed.items.length)throw new Error('原始文件已归档，但未能识别财务科目。请检查工作表名称、科目编码及月份列。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
+    const financeItems=parsed.items.map(item=>({month_start:start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:start,source_period_end:end,record_status:'unreviewed',notes:' 신고/ERP 객관증빙 참고자료; 내부 경영손익에 자동 합산하지 않음',created_by:session.user.id}));
+    const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
+    if(financeInsertError)throw financeInsertError;
+    const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',start).eq('source_type','official_statement').neq('source_file_id',source.id).neq('record_status','excluded');
+    if(supersedeError)throw supersedeError;
+    await supabase.from('import_batches').update({accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'申报/ERP数据仅作客观凭证；不自动替代内部经营数据。科目编码明细已分类。'}}).eq('id',batch.id);
+    setMessage('已归档并解析申报/ERP财务报表：'+period+'，提取 '+financeItems.length+' 条科目编码明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
+   }else{
+    setMessage('已归档 '+types[docType]+'：'+period+'，共 '+totalRows.toLocaleString('zh-CN')+' 行，工作表 '+workbook.SheetNames.length+' 个。当前仅保存原始资料，未自动写入正式损益。');
+   }
    await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
-   setMessage('已归档 '+types[docType]+'：'+period+'，共 '+totalRows.toLocaleString('zh-CN')+' 行，工作表 '+workbook.SheetNames.length+' 个。当前仅保存原始资料，未自动写入正式损益。');
    setFile(null);e.target.reset();onUploaded?.();
   }catch(ex){setError(ex.message||'上传失败，请检查文件格式及数据库权限。');}
   finally{setBusy(false);}
@@ -605,8 +619,8 @@ function FinanceDashboard({supabase,session,membership}) {
  const [items,setItems]=useState([]),[checks,setChecks]=useState([]),[monthly,setMonthly]=useState([]),[sources,setSources]=useState([]);
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const canEdit=['admin','editor'].includes(membership?.role);
- const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',adjustment:'调整项'};
- const sourceNames={raw_data:'原始数据',manual_statement:'手动报表',derived:'系统计算'};
+ const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',finance_cost:'财务费用',adjustment:'调整项'};
+ const sourceNames={raw_data:'内部原始数据',manual_statement:'内部手动报表',official_statement:'申报/ERP客观凭证',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
  async function load(){
@@ -633,10 +647,11 @@ function FinanceDashboard({supabase,session,membership}) {
  const monthSources=sources.filter(x=>x.reporting_period_start&&x.reporting_period_start.slice(0,7)===month?.slice(0,7));
  const totals={};
  for(const row of monthItems){
-  if(!totals[row.category])totals[row.category]={raw:0,manual:0,derived:0,rawCount:0,manualCount:0,unreviewed:0,basis:new Set()};
+  if(!totals[row.category])totals[row.category]={raw:0,manual:0,official:0,derived:0,rawCount:0,manualCount:0,officialCount:0,unreviewed:0,basis:new Set()};
   const g=totals[row.category],v=Number(row.amount||0);
   if(row.source_type==='raw_data'){g.raw+=v;g.rawCount++;}
   if(row.source_type==='manual_statement'){g.manual+=v;g.manualCount++;}
+  if(row.source_type==='official_statement'){g.official+=v;g.officialCount++;}
   if(row.source_type==='derived')g.derived+=v;
   if(row.record_status==='unreviewed')g.unreviewed++;
   g.basis.add(row.amount_basis);
@@ -650,7 +665,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
  const missingCore=['revenue','product_cost','logistics','marketing','payroll_insurance','other'].filter(k=>!totals[k]?.rawCount&&!(selected(k)?.selected_value!==null&&selected(k)?.selected_value!==undefined));
- const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',unknown:'口径未定'}[x]||x)).join(' / '):'—';
+ const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'申报/ERP不含税',tax:'税费金额',unknown:'口径未定'}[x]||x)).join(' / '):'—';
  return <div className="finance-dashboard">
   <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}
@@ -663,8 +678,9 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
    <section className="panel"><div className="panel-head"><div><h2>{month.slice(0,7)} · 费用与收入分类</h2><p>金额按原始记录口径分列；不含税、含税和税额不会混加</p></div><span className="tag">{monthItems.length} 条记录</span></div>
-    {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>原始数据</th><th>手动报表</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?'¥'+money(g.raw):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
+    {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>内部原始数据</th><th>内部手动报表</th><th>申报/ERP客观凭证</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?'¥'+money(g.raw):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.officialCount?'¥'+money(g.official):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
    </section>
+   {monthItems.some(x=>x.source_type==='official_statement')&&<section className="panel"><div className="panel-head"><div><h2>申报/ERP科目编码明细（客观凭证）</h2><p>按科目编码分类；父级汇总科目不重复计入。此处金额不自动并入内部经营损益。</p></div><span className="tag">{monthItems.filter(x=>x.source_type==='official_statement').length} 条科目</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>科目编码 / 项目</th><th>分类</th><th>金额</th><th>金额口径</th><th>来源行</th></tr></thead><tbody>{monthItems.filter(x=>x.source_type==='official_statement').map(x=><tr key={x.id}><td>{x.item_name}</td><td>{categoryNames[x.category]||x.category}</td><td>¥{money(x.amount)}</td><td>{basisText({basis:new Set([x.amount_basis])})}</td><td>{x.source_row_ref}</td></tr>)}</tbody></table></div></section>}
    <section className="panel"><div className="panel-head"><div><h2>手动报表与原始数据差异核对</h2><p>每项保留原始值、手动值、差异、最终采用值及说明</p></div><span className="tag">{monthChecks.length} 项核对</span></div>
     {monthChecks.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>原始数据</th><th>手动报表</th><th>差异</th><th>采用值</th><th>采用来源</th><th>状态</th></tr></thead><tbody>{monthChecks.map(x=><tr key={x.id}><td>{x.metric_label}</td><td>{x.raw_value===null?'—':'¥'+money(x.raw_value)}</td><td>{x.manual_value===null?'—':'¥'+money(x.manual_value)}</td><td>{x.difference===null?'—':'¥'+money(x.difference)}</td><td className="strong-cell">{x.selected_value===null?'—':'¥'+money(x.selected_value)}</td><td>{{raw_data:'原始数据',manual_statement:'手动报表',pending:'待决定'}[x.selected_source]||x.selected_source}</td><td>{checkNames[x.reconciliation_status]||x.reconciliation_status}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">尚未建立本月的逐项对账记录。</div>}
    </section>
@@ -672,7 +688,7 @@ function FinanceDashboard({supabase,session,membership}) {
     {monthSources.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>期间</th><th>类型</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{monthSources.map(x=><tr key={x.id}><td>{x.file_name}</td><td>{x.reporting_period_start} 至 {x.reporting_period_end||'—'}</td><td>{x.source_platform||'财务 / 经营'}</td><td>{x.status}</td><td>{new Date(x.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚未上传财务原始文件。</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>当前月份数据状态</h2><p>以下状态用于防止未完成月份被误当作正式经营结果</p></div></div>
-    <div className="finance-completeness"><div><b>原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>手动经营损益表</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
+    <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>申报/ERP客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>手动经营损益表</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
     {missingCore.length>0&&<div className="upload-note"><b>尚缺核心项目</b><span>{missingCore.map(x=>categoryNames[x]||x).join('、')}。缺少的数据不会按 0 元处理，也不会生成正式经营利润率。</span></div>}
    </section>
   </>}
