@@ -1,11 +1,11 @@
 import { financeAccountCategories } from './finance-account-parser.js';
 
-const clean = value => String(value ?? '').replace(/[\\s\\u00a0]/g, '').trim();
+const clean = value => String(value ?? '').replace(/[\s\u00a0]/g, '').trim();
 const amount = value => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  let text = String(value ?? '').trim().replace(/[￥¥元,，\\s]/g, '');
+  let text = String(value ?? '').trim().replace(/[￥¥元,，\s]/g, '');
   if (!text || ['-', '—', '－'].includes(text)) return 0;
-  const negative = /^\\(.*\\)$/.test(text) || /^-/.test(text);
+  const negative = /^\(.*\)$/.test(text) || /^-/.test(text);
   text = text.replace(/[()]/g, '').replace(/^-/, '');
   const parsed = Number(text);
   return Number.isFinite(parsed) ? (negative ? -parsed : parsed) : 0;
@@ -13,7 +13,7 @@ const amount = value => {
 const dateValue = value => {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
   const text = String(value ?? '').trim();
-  const m = text.match(/(20\\d{2})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?/);
+  const m = text.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/);
   if (m) return m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
   return null;
 };
@@ -23,7 +23,7 @@ const monthOf = value => {
 };
 const monthHeader = (value, fallbackYear) => {
   const text = clean(value);
-  const m = text.match(/(?:(20\\d{2})[.年/-]?)?(\\d{1,2})月/);
+  const m = text.match(/(?:(20\d{2})[.年/-]?)?(\d{1,2})月/);
   if (!m) return null;
   const year = Number(m[1] || fallbackYear);
   const month = Number(m[2]);
@@ -90,7 +90,7 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
     let found=false;
     for(const sheet of sheets){
       const rows=sheet.rows||[];
-      const hi=rows.findIndex(row=>(row||[]).some(cell=>/20\\d{2}[.年/-]?\\d{1,2}月/.test(clean(cell))));
+      const hi=rows.findIndex(row=>(row||[]).some(cell=>/20\d{2}[.年/-]?\d{1,2}月/.test(clean(cell))));
       if(hi<0) continue;
       const h=rows[hi]||[];
       const monthCols=h.map((cell,index)=>({index,month:monthHeader(cell,fallbackYear)})).filter(x=>x.month);
