@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
@@ -110,6 +110,7 @@ function App() {
   const [platformRows, setPlatformRows] = useState([]);
   const [activePage, setActivePage] = useState('overview');
   const [lang, setLang] = useState('zh');
+  const visitLoggedFor = useRef(null);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -164,11 +165,27 @@ function App() {
     setBusy(true); setError('');
     const loginId = email.trim();
     const loginEmail = loginId.includes('@') ? loginId : `${loginId}@ciracle.com.cn`;
-    const { error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
     if (authError) setError('登录失败：' + authError.message);
+    else if (authData?.user) {
+      const { data: member } = await supabase.from('app_users').select('display_name').eq('user_id', authData.user.id).maybeSingle();
+      await supabase.from('app_access_logs').insert({ user_id: authData.user.id, display_name: member?.display_name || loginId, event_type: 'login', route: onlineViewerMode ? '/?view=online' : '/', user_agent: navigator.userAgent });
+    }
     setBusy(false);
   };
-  const signOut = async () => { await supabase?.auth.signOut(); setReport(null); setMembership(null); };
+  const signOut = async () => {
+    if (session?.user) await supabase?.from('app_access_logs').insert({ user_id: session.user.id, display_name: membership?.display_name || session.user.email, event_type: 'logout', route: onlineViewerMode ? '/?view=online' : '/', user_agent: navigator.userAgent });
+    visitLoggedFor.current = null;
+    await supabase?.auth.signOut(); setReport(null); setMembership(null);
+  };
+
+  useEffect(() => {
+    if (!session?.user || !membership || membership.denied || !supabase) return;
+    const key = session.user.id;
+    if (visitLoggedFor.current === key) return;
+    visitLoggedFor.current = key;
+    supabase.from('app_access_logs').insert({ user_id: session.user.id, display_name: membership.display_name || session.user.email, event_type: 'visit', route: onlineViewerMode ? '/?view=online' : '/', user_agent: navigator.userAgent });
+  }, [session, membership]);
 
   if (!supabase) return <div className="center-page"><section className="login-card"><Brand/><h1>系统配置尚未完成</h1><p>请在 Netlify 的环境变量中设置 Supabase URL 与 Publishable Key，然后重新部署。</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code></section></div>;
   if (!session) return <div className="center-page"><form className="login-card" onSubmit={signIn}><Brand/><h1>管理系统登录</h1><p>请输入已获授权的公司账户。</p><label>登录ID / 邮箱</label><input type="text" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" placeholder="linka 或 linka@ciracle.com.cn" required/><label>密码</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/><button disabled={busy}>{busy ? '正在登录…' : '登录系统'}</button>{error && <div className="error">{error}</div>}<small className="privacy">仅授权成员可访问公司经营数据</small></form></div>;
@@ -178,10 +195,10 @@ function App() {
   if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함 · 읽기 전용':'四个平台周度与月度数据 · 金额均为含税口径 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
-    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><a className="nav-item online-nav-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 별도 보고서 ↗':'线上平台独立报表 ↗'}</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'재무 및 손익 관리':'财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div><div className="sidebar-foot">稀拉克儿 씨라클<br/>CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
-    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출은 Kingdee 판매명세 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售明细为准 · 线上平台独立查看'}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">只读链接</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
+    <aside className="sidebar"><Brand/><div className="nav-label">{lang==='ko'?'경영 분석':'经营分析'}</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'월간 재무·손익 관리':'月度财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div>{membership?.role==='admin'&&<><div className="nav-label">{lang==='ko'?'시스템 관리':'系统管理'}</div><div className={"nav-item "+(activePage==='access'?'active':'')} onClick={()=>setActivePage('access')}>{lang==='ko'?'로그인·방문 기록':'登录与访问记录'}</div></>}<div className="sidebar-foot">CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
+    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출은 Kingdee 판매명세 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售明细为准 · 线上平台独立查看'}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">{lang==='ko'?'읽기 전용 링크':'只读链接'}</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
       <section className="status"><span className="dot ok"></span><div><b>{lang==='ko'?'데이터베이스 연결됨 · 회원 권한 확인 완료':'数据库已连接 · 已验证成员权限'}</b><p>{lang==='ko'?'온라인 4개 플랫폼 매출은 본 경영보고서에 합산하지 않으며, 회사 월간·연간 매출은 Kingdee 판매명세를 기준으로 합니다.':'线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售明细为准。'}</p></div></section>
-      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>{lang==='ko'?'내부 경영관리 보고서 · CIRACLE':'内部经营管理报表 · CIRACLE'}</footer>
+      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='access' && membership?.role==='admin' ? <AccessLogDashboard supabase={supabase}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ExecutiveDashboard supabase={supabase} lang={lang}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>{lang==='ko'?'내부 경영관리 보고서 · CIRACLE':'内部经营管理报表 · CIRACLE'}</footer>
     </main>
   </div>;
 }
@@ -628,7 +645,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
   finally{setBusy(false);}
  }
  return <section className="panel">
-  <div className="panel-head"><div><h2>财务原始资料上传 / 재무 원본자료 업로드</h2><p>先归档原文件；销售按单据日期、年度费用表按月份列自动归属，手动选择月份仅作为无日期资料的默认值。</p></div><span className="tag">原始资料归档</span></div>
+  <div className="panel-head"><div><h2>财务原始资料上传</h2><p>先归档原文件；销售按单据日期、年度费用表按月份列自动归属，手动选择月份仅作为无日期资料的默认值。</p></div><span className="tag">原始资料归档</span></div>
   <form className="upload-form" onSubmit={upload}>
    <div className="upload-grid finance-upload-grid">
     <label>资料所属月份<input type="month" value={period} onChange={e=>setPeriod(e.target.value)} required/></label>
@@ -797,7 +814,7 @@ function FinanceDashboard({supabase,session,membership}) {
 
  ];
  return <div className="finance-dashboard">
-  <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>销售收入与产品成本采用金蝶明细；销售、管理、财务费用采用科目余额表本期发生额。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
+  <div className="section-head"><div><h2>月度财务与利润管理</h2><p>销售收入与产品成本采用金蝶明细；销售、管理、财务费用采用科目余额表本期发生额。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
   <FinanceRawUpload supabase={supabase} session={session} canEdit={canEdit} onUploaded={load}/>
   {loading?<div className="empty-panel compact">正在读取财务数据…</div>:!month?<div className="empty-panel">尚无月度财务数据。先建立统一报表结构，后续上传文件后自动显示。</div>:<>
@@ -838,6 +855,136 @@ function FinanceDashboard({supabase,session,membership}) {
     <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>财务报表客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>历史手动数据</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
     {missingCore.length>0&&<div className="upload-note"><b>尚缺核心项目</b><span>{missingCore.map(x=>categoryNames[x]||x).join('、')}。缺少的数据不会按 0 元处理，也不会生成正式经营利润率。</span></div>}
    </section>
+  </>}
+ </div>;
+}
+
+function AccessLogDashboard({supabase}) {
+ const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const load=async()=>{
+  setLoading(true);setError('');
+  const {data,error}=await supabase.from('app_access_logs').select('id,user_id,display_name,event_type,route,user_agent,created_at').order('created_at',{ascending:false}).limit(500);
+  if(error)setError(error.message);else setRows(data||[]);
+  setLoading(false);
+ };
+ useEffect(()=>{load();},[]);
+ const labels={login:'登录成功',visit:'进入系统',logout:'退出登录'};
+ return <div className="access-dashboard">
+  <div className="section-head"><div><h2>登录与访问记录</h2><p>记录已授权成员的成功登录、进入系统及主动退出；不保存密码、令牌或 IP 地址。</p></div><button className="secondary" onClick={load}>刷新记录</button></div>
+  {error&&<div className="error">{error}</div>}
+  {loading?<div className="empty-panel compact">正在读取访问记录…</div>:rows.length?<div className="panel"><div className="access-summary"><b>最近 {rows.length} 条记录</b><span>仅管理员可查看</span></div><div className="table-wrap"><table className="sales-table access-table"><thead><tr><th>时间</th><th>成员</th><th>事件</th><th>页面</th><th>设备信息</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{new Date(r.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}</td><td><b>{r.display_name||'未命名成员'}</b><small className="access-id">{r.user_id}</small></td><td><span className={'access-event '+r.event_type}>{labels[r.event_type]||r.event_type}</span></td><td>{r.route||'/'}</td><td className="access-agent">{r.user_agent||'—'}</td></tr>)}</tbody></table></div></div>:<div className="empty-panel">暂无访问记录；新登录后将开始记录。</div>}
+ </div>;
+}
+
+function ExecutiveDashboard({supabase,lang}) {
+ const tr=(zh,ko)=>lang==='ko'?ko:zh;
+ const [sources,setSources]=useState([]),[sales,setSales]=useState([]),[profit,setProfit]=useState([]),[expenses,setExpenses]=useState([]);
+ const [year,setYear]=useState('2026'),[cutoff,setCutoff]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ useEffect(()=>{
+  let alive=true;
+  async function load(){
+   setLoading(true);setError('');
+   const [sourceRes,expenseRes]=await Promise.all([
+    supabase.from('source_files').select('id,file_name,uploaded_at,status,metadata,reporting_period_start').eq('status','processed').order('uploaded_at',{ascending:false}).limit(300),
+    supabase.from('finance_monthly_items').select('month_start,category,amount,source_type,record_status,source_row_ref').eq('source_type','official_statement').not('record_status','in','("excluded","superseded")').limit(5000)
+   ]);
+   if(!alive)return;
+   if(sourceRes.error||expenseRes.error){setError(sourceRes.error?.message||expenseRes.error?.message);setLoading(false);return;}
+   const allSources=sourceRes.data||[];
+   const salesFiles=allSources.filter(x=>x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='sales_detail');
+   const profitFiles=allSources.filter(x=>x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='profit_statement');
+   const chooseLatest=files=>{
+    const byMonth={};
+    for(const file of files){const m=file.metadata?.period_month||file.reporting_period_start?.slice(0,7);if(!m)continue;if(!byMonth[m]||new Date(file.uploaded_at)>new Date(byMonth[m].uploaded_at))byMonth[m]=file;}
+    return Object.values(byMonth);
+   };
+   const chosenSales=chooseLatest(salesFiles),chosenProfit=chooseLatest(profitFiles);
+   const chosen=[...chosenSales,...chosenProfit];
+   const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)).eq('status','processed'): {data:[],error:null};
+   if(batchError){setError(batchError.message);setLoading(false);return;}
+   const batchIds=(batches||[]).map(x=>x.id);
+   const {data:raw,error:rawError}=batchIds.length?await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('source_row_number',{ascending:true}).limit(30000):{data:[],error:null};
+   if(rawError){setError(rawError.message);setLoading(false);return;}
+   const fileByBatch=new Map((batches||[]).map(b=>[b.id,chosen.find(f=>f.id===b.source_file_id)]));
+   const number=v=>{const n=Number(String(v??'').replace(/,/g,'').replace(/[¥￥]/g,'').trim());return Number.isFinite(n)?n:0;};
+   const salesRows=[],profitRows=[];
+   for(const row of raw||[]){
+    const payload=row.raw_payload||{},file=fileByBatch.get(row.batch_id);if(!file)continue;
+    const type=file.metadata?.finance_document_type;
+    if(type==='sales_detail'){
+     const date=String(payload['商品销售明细表']||'').slice(0,10);
+     const code=String(payload.__EMPTY_4||'').trim().toUpperCase();
+     const customer=String(payload.__EMPTY_3||'').trim();
+     const amount=number(payload.__EMPTY_12),qty=number(payload.__EMPTY_9);
+     if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!code||!customer||!amount)continue;
+     salesRows.push({date,month:date.slice(0,7),code,name:String(payload.__EMPTY_5||''),spec:String(payload.__EMPTY_6||''),customer,customerCode:String(payload.__EMPTY_2||''),channel:String(payload.__EMPTY_1||'未分类'),qty,amount});
+    }else if(type==='profit_statement'){
+     const date=String(payload['销售利润表']||'').slice(0,10);
+     const rawCustomer=String(payload.__EMPTY||'').trim();
+     const customer=rawCustomer.replace(/^\\d+\\s*/,'').trim();
+     const revenue=number(payload.__EMPTY_4),cost=number(payload.__EMPTY_5),gross=number(payload.__EMPTY_6);
+     if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!customer||(!revenue&&!cost))continue;
+     profitRows.push({date,month:date.slice(0,7),customer,revenue,cost,gross});
+    }
+   }
+   if(alive){setSources(chosen);setSales(salesRows);setProfit(profitRows);setExpenses(expenseRes.data||[]);setLoading(false);}
+  }
+  load();
+  return ()=>{alive=false;};
+ },[supabase]);
+ const years=[...new Set([...sales.map(x=>x.month.slice(0,4)),...profit.map(x=>x.month.slice(0,4)),...expenses.map(x=>String(x.month_start).slice(0,4))])].sort();
+ const activeYear=years.includes(year)?year:(years[years.length-1]||'2026');
+ const months=[...new Set([...sales,...profit].filter(x=>x.month.startsWith(activeYear)).map(x=>x.month))].sort();
+ const activeMonth=cutoff&&months.includes(cutoff)?cutoff:(months[months.length-1]||'');
+ const within=(x)=>x.month.startsWith(activeYear)&&(!activeMonth||x.month<=activeMonth);
+ const sRows=sales.filter(within),pRows=profit.filter(within);
+ const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
+ const revenue=sum(sRows,'amount'),qty=sum(sRows,'qty'),cogs=sum(pRows,'cost'),gross=sum(pRows,'gross')||sum(pRows,'revenue')-cogs;
+ const grossMargin=revenue?gross/revenue*100:null,costRate=revenue?cogs/revenue*100:null;
+ const expRows=expenses.filter(x=>String(x.month_start).startsWith(activeYear)&&(!activeMonth||String(x.month_start).slice(0,7)<=activeMonth)&&x.source_row_ref?.endsWith('|period_total'));
+ const expSum=cat=>sum(expRows.filter(x=>x.category===cat),'amount');
+ const salesExpense=expSum('sales_expense_total'),adminExpense=expSum('admin_expense_total'),financeCost=expSum('finance_cost_total');
+ const hasExpense= ['sales_expense_total','admin_expense_total','finance_cost_total'].every(cat=>expRows.some(x=>x.category===cat));
+ const operatingProfit=hasExpense&&pRows.length?revenue-cogs-salesExpense-adminExpense:null;
+ const productMap=new Map(),customerMap=new Map(),channelMap=new Map(),monthMap=new Map();
+ for(const r of sRows){
+  const p=productMap.get(r.code)||{code:r.code,name:r.name,spec:r.spec,qty:0,amount:0};p.qty+=r.qty;p.amount+=r.amount;productMap.set(r.code,p);
+  const c=customerMap.get(r.customer)||{name:r.customer,amount:0,qty:0};c.amount+=r.amount;c.qty+=r.qty;customerMap.set(r.customer,c);
+  const ch=channelMap.get(r.channel)||{name:r.channel,amount:0,qty:0};ch.amount+=r.amount;ch.qty+=r.qty;channelMap.set(r.channel,ch);
+  const m=monthMap.get(r.month)||{month:r.month,amount:0,qty:0};m.amount+=r.amount;m.qty+=r.qty;monthMap.set(r.month,m);
+ }
+ const topProducts=[...productMap.values()].sort((a,b)=>b.amount-a.amount).slice(0,8);
+ const topCustomers=[...customerMap.values()].sort((a,b)=>b.amount-a.amount).slice(0,8);
+ const channels=[...channelMap.values()].sort((a,b)=>b.amount-a.amount);
+ const trend=[...monthMap.values()].sort((a,b)=>a.month.localeCompare(b.month));
+ const maxTrend=Math.max(1,...trend.map(x=>x.amount)),maxProduct=Math.max(1,...topProducts.map(x=>x.amount)),maxCustomer=Math.max(1,...topCustomers.map(x=>x.amount)),maxChannel=Math.max(1,...channels.map(x=>x.amount));
+ const uniqueCustomers=customerMap.size;
+ const fmtPct=x=>x===null?'—':x.toFixed(1)+'%';
+ const bar=(value,max)=>Math.max(2,Math.min(100,value/max*100));
+ return <div className="executive-dashboard">
+  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售明细及销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매명세서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
+  {error&&<div className="error">{error}</div>}
+  {loading?<div className="empty-panel">正在汇总金蝶经营数据…</div>:!sales.length?<div className="empty-panel">尚无可用于经营驾驶舱的金蝶销售明细。请先上传并解析销售明细表。</div>:<>
+   <div className="dashboard-period"><span>{activeYear} {tr('年累计至','年 누계 기준')} {activeMonth||tr('最新月份','최신 월')}</span><span>{tr('销售明细','销售明细')} {sales.filter(x=>x.month.startsWith(activeYear)).length.toLocaleString('zh-CN')} {tr('行 · 交易客户','행 · 거래처')} {uniqueCustomers}</span></div>
+   <div className="metrics executive-kpis">
+    <Metric label={tr('累计销售收入（不含税）','누적 매출(부가세 제외)')} value={'¥'+money(revenue)} hint={tr('金蝶销售明细表 · 公司口径','Kingdee 판매명세 · 회사 기준')}/>
+    <Metric label={tr('累计产品销售数量','누적 판매 수량')} value={count(qty)} hint={tr('按销售明细数量汇总','판매명세 수량 합계')}/>
+    <Metric label={tr('累计毛利','누적 매출총이익')} value={pRows.length?'¥'+money(gross):'—'} hint={tr('销售利润表收入减产品成本','판매이윤표 매출-제품원가')}/>
+    <Metric label={tr('毛利率','매출총이익률')} value={fmtPct(grossMargin)} hint={tr('毛利 ÷ 销售收入','매출총이익 ÷ 매출')}/>
+   </div>
+   <div className="metrics executive-kpis secondary-metrics">
+    <Metric label={tr('产品成本率','제품 원가율')} value={fmtPct(costRate)} hint={tr('产品成本 ÷ 销售收入','제품원가 ÷ 매출')}/>
+    <Metric label={tr('销售费用（科目 5601）','판매비용(계정 5601)')} value={expRows.some(x=>x.category==='sales_expense_total')?'¥'+money(salesExpense):'—'} hint={tr('仅累计已上传科目余额表月份','科目余额表 업로드 월만 누계')}/>
+    <Metric label={tr('管理费用（科目 5602）','관리비용(계정 5602)')} value={expRows.some(x=>x.category==='admin_expense_total')?'¥'+money(adminExpense):'—'} hint={tr('仅累计已上传科目余额表月份','科目余额表 업로드 월만 누계')}/>
+    <Metric label={tr('经营利润','영업이익')} value={operatingProfit===null?'—':'¥'+money(operatingProfit)} hint={operatingProfit===null?tr('费用科目数据尚不完整','비용 계정 자료 미완성'):tr('收入 − 产品成本 − 销售费用 − 管理费用','매출-원가-판매비-관리비')}/>
+   </div>
+   <div className="dashboard-grid">
+    <section className="panel"><div className="panel-head"><div><h2>{tr('月度销售趋势','월별 매출 추이')}</h2><p>{tr('不含税销售收入 · 金蝶销售明细','부가세 제외 매출 · Kingdee 판매명세')}</p></div><span className="tag">{trend.length} {tr('个月','개월')}</span></div>{trend.length?<div className="bar-chart">{trend.map(x=><div className="bar-col" key={x.month}><b>¥{money(x.amount)}</b><div className="bar-column-track"><div className="bar-column-fill" style={{height:bar(x.amount,maxTrend)+'%'}}/></div><span>{x.month.slice(5)}</span></div>)}</div>:<div className="empty-panel compact">暂无趋势数据</div>}</section>
+    <section className="panel"><div className="panel-head"><div><h2>{tr('销售渠道结构','판매 채널 구성')}</h2><p>{tr('按金蝶客户类别汇总','Kingdee 고객 유형 기준')}</p></div></div>{channels.length?<div className="rank-list">{channels.map(x=><div className="rank-row" key={x.name}><div className="rank-label"><b>{x.name}</b><strong>¥{money(x.amount)}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:bar(x.amount,maxChannel)+'%'}}/></div><small>{fmtPct(revenue?x.amount/revenue*100:null)} · {count(x.qty)} {tr('件','개')}</small></div>)}</div>:<div className="empty-panel compact">暂无渠道数据</div>}</section>
+    <section className="panel"><div className="panel-head"><div><h2>{tr('产品销售排名','제품 매출 순위')}</h2><p>{tr('按产品编码汇总销售额与数量；不推算产品级毛利','제품 코드별 매출·수량 합계. 제품별 원가는 임의 배분하지 않음')}</p></div></div>{topProducts.length?<div className="rank-list">{topProducts.map((x,i)=><div className="rank-row" key={x.code}><div className="rank-label"><b>{i+1}. {x.code} · {x.name}</b><strong>¥{money(x.amount)}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:bar(x.amount,maxProduct)+'%'}}/></div><small>{count(x.qty)} {tr('件','개')} · {fmtPct(revenue?x.amount/revenue*100:null)} {tr('销售占比','매출 비중')}</small></div>)}</div>:<div className="empty-panel compact">暂无产品数据</div>}</section>
+    <section className="panel"><div className="panel-head"><div><h2>{tr('客户 / 交易对象排名','거래처 매출 순위')}</h2><p>{tr('按金蝶销售明细客户名称汇总','Kingdee 판매명세 거래처명 기준')}</p></div><span className="tag">{uniqueCustomers} {tr('家客户','개 거래처')}</span></div>{topCustomers.length?<div className="rank-list">{topCustomers.map((x,i)=><div className="rank-row" key={x.name}><div className="rank-label"><b>{i+1}. {x.name}</b><strong>¥{money(x.amount)}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:bar(x.amount,maxCustomer)+'%'}}/></div><small>{count(x.qty)} {tr('件','개')} · {fmtPct(revenue?x.amount/revenue*100:null)}</small></div>)}</div>:<div className="empty-panel compact">暂无客户数据</div>}</section>
+   </div>
+   <section className="panel"><div className="panel-head"><div><h2>{tr('费用与利润概览','비용 및 이익 요약')}</h2><p>{tr('费用只累计已上传的科目余额表月份；不把平台广告费重复加进销售费用。','비용은 科目余额表가 업로드된 월만 합산. 플랫폼 광고비를 판매비용에 중복 추가하지 않습니다.')}</p></div></div><div className="expense-grid"><div><span>{tr('产品成本','제품 원가')}</span><b>¥{money(cogs)}</b><small>{fmtPct(costRate)}</small></div><div><span>{tr('销售费用','판매비용')}</span><b>{expRows.some(x=>x.category==='sales_expense_total')?'¥'+money(salesExpense):'—'}</b><small>{fmtPct(revenue?salesExpense/revenue*100:null)}</small></div><div><span>{tr('管理费用','관리비용')}</span><b>{expRows.some(x=>x.category==='admin_expense_total')?'¥'+money(adminExpense):'—'}</b><small>{fmtPct(revenue?adminExpense/revenue*100:null)}</small></div><div><span>{tr('财务费用','금융비용')}</span><b>{expRows.some(x=>x.category==='finance_cost_total')?'¥'+money(financeCost):'—'}</b><small>{fmtPct(revenue?financeCost/revenue*100:null)}</small></div></div></section>
   </>}
  </div>;
 }
@@ -886,7 +1033,7 @@ function ManagementDashboard({supabase,session,membership,page}) {
  const ytd=months.filter(x=>x.period_start?.slice(0,4)===year).reduce((n,x)=>n+Number(x.net_amount||0),0);
  const max=Math.max(1,...months.map(x=>Number(x.net_amount||0)));
  const filteredNotes=page==='finance'?notes.filter(n=>n.category==='finance'):page==='people'?notes.filter(n=>n.category==='hr'||n.category==='operations'):notes;
- const headings={overview:'经营总览 / 경영 총괄',platform:'销售经营分析 / 판매 분석',finance:'财务事项 / 재무 관리',people:'组织与重点事项 / 조직·주요 업무'};
+ const headings={overview:'经营总览',platform:'销售经营分析',finance:'财务事项',people:'组织与重点事项'};
  return <div className="management-dashboard">
   <div className="section-head"><div><h2>{headings[page]}</h2><p>{page==='overview'?'销售及利润数据由金蝶月度明细统一提供':(current?current.period_start+' 至 '+current.period_end:'尚无销售数据')}</p></div><span className="tag">{months.length} 个月度期间</span></div>
   {error&&<div className="error">{error}</div>}
@@ -912,7 +1059,7 @@ function WeeklyReport({supabase}) {
   const g=groups[k];g.gross+=Number(x.gross_amount||0);g.refunds+=Number(x.refund_amount||0);g.net+=Number(x.net_amount||0);g.qty+=Number(x.sales_qty||0);g.gifts+=Number(x.gift_qty||0);g.platforms++;g.coverage[x.platform]=Number(x.covered_platform_days||0);
  }
  const weeks=Object.values(groups).sort((a,b)=>b.start.localeCompare(a.start));
- return <section className="panel"><div className="panel-head"><div><h2>周度销售分析 / 주간 매출 분석</h2><p>以四个平台唯一的自然日快照合并；同一日期即使出现在多个旧批次，也只累计一次</p></div><span className="tag">{weeks.length} 周</span></div>{error&&<div className="error">{error}</div>}
+ return <section className="panel"><div className="panel-head"><div><h2>周度销售分析</h2><p>以四个平台唯一的自然日快照合并；同一日期即使出现在多个旧批次，也只累计一次</p></div><span className="tag">{weeks.length} 周</span></div>{error&&<div className="error">{error}</div>}
  {weeks.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>周期间</th><th>商品销售额</th><th>退款</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台覆盖</th></tr></thead><tbody>{weeks.map(w=><tr key={w.start}><td>{w.start} 至 {w.end}</td><td>¥{money(w.gross)}</td><td>¥{money(w.refunds)}</td><td className="strong-cell">¥{money(w.net)}</td><td>{count(w.qty)}</td><td>{count(w.gifts)}</td><td>{w.platforms}/4 · {Object.values(w.coverage).reduce((a,b)=>Math.max(a,b),0)}/7日</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无周度数据</div>}
  </section>;
 }
@@ -925,7 +1072,7 @@ function AnnualReport({supabase}) {
    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count').eq('period_type','annual').order('period_start',{ascending:false})
   ]).then(([m,a])=>{if(m.error||a.error)setError(m.error?.message||a.error?.message);else{setRows(m.data||[]);setAnnual(a.data||[]);}});
  },[]);
- return <section className="panel"><div className="panel-head"><div><h2>年度经营分析 / 연간 경영 분석</h2><p>月度与年度指标均由四个平台原始日快照合并计算；无日快照月份使用原有确认月报</p></div><span className="tag">{rows.length} 个月度期间</span></div>{error&&<div className="error">{error}</div>}
+ return <section className="panel"><div className="panel-head"><div><h2>年度经营分析</h2><p>月度与年度指标均由四个平台原始日快照合并计算；无日快照月份使用原有确认月报</p></div><span className="tag">{rows.length} 个月度期间</span></div>{error&&<div className="error">{error}</div>}
  {annual.length?<div className="metrics">{annual.map(y=><Metric key={y.period_start} label={y.period_start.slice(0,4)+' 年销售净额'} value={'¥'+money(y.net_amount)} hint={'销量 '+count(y.sales_qty)+' · 赠品 '+count(y.gift_qty)}/>)}</div>:<div className="empty-panel compact">暂无年度数据</div>}
  {rows.length?<div className="table-wrap" style={{marginTop:18}}><table className="sales-table"><thead><tr><th>月份</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台覆盖</th></tr></thead><tbody>{[...rows].reverse().map(r=><tr key={r.period_start}><td>{r.period_start?.slice(0,7)}</td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td></tr>)}</tbody></table></div>:null}
  </section>;
@@ -933,8 +1080,8 @@ function AnnualReport({supabase}) {
 
 function ManagementExtra({page}) {
  return <div>
- {page==='finance'&&<><section className="panel"><div className="panel-head"><div><h2>财务与利润管理 / 재무·이익 관리</h2><p>金额统一采用不含税口径；未导入的数据不显示推算值</p></div><span className="tag">资料待导入</span></div><div className="metrics"><Metric label="产品成本率" value="—" hint="等待库存余额表"/><Metric label="营销费用率" value="—" hint="等待营销费用明细"/><Metric label="人工费用率" value="—" hint="等待工资及社保数据"/><Metric label="经营利润率" value="—" hint="等待完整利润表"/></div></section><section className="panel"><div className="panel-head"><div><h2>月度财务数据来源</h2><p>资料齐全后自动形成月报、季度及年度趋势</p></div></div><div className="finance-source-grid"><div><b>销售收入</b><span>平台已确认销售净额</span><small>已接入</small></div><div><b>产品成本</b><span>库存余额表、出库成本</span><small>待上传</small></div><div><b>营销费用</b><span>平台推广、达人、活动费用</span><small>待上传</small></div><div><b>人工与社保</b><span>工资、社保及福利</span><small>待上传</small></div><div><b>其他费用</b><span>物流、租金、办公及服务费</span><small>待上传</small></div><div><b>库存周转</b><span>期初、入库、出库、期末</span><small>待上传</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>利润指标计算口径</h2></div></div><div className="rules"><div><b>产品成本率</b><span>产品销售成本 ÷ 不含税销售收入</span></div><div><b>营销费用率</b><span>营销推广费用 ÷ 不含税销售收入</span></div><div><b>人工费用率</b><span>工资、社保及福利 ÷ 不含税销售收入</span></div><div><b>经营利润率</b><span>经营利润 ÷ 不含税销售收入；物流等费用完整计入</span></div></div></section></>}
- {page==='people'&&<><section className="panel"><div className="panel-head"><div><h2>组织与人事管理 / 조직·인사 관리</h2><p>当前尚未导入人员、薪酬及绩效数据</p></div><span className="tag">资料待建立</span></div><div className="finance-source-grid"><div><b>人员编制</b><span>部门、岗位、在岗人数</span><small>待建立</small></div><div><b>人工成本</b><span>工资、奖金、社保及福利</span><small>待建立</small></div><div><b>招聘与离职</b><span>岗位需求、到岗及离职情况</span><small>待建立</small></div><div><b>绩效与目标</b><span>部门目标、负责人及完成率</span><small>待建立</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>重点工作管理</h2><p>后续统一记录负责人、截止时间、进度及决策要求</p></div></div><div className="empty-panel compact">管理事项录入区待连接；不会虚构工作进度。</div></section></>}
+ {page==='finance'&&<><section className="panel"><div className="panel-head"><div><h2>财务与利润管理</h2><p>金额统一采用不含税口径；未导入的数据不显示推算值</p></div><span className="tag">资料待导入</span></div><div className="metrics"><Metric label="产品成本率" value="—" hint="等待库存余额表"/><Metric label="营销费用率" value="—" hint="等待营销费用明细"/><Metric label="人工费用率" value="—" hint="等待工资及社保数据"/><Metric label="经营利润率" value="—" hint="等待完整利润表"/></div></section><section className="panel"><div className="panel-head"><div><h2>月度财务数据来源</h2><p>资料齐全后自动形成月报、季度及年度趋势</p></div></div><div className="finance-source-grid"><div><b>销售收入</b><span>平台已确认销售净额</span><small>已接入</small></div><div><b>产品成本</b><span>库存余额表、出库成本</span><small>待上传</small></div><div><b>营销费用</b><span>平台推广、达人、活动费用</span><small>待上传</small></div><div><b>人工与社保</b><span>工资、社保及福利</span><small>待上传</small></div><div><b>其他费用</b><span>物流、租金、办公及服务费</span><small>待上传</small></div><div><b>库存周转</b><span>期初、入库、出库、期末</span><small>待上传</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>利润指标计算口径</h2></div></div><div className="rules"><div><b>产品成本率</b><span>产品销售成本 ÷ 不含税销售收入</span></div><div><b>营销费用率</b><span>营销推广费用 ÷ 不含税销售收入</span></div><div><b>人工费用率</b><span>工资、社保及福利 ÷ 不含税销售收入</span></div><div><b>经营利润率</b><span>经营利润 ÷ 不含税销售收入；物流等费用完整计入</span></div></div></section></>}
+ {page==='people'&&<><section className="panel"><div className="panel-head"><div><h2>组织与人事管理</h2><p>当前尚未导入人员、薪酬及绩效数据</p></div><span className="tag">资料待建立</span></div><div className="finance-source-grid"><div><b>人员编制</b><span>部门、岗位、在岗人数</span><small>待建立</small></div><div><b>人工成本</b><span>工资、奖金、社保及福利</span><small>待建立</small></div><div><b>招聘与离职</b><span>岗位需求、到岗及离职情况</span><small>待建立</small></div><div><b>绩效与目标</b><span>部门目标、负责人及完成率</span><small>待建立</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>重点工作管理</h2><p>后续统一记录负责人、截止时间、进度及决策要求</p></div></div><div className="empty-panel compact">管理事项录入区待连接；不会虚构工作进度。</div></section></>}
  </div>;
 }
 
@@ -1058,7 +1205,7 @@ function MappingManager({supabase,membership}) {
     if(error)setError(error.message);else{setMessage('映射规则已保存；下一次预览将使用新规则。');setEditing('');await load();}
   }
   return <section className="panel">
-    <div className="panel-head"><div><h2>产品编码映射 / 상품 코드 매핑</h2><p>管理四个平台外部商品编码与 Ciracle 内部产品编码的对应关系。</p></div><span className="tag">{rows.length} 条规则</span></div>
+    <div className="panel-head"><div><h2>产品编码映射</h2><p>管理四个平台外部商品编码与 Ciracle 内部产品编码的对应关系。</p></div><span className="tag">{rows.length} 条规则</span></div>
     <div className="metrics mapping-stats">{['tmall','jd','douyin','xhs'].map(p=><Metric key={p} label={platformNames[p]} value={count(rows.filter(r=>r.platform===p).length)} hint="已登记外部编码键"/>)}</div>
     {canEdit&&<div className="panel mapping-maintenance">
       <div className="panel-head"><div><h3>手动新增编码</h3><p>适用于新增商品、SKU、规格ID或京东商品编号；已存在的编码不会被覆盖。</p></div></div>
@@ -1127,22 +1274,22 @@ function TranslationTerms({supabase,session,membership}) {
     const {error}=await supabase.from('translation_terms').update({target_text:value}).eq('id',id);
     if(error)setError(error.message);else await load();
   }
-  const categoryName={product:'产品名称 / 제품명',person:'人名 / 인명',brand:'品牌及公司 / 브랜드·회사명',platform:'平台术语 / 플랫폼 용어',business:'经营及财务 / 경영·재무 용어',other:'其他 / 기타'};
+  const categoryName={product:'产品名称',person:'人名',brand:'品牌及公司',platform:'平台术语',business:'经营及财务',other:'其他'};
   return <section className="panel">
-    <div className="panel-head"><div><h2>翻译术语管理 / 번역 용어 관리</h2><p>原始中文不修改；未经确认的译名不进入正式报表。</p></div><span className="tag">官方术语库</span></div>
+    <div className="panel-head"><div><h2>翻译术语管理</h2><p>原始中文不修改；未经确认的译名不进入正式报表。</p></div><span className="tag">官方术语库</span></div>
     <form className="term-form" onSubmit={add}>
       <div className="term-grid">
-        <label>中文原文 / 중국어 원문<input value={sourceText} onChange={e=>setSourceText(e.target.value)} required placeholder="输入产品名、人名或业务术语"/></label>
-        <label>韩文译名 / 한국어 번역<input value={targetText} onChange={e=>setTargetText(e.target.value)} placeholder="可先留空，待代表确认"/></label>
-        <label>分类 / 분류<select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categoryName).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+        <label>中文原文<input value={sourceText} onChange={e=>setSourceText(e.target.value)} required placeholder="输入产品名、人名或业务术语"/></label>
+        <label>韩文译名<input value={targetText} onChange={e=>setTargetText(e.target.value)} placeholder="可先留空，待代表确认"/></label>
+        <label>分类<select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categoryName).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
       </div>
-      <label className="term-note">出现位置或备注 / 사용 맥락<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="例如：天猫商品标题、员工姓名、月报指标"/></label>
-      <button disabled={busy||!canEdit}>{busy?'正在保存…':'加入待确认列表 / 검토 목록에 추가'}</button>
+      <label className="term-note">出现位置或备注<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="例如：天猫商品标题、员工姓名、月报指标"/></label>
+      <button disabled={busy||!canEdit}>{busy?'正在保存…':'加入待确认列表'}</button>
       {!canEdit&&<small>当前账户只读，无法新增或审核术语。</small>}
     </form>
     {message&&<div className="success">{message}</div>}{error&&<div className="error">{error}</div>}
-    <div className="term-toolbar"><h3>术语审核清单 / 용어 검토 목록</h3><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">待确认 / 미확정</option><option value="approved">已批准 / 승인</option><option value="rejected">暂不采用 / 보류</option><option value="all">全部 / 전체</option></select></div>
-    {rows.length?<div className="table-wrap"><table className="sales-table term-table"><thead><tr><th>中文原文</th><th>한국어 공식 번역</th><th>分类</th><th>状态</th><th>审核操作</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><b>{r.source_text}</b>{r.context_note&&<small className="term-context">{r.context_note}</small>}</td><td><input className="term-translation" defaultValue={r.target_text||''} placeholder="待确认译名" disabled={!canEdit||r.status!=='pending'} onBlur={e=>{if(e.target.value!==(r.target_text||''))editTranslation(r.id,e.target.value);}}/></td><td>{categoryName[r.category]||r.category}</td><td>{({pending:'待确认',approved:'已批准',rejected:'暂不采用'})[r.status]||r.status}</td><td>{r.status==='pending'&&canEdit?<div className="term-actions"><button type="button" onClick={()=>review(r.id,'approved')}>批准</button><button type="button" className="secondary" onClick={()=>review(r.id,'rejected')}>暂不采用</button></div>: '—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前筛选条件下没有术语记录 / 해당 항목이 없습니다.</div>}
+    <div className="term-toolbar"><h3>术语审核清单</h3><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">待确认</option><option value="approved">已批准</option><option value="rejected">暂不采用</option><option value="all">全部</option></select></div>
+    {rows.length?<div className="table-wrap"><table className="sales-table term-table"><thead><tr><th>中文原文</th><th>韩文官方译名</th><th>分类</th><th>状态</th><th>审核操作</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><b>{r.source_text}</b>{r.context_note&&<small className="term-context">{r.context_note}</small>}</td><td><input className="term-translation" defaultValue={r.target_text||''} placeholder="待确认译名" disabled={!canEdit||r.status!=='pending'} onBlur={e=>{if(e.target.value!==(r.target_text||''))editTranslation(r.id,e.target.value);}}/></td><td>{categoryName[r.category]||r.category}</td><td>{({pending:'待确认',approved:'已批准',rejected:'暂不采用'})[r.status]||r.status}</td><td>{r.status==='pending'&&canEdit?<div className="term-actions"><button type="button" onClick={()=>review(r.id,'approved')}>批准</button><button type="button" className="secondary" onClick={()=>review(r.id,'rejected')}>暂不采用</button></div>: '—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前筛选条件下没有术语记录 /</div>}
     <div className="upload-note term-rule"><b>处理原则 / 처리 원칙</b><span>产品名、人名、品牌名等没有官方译名的内容统一收集。审批前保留原文，不自动翻译；批准后进入官方术语库，供韩文与中文经营报告共用。</span></div>
   </section>;
 }
