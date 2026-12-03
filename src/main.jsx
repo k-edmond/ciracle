@@ -619,7 +619,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const [items,setItems]=useState([]),[checks,setChecks]=useState([]),[monthly,setMonthly]=useState([]),[sources,setSources]=useState([]);
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const canEdit=['admin','editor'].includes(membership?.role);
- const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',finance_cost:'财务费用',adjustment:'调整项'};
+ const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',finance_cost:'财务费用',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
  const sourceNames={raw_data:'内部原始数据',manual_statement:'内部手动报表',official_statement:'申报/ERP客观凭证',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
