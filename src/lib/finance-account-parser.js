@@ -99,6 +99,28 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
       } else {
         issues.push('利润表未识别到主营业务收入');
       }
+      const checkLabels = {
+        product_cost: '利润表核对：主营业务成本',
+        tax: '利润表核对：主营业务税金及附加',
+        sales_expense_total: '利润表核对：营业费用合计',
+        admin_expense_total: '利润表核对：管理费用合计',
+        finance_cost_total: '利润表核对：财务费用合计',
+        operating_profit: '利润表核对：营业利润',
+        profit_before_tax: '利润表核对：利润总额',
+        income_tax: '利润表核对：所得税',
+        net_profit: '利润表核对：净利润'
+      };
+      for (const [key, label] of Object.entries(checkLabels)) {
+        if (checks[key] !== undefined) {
+          items.push({
+            category: 'official_check_' + key,
+            item_name: label,
+            amount: checks[key],
+            amount_basis: key === 'tax' || key === 'income_tax' ? 'tax' : 'official_ex_vat',
+            source_row_ref: 'official_statement|' + profitSheet.name + '|check=' + key
+          });
+        }
+      }
     }
   }
 
