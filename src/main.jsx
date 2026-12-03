@@ -520,7 +520,7 @@ function UploadPanel({supabase,session,membership}) {
 function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
  const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail'),[period,setPeriod]=useState('2026-11');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',marketing_expense:'营销投放费用明细',expense_detail:'其他费用明细',manual_pnl:'手动经营损益表',official_financial_statements:'申报/ERP财务报表（资产表、利润表、科目余额表）'};
+ const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',official_financial_statements:'财务报表（资产表、利润表、科目余额表）'};
  async function upload(e){
   e.preventDefault();setError('');setMessage('');
   if(!canEdit){setError('当前账户没有财务资料上传权限。');return;}
@@ -596,8 +596,8 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     const firstMonth=parsedMonths[0],lastMonth=parsedMonths[parsedMonths.length-1];
     const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
     await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
-    await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'申报/ERP数据仅作客观凭证；不自动替代内部经营数据。利润表按每个月份列归属；科目余额表明细归属所选月份。'}}).eq('id',batch.id);
-    setMessage('已归档并解析申报/ERP财务报表：'+parsedMonths.map(x=>x.slice(0,7)).join('、')+'，提取 '+financeItems.length+' 条月度参考及科目明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
+    await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'财务报表数据仅作客观凭证；不自动替代内部经营数据。利润表按每个月份列归属；科目余额表明细归属所选月份。'}}).eq('id',batch.id);
+    setMessage('已归档并解析财务报表财务报表：'+parsedMonths.map(x=>x.slice(0,7)).join('、')+'，提取 '+financeItems.length+' 条月度参考及科目明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
    }else{
     const parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);
     if(docType==='inventory_balance'){
@@ -644,46 +644,51 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
 }
 
 function calculateManagementPnl(rows) {
- const active=(rows||[]).filter(x=>x.source_type==='raw_data'&&x.record_status!=='excluded'&&x.record_status!=='superseded');
+ const active=(rows||[]).filter(x=>['raw_data','official_statement'].includes(x.source_type)&&x.record_status!=='excluded'&&x.record_status!=='superseded');
  const docType=x=>String(x.source_row_ref||'').split('|')[1]||'';
- const docs=new Set(active.map(docType));
- const sum=(category,basis,types)=>{
-  return active.filter(x=>x.category===category&&x.amount_basis===basis&&(!types||types.includes(docType(x)))).reduce((n,x)=>n+Number(x.amount||0),0);
+ const rawRows=active.filter(x=>x.source_type==='raw_data');
+ const docs=new Set(rawRows.map(docType));
+ const sumRaw=(category,basis,types)=>{
+  return rawRows.filter(x=>x.category===category&&x.amount_basis===basis&&(!types||types.includes(docType(x)))).reduce((n,x)=>n+Number(x.amount||0),0);
  };
- const revenue=sum('revenue','ex_vat',['sales_detail']);
- const cogs=sum('product_cost','ex_vat',['profit_statement']);
- const expenseRows=active.filter(x=>docType(x)==='expense_detail');
- const expenseUnknown=expenseRows.some(x=>x.amount_basis!=='ex_vat');
- const expenseCategories=['marketing','logistics','payroll_insurance','sales_service','other_sales','testing_filing','reimbursement','other','tax_surcharge'];
- const expenseBreakdown={};
- for(const key of expenseCategories) expenseBreakdown[key]=expenseRows.filter(x=>x.category===key&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
- const operatingExpenses=Object.values(expenseBreakdown).reduce((n,x)=>n+x,0);
- const financeCost=expenseRows.filter(x=>x.category==='finance_cost'&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
- const incomeTax=expenseRows.filter(x=>x.category==='income_tax'&&x.amount_basis==='ex_vat').reduce((n,x)=>n+Number(x.amount||0),0);
- const salesVat=sum('sales_vat','tax',['sales_detail']);
- const hasRevenue=docs.has('sales_detail')&&active.some(x=>x.category==='revenue'&&docType(x)==='sales_detail');
- const hasCogs=docs.has('profit_statement')&&active.some(x=>x.category==='product_cost'&&docType(x)==='profit_statement');
- const hasExpenses=docs.has('expense_detail')&&!expenseUnknown;
+ const sumAccount=(category)=>{
+  return active.filter(x=>x.source_type==='official_statement'&&x.category===category&&x.amount_basis==='official_ex_vat'&&String(x.source_row_ref||'').endsWith('|period_total')).reduce((n,x)=>n+Number(x.amount||0),0);
+ };
+ const revenue=sumRaw('revenue','ex_vat',['sales_detail']);
+ const cogs=sumRaw('product_cost','ex_vat',['profit_statement']);
+ const salesExpense=sumAccount('sales_expense_total');
+ const adminExpense=sumAccount('admin_expense_total');
+ const financeCost=sumAccount('finance_cost_total');
+ const expenseBreakdown={sales_expense_total:salesExpense,admin_expense_total:adminExpense};
+ const operatingExpenses=salesExpense+adminExpense;
+ const incomeTax=null;
+ const salesVat=sumRaw('sales_vat','tax',['sales_detail']);
+ const hasRevenue=docs.has('sales_detail')&&rawRows.some(x=>x.category==='revenue'&&docType(x)==='sales_detail');
+ const hasCogs=docs.has('profit_statement')&&rawRows.some(x=>x.category==='product_cost'&&docType(x)==='profit_statement');
+ const officialParentRows=active.filter(x=>x.source_type==='official_statement'&&String(x.source_row_ref||'').endsWith('|period_total'));
+ const hasSalesExpense=officialParentRows.some(x=>x.category==='sales_expense_total');
+ const hasAdminExpense=officialParentRows.some(x=>x.category==='admin_expense_total');
+ const hasFinanceCost=officialParentRows.some(x=>x.category==='finance_cost_total');
+ const hasExpenses=hasSalesExpense&&hasAdminExpense&&hasFinanceCost;
  const missing=[];
- if(!hasRevenue) missing.push('销售明细表');
- if(!hasCogs) missing.push('销售利润表');
- if(!docs.has('expense_detail')) missing.push('内部费用明细（科目编码）');
- if(expenseUnknown) missing.push('费用金额含税口径确认');
+ if(!hasRevenue) missing.push('金蝶销售明细表');
+ if(!hasCogs) missing.push('金蝶销售利润表');
+ if(!hasSalesExpense||!hasAdminExpense||!hasFinanceCost) missing.push('财务报表-科目余额表（销售费用、管理费用、财务费用本期发生额）');
  const complete=hasRevenue&&hasCogs&&hasExpenses;
  const grossProfit=hasRevenue&&hasCogs?revenue-cogs:null;
  const operatingProfitBeforeFinance=complete?revenue-cogs-operatingExpenses:null;
- const operatingProfit=complete?operatingProfitBeforeFinance-financeCost:null;
- const profitBeforeTax=complete?operatingProfit:null;
- const netProfit=complete?profitBeforeTax-incomeTax:null;
- return {revenue,cogs,expenseBreakdown,operatingExpenses,financeCost,incomeTax,salesVat,grossProfit,operatingProfitBeforeFinance,operatingProfit,profitBeforeTax,netProfit,complete,missing,months:[...new Set(active.map(x=>x.month_start))].sort(),docs:[...docs]};
+ const operatingProfit=operatingProfitBeforeFinance;
+ const profitBeforeTax=complete?operatingProfit-financeCost:null;
+ const netProfit=null;
+ return {revenue,cogs,expenseBreakdown,operatingExpenses,salesExpense,adminExpense,financeCost,incomeTax,salesVat,grossProfit,operatingProfitBeforeFinance,operatingProfit,profitBeforeTax,netProfit,complete,missing,months:[...new Set(active.map(x=>x.month_start))].sort(),docs:[...docs]};
 }
 
 function FinanceDashboard({supabase,session,membership}) {
  const [items,setItems]=useState([]),[checks,setChecks]=useState([]),[monthly,setMonthly]=useState([]),[sources,setSources]=useState([]);
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[reprocessing,setReprocessing]=useState('');
  const canEdit=['admin','editor'].includes(membership?.role);
- const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',sales_vat:'销项增值税（不作为费用扣减）',tax_surcharge:'税金及附加',income_tax:'所得税',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',internal_check_revenue:'销售利润表收入核对值',inventory_balance:'库存余额（资产存量）',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
- const sourceNames={raw_data:'内部原始数据',manual_statement:'内部手动报表',official_statement:'申报/ERP客观凭证',derived:'系统计算'};
+ const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',sales_vat:'销项增值税（不作为费用扣减）',tax_surcharge:'税金及附加',income_tax:'所得税',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',internal_check_revenue:'销售利润表收入核对值',inventory_balance:'库存余额（资产存量）',adjustment:'调整项',official_check_product_cost:'财务报表核对·产品成本',official_check_tax:'财务报表核对·税金及附加',official_check_sales_expense_total:'财务报表核对·销售费用合计',official_check_admin_expense_total:'财务报表核对·管理费用合计',official_check_finance_cost_total:'财务报表核对·财务费用合计',official_check_operating_profit:'财务报表核对·营业利润',official_check_profit_before_tax:'财务报表核对·利润总额',official_check_income_tax:'财务报表核对·所得税',official_check_net_profit:'财务报表核对·净利润'};
+ const sourceNames={raw_data:'内部原始数据',manual_statement:'历史手动数据',official_statement:'财务报表客观凭证',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
  async function load(){
@@ -732,7 +737,7 @@ function FinanceDashboard({supabase,session,membership}) {
    }
    if(!parsed.items?.length)throw new Error('原始文件已读取，但没有提取到可反映的财务项目。'+(parsed.issues?.length?' '+parsed.issues.join('；'):''));
    const months=parsed.months?.length?parsed.months:[...new Set(parsed.items.map(x=>x.month_start).filter(Boolean))].sort();
-   const financeItems=parsed.items.map(item=>({month_start:item.month_start||period+'-01',category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:sourceType==='official_statement'?item.source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start||item.month_start||period+'-01',source_period_end:item.source_period_end||source.reporting_period_end,record_status:'unreviewed',notes:sourceType==='official_statement'?'申报/ERP客观凭证；不自动并入内部经营损益':'内部经营资料；按原始日期或月份列归属。文件类型：'+docType,created_by:session.user.id}));
+   const financeItems=parsed.items.map(item=>({month_start:item.month_start||period+'-01',category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:sourceType==='official_statement'?item.source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start||item.month_start||period+'-01',source_period_end:item.source_period_end||source.reporting_period_end,record_status:'unreviewed',notes:sourceType==='official_statement'?'财务报表客观凭证；不自动并入内部经营损益':'内部经营资料；按原始日期或月份列归属。文件类型：'+docType,created_by:session.user.id}));
    const {data:insertedItems,error:insertError}=await supabase.from('finance_monthly_items').insert(financeItems).select('id');
    if(insertError)throw insertError;
    const insertedIds=(insertedItems||[]).map(x=>x.id);
@@ -783,7 +788,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
  const missingCore=monthPnl.complete?[]:monthPnl.missing;
- const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'申报/ERP不含税',tax:'税费金额',balance:'期末余额（非损益）',unknown:'口径未定'}[x]||x)).join(' / '):'—';
+ const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'财务报表不含税',tax:'税费金额',balance:'期末余额（非损益）',unknown:'口径未定'}[x]||x)).join(' / '):'—';
  const sumSource=(sourceType,category,basis,docType)=>monthItems.filter(x=>x.source_type===sourceType&&x.category===category&&x.amount_basis===basis&&(!docType||String(x.source_row_ref||'').split('|')[1]===docType)&&x.record_status!=='excluded'&&x.record_status!=='superseded').reduce((n,x)=>n+Number(x.amount||0),0);
  const officialAmount=(category)=>sumSource('official_statement',category,'official_ex_vat')+sumSource('official_statement',category,'tax');
  const comparisonRows=[
@@ -793,8 +798,8 @@ function FinanceDashboard({supabase,session,membership}) {
   {key:'logistics',label:'物流与仓储',internal:sumSource('raw_data','logistics','ex_vat','expense_detail'),official:officialAmount('logistics'),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail')},
   {key:'payroll',label:'工资与社保',internal:sumSource('raw_data','payroll_insurance','ex_vat','expense_detail'),official:officialAmount('payroll_insurance'),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail')},
   {key:'tax',label:'税金及附加',internal:sumSource('raw_data','tax_surcharge','ex_vat','expense_detail'),official:officialAmount('tax')||sumSource('official_statement','official_check_tax','tax'),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail'),officialReady:monthItems.some(x=>x.source_type==='official_statement'&&['tax','official_check_tax'].includes(x.category))},
-  {key:'finance_cost',label:'财务费用',internal:sumSource('raw_data','finance_cost','ex_vat','expense_detail'),official:officialAmount('finance_cost')||sumSource('official_statement','official_check_finance_cost_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail'),officialReady:monthItems.some(x=>x.source_type==='official_statement'&&['finance_cost','official_check_finance_cost_total'].includes(x.category))},
-  {key:'other_expense',label:'其他销售及管理费用',internal:['sales_service','other_sales','testing_filing','reimbursement','other'].reduce((n,k)=>n+sumSource('raw_data',k,'ex_vat','expense_detail'),0),official:['sales_service','other_sales','testing_filing','other'].reduce((n,k)=>n+officialAmount(k),0),internalReady:monthItems.some(x=>x.source_type==='raw_data'&&String(x.source_row_ref||'').split('|')[1]==='expense_detail'),officialReady:monthItems.some(x=>x.source_type==='official_statement'&&['sales_service','other_sales','testing_filing','other'].includes(x.category))},
+  {key:'finance_cost',label:'财务费用',internal:monthPnl.financeCost,official:sumSource('official_statement','finance_cost_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='finance_cost_total')},
+  {key:'sales_expense_total',label:'销售费用',internal:monthPnl.salesExpense,official:sumSource('official_statement','sales_expense_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='sales_expense_total')},\n  {key:'admin_expense_total',label:'管理费用',internal:monthPnl.adminExpense,official:sumSource('official_statement','admin_expense_total','official_ex_vat'),internalReady:monthItems.some(x=>x.source_type==='official_statement'&&x.category==='admin_expense_total')},
   {key:'operating_profit',label:'经营利润（扣除财务费用）',internal:monthPnl.operatingProfit,official:sumSource('official_statement','official_check_operating_profit','official_ex_vat'),internalReady:monthPnl.complete}
  ];
  return <div className="finance-dashboard">
@@ -808,30 +813,27 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="经营利润率" value={margin===null?'—':margin.toFixed(2)+'%'} hint="经营利润 ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；申报/ERP客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；财务报表客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
      <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售明细表</td></tr>
      <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
      <tr><td>销售毛利</td><td>{monthPnl.grossProfit===null?'—':'¥'+money(monthPnl.grossProfit)}</td><td>销售收入－产品销售成本</td></tr>
-     <tr><td>营销费用</td><td>{monthPnl.expenseBreakdown.marketing?'¥'+money(monthPnl.expenseBreakdown.marketing):'—'}</td><td>费用明细中的不含税金额</td></tr>
-     <tr><td>物流、仓储及销售服务</td><td>{'¥'+money(monthPnl.expenseBreakdown.logistics+monthPnl.expenseBreakdown.sales_service+monthPnl.expenseBreakdown.other_sales)}</td><td>按科目编码分类</td></tr>
-     <tr><td>工资、社保及其他运营费用</td><td>{'¥'+money(monthPnl.expenseBreakdown.payroll_insurance+monthPnl.expenseBreakdown.other+monthPnl.expenseBreakdown.reimbursement+monthPnl.expenseBreakdown.testing_filing)}</td><td>按科目编码分类</td></tr>
-     <tr><td>税金及附加</td><td>{'¥'+money(monthPnl.expenseBreakdown.tax_surcharge)}</td><td>计入经营费用的税金，不含销项增值税</td></tr>
-     <tr><td>财务费用</td><td>{'¥'+money(monthPnl.financeCost)}</td><td>按科目编码归类</td></tr>
-     <tr><td>经营利润（扣除财务费用）</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>收入－产品成本－经营费用－财务费用</td></tr>
+     <tr><td>销售费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.salesExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
+     <tr><td>管理费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.adminExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
+     <tr><td>经营利润（未扣财务费用）</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>销售收入－产品成本－销售费用－管理费用</td></tr>
+     <tr><td>财务费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.financeCost):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
      <tr><td>税前利润</td><td>{monthPnl.profitBeforeTax===null?'待资料完整':'¥'+money(monthPnl.profitBeforeTax)}</td><td>经营利润－财务费用</td></tr>
-     <tr><td>所得税</td><td>{'¥'+money(monthPnl.incomeTax)}</td><td>费用明细中识别的所得税</td></tr>
-     <tr><td>净利润</td><td className="strong-cell">{monthPnl.netProfit===null?'待资料完整':'¥'+money(monthPnl.netProfit)}</td><td>税前利润－所得税</td></tr>
+     <tr><td>所得税 / 净利润</td><td>待税额数据</td><td>当前费用口径未单独导入所得税，不自动推算净利润</td></tr>
      <tr><td>销项增值税（参考）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.salesVat):'—'}</td><td>不计入经营费用</td></tr>
     </tbody></table></div>
     {!monthPnl.complete&&<div className="upload-note"><b>本月暂不确认经营利润</b><span>尚缺：{monthPnl.missing.join('、')}。含税、未税口径不明的金额不会自动混入不含税损益。</span></div>}
     <div className="finance-ytd"><b>{String(month||'').slice(0,4)} 年累计（仅累计资料完整月份）</b><span>已完整计算 {completeYearPnl.length} / {yearMonthKeys.length} 个月</span><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>年累计金额</th></tr></thead><tbody><tr><td>销售收入</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.revenue):'—'}</td></tr><tr><td>产品成本</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.cogs):'—'}</td></tr><tr><td>经营费用</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingExpenses):'—'}</td></tr><tr><td>经营利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingProfit):'—'}</td></tr><tr><td>净利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.netProfit):'—'}</td></tr></tbody></table></div></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{month.slice(0,7)} · 费用与收入分类</h2><p>金额按原始记录口径分列；不含税、含税和税额不会混加</p></div><span className="tag">{monthItems.length} 条记录</span></div>
-    {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>内部原始数据</th><th>内部手动报表</th><th>申报/ERP客观凭证</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?Object.entries(g.rawBreakdown).map(([k,v])=><div key={k}>{k.replace('|',' · ')}: ¥{money(v)}</div>):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.officialCount?'¥'+money(g.official):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
+    {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>内部原始数据</th><th>历史手动数据</th><th>财务报表客观凭证</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?Object.entries(g.rawBreakdown).map(([k,v])=><div key={k}>{k.replace('|',' · ')}: ¥{money(v)}</div>):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.officialCount?'¥'+money(g.official):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
    </section>
-   {monthItems.some(x=>x.source_type==='official_statement')&&<section className="panel"><div className="panel-head"><div><h2>申报/ERP科目编码明细（客观凭证）</h2><p>按科目编码分类；父级汇总科目不重复计入。此处金额不自动并入内部经营损益。</p></div><span className="tag">{monthItems.filter(x=>x.source_type==='official_statement').length} 条科目</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>科目编码 / 项目</th><th>分类</th><th>金额</th><th>金额口径</th><th>来源行</th></tr></thead><tbody>{monthItems.filter(x=>x.source_type==='official_statement').map(x=><tr key={x.id}><td>{x.item_name}</td><td>{categoryNames[x.category]||x.category}</td><td>¥{money(x.amount)}</td><td>{basisText({basis:new Set([x.amount_basis])})}</td><td>{x.source_row_ref}</td></tr>)}</tbody></table></div></section>}
-   {monthItems.some(x=>x.source_type==='official_statement')&&<section className="panel"><div className="panel-head"><div><h2>内部经营数据 vs 申报/ERP客观凭证</h2><p>按相同项目和科目编码分类比较；差异仅提示，不自动调整内部金额。</p></div><span className="tag">对照分析</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>内部经营数据</th><th>申报/ERP凭证</th><th>差异（内部－ERP）</th><th>状态</th></tr></thead><tbody>{comparisonRows.map(row=>{const officialReady=row.officialReady??monthItems.some(x=>x.source_type==='official_statement'&&(x.category===row.key||x.category==='official_check_'+row.key||(row.key==='payroll'&&x.category==='payroll_insurance')));const both=row.internalReady&&officialReady&&row.internal!==null&&row.internal!==undefined;const diff=both?Number((Number(row.internal)-Number(row.official)).toFixed(2)):null;return <tr key={row.key}><td>{row.label}</td><td>{row.internalReady&&row.internal!==null?'¥'+money(row.internal):'—'}</td><td>{officialReady?'¥'+money(row.official):'—'}</td><td>{diff===null?'—':'¥'+money(diff)}</td><td>{!row.internalReady?'待内部资料':!officialReady?'待ERP凭证':Math.abs(diff)<0.01?'一致':'差异待解释'}</td></tr>;})}</tbody></table></div></section>}
+   {monthItems.some(x=>x.source_type==='official_statement')&&<section className="panel"><div className="panel-head"><div><h2>财务报表科目编码明细（客观凭证）</h2><p>按科目编码分类；父级汇总科目不重复计入。此处金额不自动并入内部经营损益。</p></div><span className="tag">{monthItems.filter(x=>x.source_type==='official_statement').length} 条科目</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>科目编码 / 项目</th><th>分类</th><th>金额</th><th>金额口径</th><th>来源行</th></tr></thead><tbody>{monthItems.filter(x=>x.source_type==='official_statement').map(x=><tr key={x.id}><td>{x.item_name}</td><td>{categoryNames[x.category]||x.category}</td><td>¥{money(x.amount)}</td><td>{basisText({basis:new Set([x.amount_basis])})}</td><td>{x.source_row_ref}</td></tr>)}</tbody></table></div></section>}
+   {monthItems.some(x=>x.source_type==='official_statement')&&<section className="panel"><div className="panel-head"><div><h2>内部经营数据 vs 财务报表客观凭证</h2><p>按相同项目和科目编码分类比较；差异仅提示，不自动调整内部金额。</p></div><span className="tag">对照分析</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>内部经营数据</th><th>财务报表凭证</th><th>差异（内部－ERP）</th><th>状态</th></tr></thead><tbody>{comparisonRows.map(row=>{const officialReady=row.officialReady??monthItems.some(x=>x.source_type==='official_statement'&&(x.category===row.key||x.category==='official_check_'+row.key||(row.key==='payroll'&&x.category==='payroll_insurance')));const both=row.internalReady&&officialReady&&row.internal!==null&&row.internal!==undefined;const diff=both?Number((Number(row.internal)-Number(row.official)).toFixed(2)):null;return <tr key={row.key}><td>{row.label}</td><td>{row.internalReady&&row.internal!==null?'¥'+money(row.internal):'—'}</td><td>{officialReady?'¥'+money(row.official):'—'}</td><td>{diff===null?'—':'¥'+money(diff)}</td><td>{!row.internalReady?'待内部资料':!officialReady?'待财务报表':Math.abs(diff)<0.01?'一致':'差异待解释'}</td></tr>;})}</tbody></table></div></section>}
    <section className="panel"><div className="panel-head"><div><h2>手动报表与原始数据差异核对</h2><p>每项保留原始值、手动值、差异、最终采用值及说明</p></div><span className="tag">{monthChecks.length} 项核对</span></div>
     {monthChecks.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>原始数据</th><th>手动报表</th><th>差异</th><th>采用值</th><th>采用来源</th><th>状态</th></tr></thead><tbody>{monthChecks.map(x=><tr key={x.id}><td>{x.metric_label}</td><td>{x.raw_value===null?'—':'¥'+money(x.raw_value)}</td><td>{x.manual_value===null?'—':'¥'+money(x.manual_value)}</td><td>{x.difference===null?'—':'¥'+money(x.difference)}</td><td className="strong-cell">{x.selected_value===null?'—':'¥'+money(x.selected_value)}</td><td>{{raw_data:'原始数据',manual_statement:'手动报表',pending:'待决定'}[x.selected_source]||x.selected_source}</td><td>{checkNames[x.reconciliation_status]||x.reconciliation_status}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">尚未建立本月的逐项对账记录。</div>}
    </section>
@@ -839,7 +841,7 @@ function FinanceDashboard({supabase,session,membership}) {
     {monthSources.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>期间</th><th>类型</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{monthSources.map(x=><tr key={x.id}><td>{x.file_name}</td><td>{x.reporting_period_start} 至 {x.reporting_period_end||'—'}</td><td>{x.source_platform||'财务 / 经营'}</td><td>{x.status}{canEdit&&x.metadata?.source_kind==='finance'&&x.storage_path&&<button className="secondary" type="button" disabled={reprocessing===x.id} onClick={()=>reprocessArchived(x)}>{reprocessing===x.id?'解析中…':'重新解析'}</button>}</td><td>{new Date(x.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚未上传财务原始文件。</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>当前月份数据状态</h2><p>以下状态用于防止未完成月份被误当作正式经营结果</p></div></div>
-    <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>申报/ERP客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>手动经营损益表</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
+    <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>财务报表客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>历史手动数据</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
     {missingCore.length>0&&<div className="upload-note"><b>尚缺核心项目</b><span>{missingCore.map(x=>categoryNames[x]||x).join('、')}。缺少的数据不会按 0 元处理，也不会生成正式经营利润率。</span></div>}
    </section>
   </>}
