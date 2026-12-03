@@ -215,8 +215,34 @@ function UploadPanel({supabase,session,membership}) {
       const overrides=buildMappingOverrides(mappings||[]);
       const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
       if(!result.ok)throw new Error(result.error||'원본 파일을 분석할 수 없습니다.');
-      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result});
-    }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 분석 실패: '+(ex.message||String(ex)));}
+      let comparison=null;
+      const start=result.period_start,end=result.period_end;
+      if(start&&end&&start.slice(0,7)===end.slice(0,7)){
+        const [y,m]=start.split('-').map(Number);
+        const monthStart=start.slice(0,7)+'-01';
+        const monthEnd=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+        if(start===monthStart&&end===monthEnd){
+          const {data:confirmed,error:confirmedError}=await supabase.from('weekly_batches').select('id,week_start,week_end,totals_json').eq('period_type','monthly').eq('status','confirmed').eq('week_start',monthStart).eq('week_end',monthEnd).maybeSingle();
+          if(confirmedError)throw confirmedError;
+          if(confirmed){
+            const [{data:lines,error:linesError},{data:gifts,error:giftsError}]=await Promise.all([
+              supabase.from('sales_lines').select('quantity,source_amount,refund_amount,adjusted_amount').eq('batch_id',confirmed.id).eq('platform',batch.source_platform),
+              supabase.from('gift_lines').select('quantity').eq('batch_id',confirmed.id).eq('platform',batch.source_platform)
+            ]);
+            if(linesError||giftsError)throw linesError||giftsError;
+            const existing={
+              amount:(lines||[]).reduce((n,x)=>n+Number(x.source_amount||0),0),
+              refunds:(lines||[]).reduce((n,x)=>n+Number(x.refund_amount||0),0),
+              adjusted:(lines||[]).reduce((n,x)=>n+Number(x.adjusted_amount||0),0),
+              qty:(lines||[]).reduce((n,x)=>n+Number(x.quantity||0),0),
+              gifts:(gifts||[]).reduce((n,x)=>n+Number(x.quantity||0),0)
+            };
+            comparison={report:confirmed,existing,difference:Object.fromEntries(Object.keys(existing).map(k=>[k,Number(result.totals[k]||0)-existing[k]]))};
+          }
+        }
+      }
+      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
+    }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 分析失败: '+(ex.message||String(ex)));}
     finally{setPreviewBusy('');}
   }
   async function doUpload(e){
@@ -301,7 +327,7 @@ function UploadPanel({supabase,session,membership}) {
       <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行只读预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
       {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><button type="button" className="secondary" disabled={Boolean(previewBusy)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
       {previewErr&&<div className="error">{previewErr}</div>}
-      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">只读预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}</div>}
+      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">只读预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有正式确认月报，当前文件只用于对照，不得重复入账。</b><p>确认报告：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}</div>}
     </section>
   </section>;
 }
