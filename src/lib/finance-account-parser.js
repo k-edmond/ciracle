@@ -64,7 +64,6 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
   let accountCreditCol = 5;
 
   if (!accountSheet) issues.push('未找到科目余额表 / 계정별 잔액표工作表');
-  if (!profitSheet) issues.push('未找到利润表 / 이윤표工作表');
 
   if (profitSheet) {
     const rows = profitSheet.rows || [];
@@ -169,7 +168,7 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
       const dataStart = headerIndex + 2;
       const periodEnd = new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10);
       // Expense parent accounts are the authoritative monthly totals.
-      // Net current-period movement = debit minus credit; child accounts remain detail only.
+      // Expense accounts are closed to profit at period end; use current-period debit as the expense amount. Child accounts remain detail only.
       const parentExpenseAccounts = {
         '5601': { category: 'sales_expense_total', label: '销售费用合计' },
         '5602': { category: 'admin_expense_total', label: '管理费用合计' },
@@ -183,7 +182,7 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
         if (Object.prototype.hasOwnProperty.call(parentExpenseAccounts, code)) {
           const debit = number(row[accountDebitCol]); // 本期发生额-借方
           const credit = number(row[accountCreditCol]); // 本期发生额-贷方
-          const netAmount = Number((debit - credit).toFixed(2));
+          const expenseAmount = Number(debit.toFixed(2));
           const parent = parentExpenseAccounts[code];
           items.push({
             month_start: period + '-01',
@@ -191,13 +190,13 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
             source_period_end: periodEnd,
             category: parent.category,
             item_name: code + ' ' + (parent.label || name),
-            amount: netAmount,
+            amount: expenseAmount,
             amount_basis: 'official_ex_vat',
             source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|period_total'
           });
         }
         if (!Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
-        const amount = Number((number(row[accountDebitCol]) - number(row[accountCreditCol])).toFixed(2));
+        const amount = Number(number(row[accountDebitCol]).toFixed(2));
         if (!amount) continue;
         const category = accountRules[code];
         items.push({
@@ -248,9 +247,9 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
       const netAmount = Number((number(rows[i]?.[accountDebitCol]) - number(rows[i]?.[accountCreditCol])).toFixed(2));
       if (code === '5401') accountTotals.product_cost += netAmount;
       if (code === '5403') accountTotals.tax += netAmount;
-      if (code === '5601') accountTotals.sales_expense_total += netAmount;
-      if (code === '5602') accountTotals.admin_expense_total += netAmount;
-      if (code === '5603') accountTotals.finance_cost_total += netAmount;
+      if (code === '5601') accountTotals.sales_expense_total += number(rows[i]?.[accountDebitCol]);
+      if (code === '5602') accountTotals.admin_expense_total += number(rows[i]?.[accountDebitCol]);
+      if (code === '5603') accountTotals.finance_cost_total += number(rows[i]?.[accountDebitCol]);
     }
   }
   const comparisons = {};
