@@ -739,6 +739,25 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="经营利润率" value={margin===null?'—':margin.toFixed(2)+'%'} hint="经营利润 ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；申报/ERP客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料完整，可计算':'资料待补齐'}</span></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
+     <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售明细表</td></tr>
+     <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
+     <tr><td>销售毛利</td><td>{monthPnl.grossProfit===null?'—':'¥'+money(monthPnl.grossProfit)}</td><td>销售收入－产品销售成本</td></tr>
+     <tr><td>营销费用</td><td>{monthPnl.expenseBreakdown.marketing?'¥'+money(monthPnl.expenseBreakdown.marketing):'—'}</td><td>费用明细中的不含税金额</td></tr>
+     <tr><td>物流、仓储及销售服务</td><td>{'¥'+money(monthPnl.expenseBreakdown.logistics+monthPnl.expenseBreakdown.sales_service+monthPnl.expenseBreakdown.other_sales)}</td><td>按科目编码分类</td></tr>
+     <tr><td>工资、社保及其他运营费用</td><td>{'¥'+money(monthPnl.expenseBreakdown.payroll_insurance+monthPnl.expenseBreakdown.other+monthPnl.expenseBreakdown.reimbursement+monthPnl.expenseBreakdown.testing_filing)}</td><td>按科目编码分类</td></tr>
+     <tr><td>税金及附加</td><td>{'¥'+money(monthPnl.expenseBreakdown.tax_surcharge)}</td><td>计入经营费用的税金，不含销项增值税</td></tr>
+     <tr><td>经营利润</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>收入－产品成本－经营费用</td></tr>
+     <tr><td>财务费用</td><td>{'¥'+money(monthPnl.financeCost)}</td><td>经营利润以下单列</td></tr>
+     <tr><td>税前利润</td><td>{monthPnl.profitBeforeTax===null?'待资料完整':'¥'+money(monthPnl.profitBeforeTax)}</td><td>经营利润－财务费用</td></tr>
+     <tr><td>所得税</td><td>{'¥'+money(monthPnl.incomeTax)}</td><td>费用明细中识别的所得税</td></tr>
+     <tr><td>净利润</td><td className="strong-cell">{monthPnl.netProfit===null?'待资料完整':'¥'+money(monthPnl.netProfit)}</td><td>税前利润－所得税</td></tr>
+     <tr><td>销项增值税（参考）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.salesVat):'—'}</td><td>不计入经营费用</td></tr>
+    </tbody></table></div>
+    {!monthPnl.complete&&<div className="upload-note"><b>本月暂不确认经营利润</b><span>尚缺：{monthPnl.missing.join('、')}。含税、未税口径不明的金额不会自动混入不含税损益。</span></div>}
+    <div className="finance-ytd"><b>{String(month||'').slice(0,4)} 年累计（仅累计资料完整月份）</b><span>已完整计算 {completeYearPnl.length} / {yearMonthKeys.length} 个月</span><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>年累计金额</th></tr></thead><tbody><tr><td>销售收入</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.revenue):'—'}</td></tr><tr><td>产品成本</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.cogs):'—'}</td></tr><tr><td>经营费用</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingExpenses):'—'}</td></tr><tr><td>经营利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingProfit):'—'}</td></tr><tr><td>净利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.netProfit):'—'}</td></tr></tbody></table></div></div>
+   </section>
    <section className="panel"><div className="panel-head"><div><h2>{month.slice(0,7)} · 费用与收入分类</h2><p>金额按原始记录口径分列；不含税、含税和税额不会混加</p></div><span className="tag">{monthItems.length} 条记录</span></div>
     {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>内部原始数据</th><th>内部手动报表</th><th>申报/ERP客观凭证</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?'¥'+money(g.raw):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.officialCount?'¥'+money(g.official):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
    </section>
