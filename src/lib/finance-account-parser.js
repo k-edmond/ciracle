@@ -158,23 +158,50 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
       issues.push('科目余额表未识别到“科目编码 / 科目名称”表头');
     } else {
       const dataStart = headerIndex + 2;
+      const periodEnd = new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10);
+      // Expense parent accounts are the authoritative monthly totals.
+      // Net current-period movement = debit minus credit; child accounts remain detail only.
+      const parentExpenseAccounts = {
+        '5601': { category: 'sales_expense_total', label: '销售费用合计' },
+        '5602': { category: 'admin_expense_total', label: '管理费用合计' },
+        '5603': { category: 'finance_cost_total', label: '财务费用合计' }
+      };
       for (let i = dataStart; i < rows.length; i++) {
         const row = rows[i] || [];
         const code = clean(row[0]);
         const name = String(row[1] ?? '').trim();
-        if (!code || !name || !Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
-        const amount = number(row[4]); // 本期发生额-借方；父级科目不映射，避免重复累计
+        if (!code || !name) continue;
+        if (Object.prototype.hasOwnProperty.call(parentExpenseAccounts, code)) {
+          const debit = number(row[4]); // 本期发生额-借方
+          const credit = number(row[5]); // 本期发生额-贷方
+          const netAmount = Number((debit - credit).toFixed(2));
+          if (netAmount) {
+            const parent = parentExpenseAccounts[code];
+            items.push({
+              month_start: period + '-01',
+              source_period_start: period + '-01',
+              source_period_end: periodEnd,
+              category: parent.category,
+              item_name: code + ' ' + (parent.label || name),
+              amount: netAmount,
+              amount_basis: 'official_ex_vat',
+              source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|period_total'
+            });
+          }
+        }
+        if (!Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
+        const amount = Number((number(row[4]) - number(row[5])).toFixed(2));
         if (!amount) continue;
         const category = accountRules[code];
         items.push({
           month_start: period + '-01',
           source_period_start: period + '-01',
-          source_period_end: new Date(Date.UTC(Number(String(period).slice(0,4)),Number(String(period).slice(5,7)),0)).toISOString().slice(0,10),
+          source_period_end: periodEnd,
           category,
           item_name: code + ' ' + name,
           amount,
           amount_basis: category === 'tax' ? 'tax' : 'official_ex_vat',
-          source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code
+          source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|detail'
         });
       }
       // Tax payable accounts are balance-sheet evidence, not P&L expenses.
@@ -205,22 +232,18 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     if (item.category === 'revenue') continue;
     totals[item.category] = (totals[item.category] || 0) + item.amount;
   }
-  const codeGroups = {
-    product_cost: ['5401'],
-    tax: ['5403'],
-    sales_expense_total: Object.keys(accountRules).filter(code => code.startsWith('5601')),
-    admin_expense_total: Object.keys(accountRules).filter(code => code.startsWith('5602')),
-    finance_cost_total: Object.keys(accountRules).filter(code => code.startsWith('5603'))
-  };
-  const accountTotals = {};
-  for (const [key, codes] of Object.entries(codeGroups)) {
-    accountTotals[key] = 0;
-    if (!accountSheet) continue;
+  const accountTotals = { product_cost: 0, tax: 0, sales_expense_total: 0, admin_expense_total: 0, finance_cost_total: 0 };
+  if (accountSheet) {
     const rows = accountSheet.rows || [];
     const headerIndex = rows.findIndex(row => row.some(cell => clean(cell) === '科目编码') && row.some(cell => clean(cell) === '科目名称'));
     for (let i = headerIndex + 2; i < rows.length; i++) {
       const code = clean(rows[i]?.[0]);
-      if (codes.includes(code)) accountTotals[key] += number(rows[i]?.[4]);
+      const netAmount = Number((number(rows[i]?.[4]) - number(rows[i]?.[5])).toFixed(2));
+      if (code === '5401') accountTotals.product_cost += netAmount;
+      if (code === '5403') accountTotals.tax += netAmount;
+      if (code === '5601') accountTotals.sales_expense_total += netAmount;
+      if (code === '5602') accountTotals.admin_expense_total += netAmount;
+      if (code === '5603') accountTotals.finance_cost_total += netAmount;
     }
   }
   const comparisons = {};
