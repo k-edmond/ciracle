@@ -535,9 +535,31 @@ function UploadPanel({supabase,session,membership}) {
 
 
 function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
- const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail'),[period,setPeriod]=useState('2026-11');
+ const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',official_financial_statements:'科目余额表'};
+ function detectRawDateRange(sheets) {
+  const dates=[];
+  const headerPattern=/^(销售日期|单据日期|记账日期|发生日期|业务日期|日期|结算日期|盘点日期|库存日期|date|datetime|交易日期)$/i;
+  for(const sheet of sheets||[]){
+   const rows=sheet.rows||[];
+   for(let h=0;h<Math.min(rows.length,20);h++){
+    const header=rows[h]||[];
+    const cols=header.map((cell,index)=>({index,name:String(cell??'').replace(/\s/g,'').trim()})).filter(x=>headerPattern.test(x.name));
+    if(!cols.length)continue;
+    for(let r=h+1;r<rows.length;r++){
+     for(const col of cols){const d=parsePlatformDate(rows[r]?.[col.index]);if(d)dates.push(d);}
+    }
+   }
+  }
+  if(!dates.length)return {start:null,end:null,days:[]};
+  const unique=[...new Set(dates)].sort();
+  return {start:unique[0],end:unique[unique.length-1],days:unique};
+ }
+ function endOfMonth(monthStart) {
+  const [y,m]=monthStart.split('-').map(Number);
+  return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+ }
  async function upload(e){
   e.preventDefault();setError('');setMessage('');
   if(!canEdit){setError('当前账户没有财务资料上传权限。');return;}
@@ -545,7 +567,6 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
   const ext=(file.name.split('.').pop()||'').toLowerCase();
   if(!['xlsx','xls','csv'].includes(ext)){setError('仅支持 XLSX、XLS、CSV 文件。');return;}
   if(file.size>50*1024*1024){setError('文件不能超过 50MB。');return;}
-  if(!/^\d{4}-\d{2}$/.test(period)){setError('请选择正确的资料所属月份。');return;}
   setBusy(true);
   try{
    const bytes=await file.arrayBuffer();
@@ -563,27 +584,43 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
    const rawSheets=workbook.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,defval:null,raw:true})}));
    const totalRows=sheetRows.reduce((n,x)=>n+x.rows.length,0);
    if(!totalRows)throw new Error('未识别到有效数据行，请检查表头和工作表内容。');
-   const [year,monthNum]=period.split('-').map(Number);
-   const start=period+'-01',end=new Date(Date.UTC(year,monthNum,0)).toISOString().slice(0,10);
+
+   // 先按原始字段解析期间；绝不使用文件名或上传日期推断月份。
+   const officialParsed=docType==='official_financial_statements'?parseOfficialFinanceWorkbook(rawSheets):null;
+   const managementParsed=docType!=='official_financial_statements'?parseManagementFinanceWorkbook(rawSheets,docType):null;
+   let detectedMonths=officialParsed?(officialParsed.months||[]):(managementParsed?.months||[]);
+   let detectedStart=null,detectedEnd=null,detectedDays=[];
+   if(detectedMonths.length){
+    detectedMonths=[...new Set(detectedMonths)].sort();
+    detectedStart=detectedMonths[0];
+    detectedEnd=endOfMonth(detectedMonths[detectedMonths.length-1]);
+   }else{
+    const dateRange=detectRawDateRange(rawSheets);
+    detectedDays=dateRange.days;
+    if(dateRange.start){detectedStart=dateRange.start.slice(0,7)+'-01';detectedEnd=endOfMonth(dateRange.end.slice(0,7)+'-01');}
+   }
+   if(officialParsed?.period){detectedStart=officialParsed.period+'-01';detectedEnd=endOfMonth(detectedStart);}
+
    const path='finance-raw/'+session.user.id+'/'+sha+'.v1.'+ext;
    const {error:storageError}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
    if(storageError)throw storageError;
    const {data:source,error:sourceError}=await supabase.from('source_files').insert({
-    file_name:file.name,storage_path:path,source_platform:null,reporting_period_start:start,reporting_period_end:end,
+    file_name:file.name,storage_path:path,source_platform:null,reporting_period_start:detectedStart,reporting_period_end:detectedEnd,
     uploaded_by:session.user.id,status:'uploaded',
-    metadata:{sha256:sha,parser_version:1,source_kind:'finance',finance_document_type:docType,finance_document_label:types[docType],period_month:period,file_size:file.size,sheet_names:workbook.SheetNames,sheet_row_counts:sheetRows.map(x=>({sheet:x.name,row_count:x.rows.length})),source_row_count:totalRows,upload_stage:'raw_archive'}
+    metadata:{sha256:sha,parser_version:2,source_kind:'finance',finance_document_type:docType,finance_document_label:types[docType],detected_period_start:detectedStart,detected_period_end:detectedEnd,detected_months:detectedMonths,detected_date_count:detectedDays.length,file_size:file.size,sheet_names:workbook.SheetNames,sheet_row_counts:sheetRows.map(x=>({sheet:x.name,row_count:x.rows.length})),source_row_count:totalRows,period_detection:'source_data_only',upload_stage:'raw_archive'}
    }).select('id').single();
    if(sourceError)throw sourceError;
+   const periodLabel=detectedStart?(detectedStart.slice(0,7)+(detectedEnd&&detectedEnd.slice(0,7)!==detectedStart.slice(0,7)?' 至 '+detectedEnd.slice(0,7):'')):'期间待识别';
    const {data:batch,error:batchError}=await supabase.from('import_batches').insert({
-    source_file_id:source.id,batch_name:'finance_'+docType+'_'+period+'_'+file.name,source_platform:null,
-    period_start:start,period_end:end,status:'pending',row_count:totalRows,accepted_count:0,rejected_count:0,
-    created_by:session.user.id,validation_report:{stage:'raw_archive',document_type:docType,period_month:period,sheet_names:workbook.SheetNames,sheet_row_counts:sheetRows.map(x=>({sheet:x.name,row_count:x.rows.length})),note:'原始文件及原始行已归档，尚未进行财务字段映射和月度确认。'}
+    source_file_id:source.id,batch_name:'finance_'+docType+'_'+periodLabel+'_'+file.name,source_platform:null,
+    period_start:detectedStart,period_end:detectedEnd,status:'pending',row_count:totalRows,accepted_count:0,rejected_count:0,
+    created_by:session.user.id,validation_report:{stage:'raw_archive',document_type:docType,detected_period_start:detectedStart,detected_period_end:detectedEnd,detected_months:detectedMonths,detected_date_count:detectedDays.length,sheet_names:workbook.SheetNames,sheet_row_counts:sheetRows.map(x=>({sheet:x.name,row_count:x.rows.length})),period_detection:'source_data_only',note:'期间仅依据原始数据中的日期或会计期间表头自动识别；未识别的资料不按上传人选择或文件名强行归月。'}
    }).select('id').single();
    if(batchError)throw batchError;
    const records=[];
    for(const sheet of sheetRows){
     sheet.rows.forEach((row,index)=>{
-     const dateKeyName=Object.keys(row).find(k=>/日期|时间|账期|date|time/i.test(k));
+     const dateKeyName=Object.keys(row).find(k=>/销售日期|单据日期|记账日期|发生日期|业务日期|日期|结算日期|date|time/i.test(k));
      const parsedDate=dateKeyName?parsePlatformDate(row[dateKeyName]):null;
      const codeKey=Object.keys(row).find(k=>/商品编码|产品编码|货品编码|商家编码|sku|商品代码/i.test(k));
      const normalized={};
@@ -600,30 +637,27 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     }
    }
    if(docType==='official_financial_statements'){
-    const parsed=parseOfficialFinanceWorkbook(rawSheets,period);
-    if(!parsed.items.length)throw new Error('原始文件已归档，但未能识别财务科目。请检查工作表名称、科目编码及月份列。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
-    const parsedMonths=parsed.months?.length?parsed.months:[start];
-    const financeItems=parsed.items.map(item=>({month_start:item.month_start||start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:item.source_period_start||item.month_start||start,source_period_end:item.source_period_end||end,record_status:'unreviewed',notes:'财务报表数据参考；费用按科目余额表本期发生额纳入经营分析',created_by:session.user.id}));
+    const parsed=officialParsed;
+    if(!parsed.items.length)throw new Error('原始文件已归档，但未能识别科目或会计期间。请确认表头包含科目编码、科目名称及“2026年第10期”等期间信息。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
+    const parsedMonths=parsed.months?.length?parsed.months:[parsed.period+'-01'];
+    const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:item.source_period_start||item.month_start,source_period_end:item.source_period_end||endOfMonth(item.month_start),record_status:'unreviewed',notes:'按科目余额表表头自动识别会计期间；费用取本期发生额，不将本年累计额重复计入月度损益',created_by:session.user.id}));
     const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
     if(financeInsertError)throw financeInsertError;
     for(const monthStart of parsedMonths){
      const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','official_statement').like('source_row_ref','official_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
      if(supersedeError)throw supersedeError;
     }
-    const firstMonth=parsedMonths[0],lastMonth=parsedMonths[parsedMonths.length-1];
-    const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
-    await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
-    await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'财务报表数据仅作客观凭证；不自动替代内部经营数据。利润表按每个月份列归属；科目余额表明细归属所选月份。'}}).eq('id',batch.id);
-    setMessage('已归档并解析财务报表财务报表：'+parsedMonths.map(x=>x.slice(0,7)).join('、')+'，提取 '+financeItems.length+' 条月度参考及科目明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
+    await supabase.from('import_batches').update({status:'processed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按该期归属。'}}).eq('id',batch.id);
+    setMessage('已归档并解析科目余额表：自动识别会计期间 '+parsed.period+'，提取 '+financeItems.length+' 条科目数据。');
    }else{
-    const parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);
+    const parsed=managementParsed;
     if(docType==='inventory_balance'){
-     await supabase.from('import_batches').update({status:'processed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,period_month:period,issues:parsed.issues,note:'库存余额属于资产存量，不直接计入当月损益。'}}).eq('id',batch.id);
-     setMessage('已归档库存余额表：'+period+'。库存资料保留为成本核对依据，不会错误计入当月费用。');
+     await supabase.from('import_batches').update({status:'processed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,detected_period_start:detectedStart,detected_period_end:detectedEnd,issues:parsed.issues,note:detectedStart?'库存快照期间由原始日期字段识别。':'未发现库存日期字段，已归档但不强行归属月份。'}}).eq('id',batch.id);
+     setMessage('已归档商品库存余额表。'+(detectedStart?'原始数据识别期间：'+periodLabel+'。':'原始数据未提供可识别的库存日期，暂不归属月份。')+'库存余额不会直接计入当月损益。');
     }else{
-     if(!parsed.items.length)throw new Error('原始文件已归档，但未能提取内部经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
-     const sourceType=docType==='manual_pnl'?'manual_statement':'raw_data';
-     const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start,source_period_end:item.source_period_end,record_status:'unreviewed',notes:'内部经营资料；按原始日期/月份自动归属。文件类型：'+docType,created_by:session.user.id}));
+     if(!parsed.items.length)throw new Error('原始文件已归档，但未能从销售日期/单据日期识别有效经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
+     const sourceType='raw_data';
+     const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start,source_period_end:item.source_period_end,record_status:'unreviewed',notes:'依据原始单据日期自动归属月份；不使用手动月份或文件名。文件类型：'+docType,created_by:session.user.id}));
      const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
      if(financeInsertError)throw financeInsertError;
      for(const monthStart of parsed.months){
@@ -632,11 +666,12 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
      }
      const firstMonth=parsed.months[0],lastMonth=parsed.months[parsed.months.length-1];
      if(firstMonth&&lastMonth){
-      await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10)}).eq('id',source.id);
-      await supabase.from('import_batches').update({period_start:firstMonth,period_end:new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10)}).eq('id',batch.id);
+      const lastEnd=endOfMonth(lastMonth);
+      await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:lastEnd}).eq('id',source.id);
+      await supabase.from('import_batches').update({period_start:firstMonth,period_end:lastEnd}).eq('id',batch.id);
      }
-     await supabase.from('import_batches').update({status:'processed',accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'internal_finance_parsed',document_type:docType,selected_period:period,parsed_months:parsed.months,parsed_items:financeItems.length,issues:parsed.issues,note:'按交易日期或工作表月份列归属，不以上传时选择月份覆盖明细月份。'}}).eq('id',batch.id);
-     setMessage('已解析并归档内部经营资料：'+types[docType]+'。自动归属月份：'+parsed.months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条经营明细。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):''));
+     await supabase.from('import_batches').update({status:'processed',accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'internal_finance_parsed',document_type:docType,detected_months:parsed.months,parsed_items:financeItems.length,issues:parsed.issues,note:'按原始单据日期自动归属；不使用手动月份。'}}).eq('id',batch.id);
+     setMessage('已解析并归档内部经营资料：'+types[docType]+'。自动识别月份：'+parsed.months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条经营明细。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):''));
     }
    }
    await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
@@ -645,15 +680,14 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
   finally{setBusy(false);}
  }
  return <section className="panel">
-  <div className="panel-head"><div><h2>财务原始资料上传</h2><p>先归档原文件；销售按单据日期、年度费用表按月份列自动归属，手动选择月份仅作为无日期资料的默认值。</p></div><span className="tag">原始资料归档</span></div>
+  <div className="panel-head"><div><h2>财务原始资料上传</h2><p>系统直接读取原始单据日期或科目余额表会计期间，自动识别日、月及跨月范围；不再手动选择月份。</p></div><span className="tag">原始资料归档</span></div>
   <form className="upload-form" onSubmit={upload}>
    <div className="upload-grid finance-upload-grid">
-    <label>资料所属月份<input type="month" value={period} onChange={e=>setPeriod(e.target.value)} required/></label>
     <label>资料类型<select value={docType} onChange={e=>setDocType(e.target.value)}>{Object.entries(types).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
    </div>
    <label className="file-pick">选择财务 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持多工作表 XLSX、XLS、CSV，最大 50MB'}</small></label>
-   <div className="upload-note"><b>归档与归属原则</b><span>原文件及原始行永久保留；销售明细和销售利润表按单据日期归月，年度营销表按月份列拆分，费用明细按日期或所选月份归属。相同文件内容不重复导入；含税金额不会自动混入不含税损益。</span></div>
-   <button type="submit" disabled={busy||!canEdit}>{busy?'正在归档原始资料…':'上传并解析经营数据'}</button>
+   <div className="upload-note"><b>自动识别规则</b><span>销售明细与销售利润表逐行读取销售日期/单据日期，跨月文件自动拆分；科目余额表读取表头会计期间；库存表仅在原始数据含日期时归属期间。无法识别的期间会提示，不根据文件名或上传时间猜测。</span></div>
+   <button type="submit" disabled={busy||!canEdit}>{busy?'正在归档并识别期间…':'上传并解析经营数据'}</button>
    {!canEdit&&<small>当前账户只读，无法上传财务资料。</small>}
   </form>
   {message&&<div className="success">{message}</div>}{error&&<div className="error">{error}</div>}
