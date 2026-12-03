@@ -929,36 +929,55 @@ function ExecutiveDashboard({supabase,lang}) {
    const profitFiles=allSources.filter(x=>x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='profit_statement');
    const chooseLatest=files=>{
     const byMonth={};
-    for(const file of files){const m=file.metadata?.period_month||file.reporting_period_start?.slice(0,7);if(!m)continue;if(!byMonth[m]||new Date(file.uploaded_at)>new Date(byMonth[m].uploaded_at))byMonth[m]=file;}
-    return Object.values(byMonth);
+    for(const file of files){
+     const covered=Array.isArray(file.metadata?.detected_months)&&file.metadata.detected_months.length
+      ?file.metadata.detected_months.map(x=>String(x).slice(0,7))
+      :[file.metadata?.period_month||file.reporting_period_start?.slice(0,7)].filter(Boolean);
+     for(const m of covered)if(!byMonth[m]||new Date(file.uploaded_at)>new Date(byMonth[m].uploaded_at))byMonth[m]=file;
+    }
+    return {byMonth,files:[...new Map(Object.values(byMonth).map(file=>[file.id,file])).values()]};
    };
-   const chosenSales=chooseLatest(salesFiles),chosenProfit=chooseLatest(profitFiles);
-   const chosen=[...chosenSales,...chosenProfit];
+   const salesSelection=chooseLatest(salesFiles),profitSelection=chooseLatest(profitFiles);
+   const chosen=[...salesSelection.files,...profitSelection.files];
    const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)): {data:[],error:null};
    if(batchError){setError(batchError.message);setLoading(false);return;}
    const batchIds=(batches||[]).map(x=>x.id);
-   const {data:raw,error:rawError}=batchIds.length?await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('source_row_number',{ascending:true}).limit(30000):{data:[],error:null};
+   const {data:raw,error:rawError}=batchIds.length?await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('batch_id',{ascending:true}).order('source_row_number',{ascending:true}).limit(30000):{data:[],error:null};
    if(rawError){setError(rawError.message);setLoading(false);return;}
    const fileByBatch=new Map((batches||[]).map(b=>[b.id,chosen.find(f=>f.id===b.source_file_id)]));
    const number=v=>{const n=Number(String(v??'').replace(/,/g,'').replace(/[¥￥]/g,'').trim());return Number.isFinite(n)?n:0;};
-   const salesRows=[],profitRows=[];
+   const salesRows=[],profitRows=[],profitContext=new Map();
    for(const row of raw||[]){
     const payload=row.raw_payload||{},file=fileByBatch.get(row.batch_id);if(!file)continue;
     const type=file.metadata?.finance_document_type;
     if(type==='sales_detail'){
-     const date=String(payload['商品销售明细表']||'').slice(0,10);
-     const code=String(payload.__EMPTY_4||'').trim().toUpperCase();
-     const customer=String(payload.__EMPTY_3||'').trim();
-     const amount=number(payload.__EMPTY_12),qty=number(payload.__EMPTY_9);
+     const date=String(payload['商品销售明细表']||payload['销售日期']||'').slice(0,10);
+     const month=date.slice(0,7);
+     if(salesSelection.byMonth[month]?.id!==file.id)continue;
+     const code=String(payload.__EMPTY_4||payload['商品编号']||'').trim().toUpperCase();
+     const customer=String(payload.__EMPTY_3||payload['客户名称']||'').trim();
+     const amount=number(payload.__EMPTY_12??payload['销售收入']),qty=number(payload.__EMPTY_9??payload['数量']);
      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!code||code==='952765037457'||!customer)continue;
-     salesRows.push({date,month:date.slice(0,7),code,name:String(payload.__EMPTY_5||''),spec:String(payload.__EMPTY_6||''),customer,customerCode:String(payload.__EMPTY_2||''),channel:String(payload.__EMPTY_1||'未分类'),qty,amount});
+     salesRows.push({date,month,code,name:String(payload.__EMPTY_5||payload['商品名称']||''),spec:String(payload.__EMPTY_6||payload['规格型号']||''),customer,customerCode:String(payload.__EMPTY_2||payload['客户编码']||''),channel:String(payload.__EMPTY_1||payload['客户类别']||'未分类'),qty,amount});
     }else if(type==='profit_statement'){
-     const date=String(payload['销售利润表']||'').slice(0,10);
-     const rawCustomer=String(payload.__EMPTY||'').trim();
-     const customer=rawCustomer.replace(/^\d+\s*/,'').trim();
-     const revenue=number(payload.__EMPTY_4),cost=number(payload.__EMPTY_5),gross=number(payload.__EMPTY_6);
-     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!customer||(!revenue&&!cost))continue;
-     profitRows.push({date,month:date.slice(0,7),customer,revenue,cost,gross});
+     const date=String(payload['销售利润表']||payload['单据日期']||'').slice(0,10);
+     const month=date.slice(0,7);
+     if(profitSelection.byMonth[month]?.id!==file.id)continue;
+     const code=String(payload.__EMPTY_4||payload['商品编号']||'').trim().toUpperCase();
+     const existing=profitContext.get(row.batch_id)||{customer:'',channel:''};
+     const orderCustomer=String(payload.__EMPTY_1||payload['客户']||'').trim();
+     const orderChannel=String(payload.__EMPTY||payload['客户类别']||'').trim();
+     if(!code){
+      if(orderCustomer)existing.customer=orderCustomer.replace(/^\d+\s*/,'').trim();
+      if(orderChannel)existing.channel=orderChannel;
+      profitContext.set(row.batch_id,existing);
+      continue;
+     }
+     const customer=String(payload.__EMPTY_1||payload['客户']||existing.customer).replace(/^\d+\s*/,'').trim();
+     const revenue=number(payload.__EMPTY_9??payload['销售收入']),cost=number(payload.__EMPTY_11??payload['销售成本']),gross=number(payload.__EMPTY_12??payload['销售毛利']);
+     const qty=number(payload.__EMPTY_7??payload['数量']);
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||(!revenue&&!cost))continue;
+     profitRows.push({date,month,customer:customer||'未识别客户',code,name:String(payload.__EMPTY_5||payload['商品名称']||''),spec:String(payload.__EMPTY_6||payload['规格型号']||''),qty,revenue,cost,gross});
     }
    }
    if(alive){setSources(chosen);setSales(salesRows);setProfit(profitRows);setExpenses(expenseRes.data||[]);setLoading(false);}
