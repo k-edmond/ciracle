@@ -940,12 +940,13 @@ function ExecutiveDashboard({supabase,lang}) {
  const sRows=sales.filter(within),pRows=profit.filter(within);
  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
  const revenue=sum(sRows,'amount'),qty=sum(sRows,'qty'),cogs=sum(pRows,'cost'),gross=sum(pRows,'gross')||sum(pRows,'revenue')-cogs;
- const grossMargin=revenue?gross/revenue*100:null,costRate=revenue?cogs/revenue*100:null;
+ const salesMonths=[...new Set(sRows.map(x=>x.month))];
+ const profitCoverageComplete=salesMonths.length>0&&salesMonths.every(m=>pRows.some(x=>x.month===m));
+ const grossMargin=profitCoverageComplete&&revenue?gross/revenue*100:null,costRate=profitCoverageComplete&&revenue?cogs/revenue*100:null;
  const expRows=expenses.filter(x=>String(x.month_start).startsWith(activeYear)&&(!activeMonth||String(x.month_start).slice(0,7)<=activeMonth)&&x.source_row_ref?.endsWith('|period_total'));
  const expSum=cat=>sum(expRows.filter(x=>x.category===cat),'amount');
  const salesExpense=expSum('sales_expense_total'),adminExpense=expSum('admin_expense_total'),financeCost=expSum('finance_cost_total');
  const hasSalesExpense=expRows.some(x=>x.category==='sales_expense_total'&&Number(x.amount)>0),hasAdminExpense=expRows.some(x=>x.category==='admin_expense_total'&&Number(x.amount)>0),hasFinanceCost=expRows.some(x=>x.category==='finance_cost_total'&&Number(x.amount)>0);
- const salesMonths=[...new Set(sRows.map(x=>x.month))];
  const expenseCoverageComplete=salesMonths.length>0&&salesMonths.every(m=>['sales_expense_total','admin_expense_total','finance_cost_total'].every(cat=>expRows.some(x=>String(x.month_start).slice(0,7)===m&&x.category===cat&&Number(x.amount)>0)));
  const operatingProfit=expenseCoverageComplete&&pRows.length?revenue-cogs-salesExpense-adminExpense:null;
  const productMap=new Map(),customerMap=new Map(),channelMap=new Map(),monthMap=new Map();
@@ -974,7 +975,7 @@ function ExecutiveDashboard({supabase,lang}) {
    <div className="metrics executive-kpis">
     <Metric label={tr('累计销售收入（不含税）','누적 매출(부가세 제외)')} value={'¥'+money(revenue)} hint={tr('金蝶销售明细表 · 公司口径','Kingdee 판매명세 · 회사 기준')}/>
     <Metric label={tr('累计产品销售数量','누적 판매 수량')} value={count(qty)} hint={tr('按销售明细数量汇总','판매명세 수량 합계')}/>
-    <Metric label={tr('累计毛利','누적 매출총이익')} value={pRows.length?'¥'+money(gross):'—'} hint={tr('销售利润表收入减产品成本','판매이윤표 매출-제품원가')}/>
+    <Metric label={tr('累计毛利','누적 매출총이익')} value={profitCoverageComplete?'¥'+money(gross):'—'} hint={tr('销售利润表收入减产品成本','판매이윤표 매출-제품원가')}/>
     <Metric label={tr('毛利率','매출총이익률')} value={fmtPct(grossMargin)} hint={tr('毛利 ÷ 销售收入','매출총이익 ÷ 매출')}/>
    </div>
    <div className="metrics executive-kpis secondary-metrics">
@@ -989,7 +990,7 @@ function ExecutiveDashboard({supabase,lang}) {
     <section className="panel"><div className="panel-head"><div><h2>{tr('产品销售排名','제품 매출 순위')}</h2><p>{tr('按产品编码汇总销售额与数量；不推算产品级毛利','제품 코드별 매출·수량 합계. 제품별 원가는 임의 배분하지 않음')}</p></div></div>{topProducts.length?<div className="rank-list">{topProducts.map((x,i)=><div className="rank-row" key={x.code}><div className="rank-label"><b>{i+1}. {x.code} · {x.name}</b><strong>¥{money(x.amount)}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:bar(x.amount,maxProduct)+'%'}}/></div><small>{count(x.qty)} {tr('件','개')} · {fmtPct(revenue?x.amount/revenue*100:null)} {tr('销售占比','매출 비중')}</small></div>)}</div>:<div className="empty-panel compact">暂无产品数据</div>}</section>
     <section className="panel"><div className="panel-head"><div><h2>{tr('客户 / 交易对象排名','거래처 매출 순위')}</h2><p>{tr('按金蝶销售明细客户名称汇总','Kingdee 판매명세 거래처명 기준')}</p></div><span className="tag">{uniqueCustomers} {tr('家客户','개 거래처')}</span></div>{topCustomers.length?<div className="rank-list">{topCustomers.map((x,i)=><div className="rank-row" key={x.name}><div className="rank-label"><b>{i+1}. {x.name}</b><strong>¥{money(x.amount)}</strong></div><div className="bar-track"><div className="bar-fill" style={{width:bar(x.amount,maxCustomer)+'%'}}/></div><small>{count(x.qty)} {tr('件','개')} · {fmtPct(revenue?x.amount/revenue*100:null)} · {tr('毛利率','매출총이익률')} {fmtPct(x.margin)}</small></div>)}</div>:<div className="empty-panel compact">暂无客户数据</div>}</section>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>{tr('费用与利润概览','비용 및 이익 요약')}</h2><p>{tr('费用只累计已上传的科目余额表月份；不把平台广告费重复加进销售费用。','비용은 科目余额表가 업로드된 월만 합산. 플랫폼 광고비를 판매비용에 중복 추가하지 않습니다.')}</p></div></div><div className="expense-grid"><div><span>{tr('产品成本','제품 원가')}</span><b>¥{money(cogs)}</b><small>{fmtPct(costRate)}</small></div><div><span>{tr('销售费用','판매비용')}</span><b>{expRows.some(x=>x.category==='sales_expense_total')?'¥'+money(salesExpense):'—'}</b><small>{fmtPct(revenue?salesExpense/revenue*100:null)}</small></div><div><span>{tr('管理费用','관리비용')}</span><b>{expRows.some(x=>x.category==='admin_expense_total')?'¥'+money(adminExpense):'—'}</b><small>{fmtPct(revenue?adminExpense/revenue*100:null)}</small></div><div><span>{tr('财务费用','금융비용')}</span><b>{hasFinanceCost?'¥'+money(financeCost):'—'}</b><small>{fmtPct(revenue?financeCost/revenue*100:null)}</small></div></div></section>
+   <section className="panel"><div className="panel-head"><div><h2>{tr('费用与利润概览','비용 및 이익 요약')}</h2><p>{tr('费用只累计已上传的科目余额表月份；不把平台广告费重复加进销售费用。','비용은 科目余额表가 업로드된 월만 합산. 플랫폼 광고비를 판매비용에 중복 추가하지 않습니다.')}</p></div></div><div className="expense-grid"><div><span>{tr('产品成本','제품 원가')}</span><b>¥{money(cogs)}</b><small>{fmtPct(costRate)}</small></div><div><span>{tr('销售费用','판매비용')}</span><b>{expRows.some(x=>x.category==='sales_expense_total')?'¥'+money(salesExpense):'—'}</b><small>{fmtPct(expenseCoverageComplete&&revenue?salesExpense/revenue*100:null)}</small></div><div><span>{tr('管理费用','관리비용')}</span><b>{expRows.some(x=>x.category==='admin_expense_total')?'¥'+money(adminExpense):'—'}</b><small>{fmtPct(expenseCoverageComplete&&revenue?adminExpense/revenue*100:null)}</small></div><div><span>{tr('财务费用','금융비용')}</span><b>{hasFinanceCost?'¥'+money(financeCost):'—'}</b><small>{fmtPct(expenseCoverageComplete&&revenue?financeCost/revenue*100:null)}</small></div></div></section>
   </>}
  </div>;
 }
