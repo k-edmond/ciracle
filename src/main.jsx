@@ -537,7 +537,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const operatingValue=operatingCheck?.selected_value!==null&&operatingCheck?.selected_value!==undefined?Number(operatingCheck.selected_value):(monthSummary?.status==='confirmed'&&monthSummary?.operating_profit!==null?Number(monthSummary.operating_profit):null);
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
- const missingCore=['revenue','product_cost','logistics','marketing','payroll_insurance','other'].filter(k=>!totals[k]?.rawCount&&!selected(k)?.selected_value);
+ const missingCore=['revenue','product_cost','logistics','marketing','payroll_insurance','other'].filter(k=>!totals[k]?.rawCount&&!(selected(k)?.selected_value!==null&&selected(k)?.selected_value!==undefined));
  const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',unknown:'口径未定'}[x]||x)).join(' / '):'—';
  return <div className="finance-dashboard">
   <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
