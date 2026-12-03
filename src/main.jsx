@@ -13,6 +13,35 @@ const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabase
 const money = (value) => Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const count = (value) => Number(value || 0).toLocaleString('zh-CN');
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
+const productNames = {
+ 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
+ 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
+ 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
+ 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
+ 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '씨라클 여드름 흔적 케어 크림' },
+ 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '씨라클 핑크 스팟 케어 세트' },
+ 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '씨라클 핑크 스팟 + 쉐이크 세럼 세트' },
+ 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '씨라클 데이&나이트 멀티 여드름 케어 세트' },
+ 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 3중 여드름 패치' },
+ 'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 그린 퓨전 딥 클렌징 오일' }
+};
+const productNameFor = (code, fallback, lang) => {
+ const item = productNames[String(code || '').trim().toUpperCase()];
+ return item ? item[lang === 'ko' ? 'ko' : 'zh'] : (fallback || '—');
+};
+function LanguageToggle({lang,onChange}) {
+ return <div className="language-toggle" aria-label="Language">
+  <button type="button" className={lang==='zh'?'active':''} onClick={()=>onChange('zh')}>中文</button>
+  <button type="button" className={lang==='ko'?'active':''} onClick={()=>onChange('ko')}>한국어</button>
+ </div>;
+}
+
 const onlineViewerMode = new URLSearchParams(window.location.search).get('view') === 'online';
 
 const dateHeaderByPlatform = { tmall: '账期', jd: '结算时间', douyin: '结算时间', xhs: '结算时间' };
@@ -78,6 +107,7 @@ function App() {
   const [reportState, setReportState] = useState('idle');
   const [platformRows, setPlatformRows] = useState([]);
   const [activePage, setActivePage] = useState('overview');
+  const [lang, setLang] = useState('zh');
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -143,19 +173,20 @@ function App() {
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
   if (membership?.role === 'viewer' && !onlineViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，只能查看线上平台周度与月度销售数据。</p><a className="view-link" href="/?view=online">进入线上平台报表</a><button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
-  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>线上平台销售实绩</h1><p>四个平台周度与月度数据 · 金额均为含税口径 · 只读</p></div><div className="online-view-user"><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>退出</button></div></header><OnlineViewer supabase={supabase}/><footer>线上渠道独立统计 · 不并入金蝶经营报表销售合计</footer></div>;
+  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>线上平台销售实绩</h1><p>四个平台周度与月度数据 · 金额均为含税口径 · 只读</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{tr('退出','로그아웃')}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>线上渠道独立统计 · 不并入金蝶经营报表销售合计</footer></div>;
 
   return <div className="shell">
-    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>经营总览</div><a className="nav-item online-nav-link" href="/?view=online">线上平台独立报表 ↗</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>财务与利润管理</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>组织与重点事项</div><div className="nav-label">数据管理</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>Excel 数据导入</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>产品编码映射</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>导入版本记录</div><div className={"nav-item "+(activePage==='translations'?'active':'')} onClick={()=>setActivePage('translations')}>翻译术语管理 / 번역 용어 관리</div><div className="sidebar-foot">上海稀拉克儿生物科技有限公司<br/>CIRACLE · 管理驾驶舱</div></aside>
-    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>经营总览</h1><p>公司经营收入以金蝶销售明细为准 · 线上平台独立查看</p></div><div className="user-area">{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">老板只读链接</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
-      <section className="status"><span className="dot ok"></span><div><b>数据库已连接 · 已验证成员权限</b><p>线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售明细为准。</p></div></section>
-      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : activePage==='translations' ? <TranslationTerms supabase={supabase} session={session} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>内部经营管理报表 · CIRACLE</footer>
+    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><a className="nav-item online-nav-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 별도 보고서 ↗':'线上平台独立报表 ↗'}</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'재무 및 손익 관리':'财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div><div className="sidebar-foot">稀拉克儿 씨라클<br/>CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
+    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출은 Kingdee 판매명세 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售明细为准 · 线上平台独立查看'}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">老板只读链接</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
+      <section className="status"><span className="dot ok"></span><div><b>{lang==='ko'?'데이터베이스 연결됨 · 회원 권한 확인 완료':'数据库已连接 · 已验证成员权限'}</b><p>{lang==='ko'?'온라인 4개 플랫폼 매출은 본 경영보고서에 합산하지 않으며, 회사 월간·연간 매출은 Kingdee 판매명세를 기준으로 합니다.':'线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售明细为准。'}</p></div></section>
+      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>{lang==='ko'?'내부 경영관리 보고서 · CIRACLE':'内部经营管理报表 · CIRACLE'}</footer>
     </main>
   </div>;
 }
 
 
-function OnlineViewer({supabase}) {
+function OnlineViewer({supabase,lang,setLang}) {
+ const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
  const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
@@ -204,7 +235,7 @@ function OnlineViewer({supabase}) {
   if(!productMap[code])productMap[code]={code,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,amount:0};
   const x=productMap[code];x.qty+=Number(r.quantity||0);x.gifts+=Number(r.gift_qty||0);x.amount+=Number(r.gross_amount||0)-Number(r.refund_amount||0);
  }
- const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30);
+ const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30).map(r=>({...r,name:productNameFor(r.code,r.name,lang)}));
  const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
  const availablePlatformCount=ytdPlatforms.length;
  const exportExcel=()=>{
@@ -255,7 +286,7 @@ function OnlineViewer({supabase}) {
     {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>规则处理记录</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台明细</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>产品销售排名 / {year}年累计</h2><p>截止{cutoff?cutoff.slice(0,7):'全年'} · 按销售净额排序 · 退款冲减 · 赠品单列</p></div><span className="tag">前30项</span></div>
-    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.name||'—'}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}
+    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{productNameFor(r.code,r.name,lang)}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}
    </section>
    <p className="online-view-note">金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。规则处理记录包括按既定规则排除的非商品订单、非商品调整及未匹配记录，不等同于错误数量；未覆盖的日期也不会自动视为零销售。</p>
   </>}
