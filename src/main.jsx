@@ -732,11 +732,13 @@ function FinanceDashboard({supabase,session,membership}) {
    }
    if(!parsed.items?.length)throw new Error('原始文件已读取，但没有提取到可反映的财务项目。'+(parsed.issues?.length?' '+parsed.issues.join('；'):''));
    const months=parsed.months?.length?parsed.months:[...new Set(parsed.items.map(x=>x.month_start).filter(Boolean))].sort();
-   const cutoff=new Date().toISOString();
    const financeItems=parsed.items.map(item=>({month_start:item.month_start||period+'-01',category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:sourceType==='official_statement'?item.source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start||item.month_start||period+'-01',source_period_end:item.source_period_end||source.reporting_period_end,record_status:'unreviewed',notes:sourceType==='official_statement'?'申报/ERP客观凭证；不自动并入内部经营损益':'内部经营资料；按原始日期或月份列归属。文件类型：'+docType,created_by:session.user.id}));
-   const {error:insertError}=await supabase.from('finance_monthly_items').insert(financeItems);
+   const {data:insertedItems,error:insertError}=await supabase.from('finance_monthly_items').insert(financeItems).select('id');
    if(insertError)throw insertError;
-   await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('source_file_id',source.id).lt('created_at',cutoff).neq('record_status','excluded');
+   const insertedIds=(insertedItems||[]).map(x=>x.id);
+   if(!insertedIds.length)throw new Error('财务明细写入后未返回记录编号，无法安全替换旧版本。');
+   const {error:oldSameFileError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('source_file_id',source.id).not('id','in','('+insertedIds.join(',')+')').neq('record_status','excluded');
+   if(oldSameFileError)throw oldSameFileError;
    for(const monthStart of months){
     const query=supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type',sourceType).neq('source_file_id',source.id).neq('record_status','excluded');
     const {error:supersedeError}=sourceType==='official_statement'?await query.like('source_row_ref','official_statement|%'):await query.like('source_row_ref','finance|'+docType+'|%');
