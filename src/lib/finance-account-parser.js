@@ -68,13 +68,13 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
     const rows = profitSheet.rows || [];
     const headerIndex = rows.findIndex(row =>
       row.some(cell => /^(項目|项目|항목)$/.test(clean(cell))) &&
-      row.some(cell => /^(\\d{1,2})(月|월)$/.test(clean(cell)))
+      row.some(cell => /^(\d{1,2})(月|월)$/.test(clean(cell)))
     );
     if (headerIndex < 0) {
       issues.push('利润表未识别到月份列：' + month + '月');
     } else {
       const monthColumns = rows[headerIndex].map((cell,index) => {
-        const match = clean(cell).match(/^(\\d{1,2})(月|월)$/);
+        const match = clean(cell).match(/^(\d{1,2})(月|월)$/);
         if (!match) return null;
         const monthNumber = Number(match[1]);
         if (monthNumber < 1 || monthNumber > 12) return null;
