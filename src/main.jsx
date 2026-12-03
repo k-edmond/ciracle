@@ -766,7 +766,7 @@ function FinanceDashboard({supabase,session,membership}) {
   try{
    const docType=source.metadata?.finance_document_type;
    const period=source.metadata?.period_month||source.reporting_period_start?.slice(0,7);
-   if(!docType||!period)throw new Error('无法识别原始文件类型或所属月份。');
+   if(!docType)throw new Error('无法识别原始文件类型。');
    const {data:blob,error:downloadError}=await supabase.storage.from('ciracle-private-files').download(source.storage_path);
    if(downloadError)throw downloadError;
    const bytes=await blob.arrayBuffer();
@@ -776,7 +776,7 @@ function FinanceDashboard({supabase,session,membership}) {
    if(batchError)throw batchError;
    let parsed,sourceType;
    if(docType==='official_financial_statements'){
-    parsed=parseOfficialFinanceWorkbook(rawSheets,period);sourceType='official_statement';
+    parsed=parseOfficialFinanceWorkbook(rawSheets);sourceType='official_statement';
    }else{
     parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);sourceType=docType==='manual_pnl'?'manual_statement':'raw_data';
    }
@@ -803,7 +803,7 @@ function FinanceDashboard({supabase,session,membership}) {
    const firstMonth=months[0],lastMonth=months[months.length-1];
    const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
    await supabase.from('source_files').update({status:'processed',reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
-   if(batch?.id)await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues||[]}}).eq('id',batch.id);
+   if(batch?.id)await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues||[]}}).eq('id',batch.id);
    setNotice('重新解析完成：'+source.file_name+'；归属月份 '+months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条记录。');
    await load();
   }catch(ex){setError('重新解析失败：'+(ex.message||'请检查原始文件及权限。'));}
