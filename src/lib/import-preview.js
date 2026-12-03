@@ -28,7 +28,10 @@ export function dateKey(value) {
   const serial = Number(s);
   if (/^\d{4,6}(\.\d+)?$/.test(s) && serial > 20000 && serial < 80000) return dateKey(serial);
   const m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[T\s].*)?$/);
-  return m ? validYmd(m[1], m[2], m[3]) : '';
+  if (m) return validYmd(m[1], m[2], m[3]);
+  const us = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})(?:[T\s].*)?$/);
+  if (us) { const year = Number(us[3]) < 100 ? 2000 + Number(us[3]) : Number(us[3]); return validYmd(year, us[1], us[2]); }
+  return '';
 }
 
 function validYmd(yRaw, mRaw, dRaw) {
