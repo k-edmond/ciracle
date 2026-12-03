@@ -306,7 +306,9 @@ function UploadPanel({supabase,session,membership}) {
   const [previewErr,setPreviewErr]=useState('');
   const [commitBusy,setCommitBusy]=useState(false);
   const [commitMessage,setCommitMessage]=useState('');
+  const [deletingId,setDeletingId]=useState('');
   const canUpload=['admin','editor'].includes(membership?.role);
+  const canDelete=membership?.role==='admin';
   async function loadPending(){
     const {data:batches,error}=await supabase.from('import_batches').select('id,batch_name,source_file_id,source_platform,period_start,period_end,row_count,status,created_at').eq('status','pending').order('created_at',{ascending:false}).limit(30);
     if(error){setPreviewErr('대기 배치 목록을 읽지 못했습니다: '+error.message);return;}
@@ -318,9 +320,35 @@ function UploadPanel({supabase,session,membership}) {
     setPending((batches||[]).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
   }
   async function loadRecent(){
-    const {data,error}=await supabase.from('source_files').select('id,file_name,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').order('uploaded_at',{ascending:false}).limit(8);
-    if(!error) setRecent(data||[]);
+    const {data,error}=await supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').not('source_platform','is',null).order('uploaded_at',{ascending:false}).limit(8);
+    if(!error){
+      const ids=(data||[]).map(x=>x.id);
+      const {data:batches}=ids.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',ids):{data:[]};
+      const byFile=new Map((batches||[]).map(x=>[x.source_file_id,x]));
+      setRecent((data||[]).map(x=>({...x,batch_id:byFile.get(x.id)?.id||null,batch_status:byFile.get(x.id)?.status||null})));
+    }
     await loadPending();
+  }
+  async function deleteUpload(row){
+    if(!canDelete||deletingId)return;
+    const batchId=row.batch_id||row.id;
+    const ok=window.confirm('确定删除这条错误/测试上传记录吗？\\n\\n文件：'+row.file_name+'\\n平台：'+(platformNames[row.source_platform]||row.source_platform)+'\\n期间：'+(row.reporting_period_start||'-')+' 至 '+(row.reporting_period_end||'-')+'\\n\\n仅允许删除尚未正式反映的上传批次。原始文件、原始行及批次记录都会删除；已进入正式报表的数据不会被删除。此操作不可恢复。');
+    if(!ok)return;
+    setDeletingId(batchId);setErr('');setPreviewErr('');
+    try{
+      const {data,error}=await supabase.rpc('delete_uncommitted_sales_import',{p_batch_id:batchId});
+      if(error)throw error;
+      const deleted=data?.[0];
+      let storageWarning='';
+      if(deleted?.storage_path){
+        const {error:storageError}=await supabase.storage.from('ciracle-private-files').remove([deleted.storage_path]);
+        if(storageError)storageWarning=' 数据库记录已删除，但云端文件清理失败：'+storageError.message;
+      }
+      setMessage('已删除测试/错误上传记录，原始行 '+Number(deleted?.deleted_rows||0).toLocaleString('zh-CN')+' 行。'+storageWarning);
+      if(preview?.batch?.id===batchId)setPreview(null);
+      await loadRecent();
+    }catch(ex){setErr('删除失败：'+(ex.message||String(ex)));}
+    finally{setDeletingId('');}
   }
   useEffect(()=>{loadRecent()},[]);
   async function previewBatch(batch){
@@ -459,7 +487,7 @@ function UploadPanel({supabase,session,membership}) {
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
     <div className="recent-head"><h3>最近上传记录</h3><button type="button" className="secondary" onClick={loadRecent}>刷新</button></div>
-    <UploadRows rows={recent}/>
+    {recent.length?<div className=\"table-wrap\"><table className=\"sales-table\"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>状态</th><th>上传时间</th><th>操作</th></tr></thead><tbody>{recent.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{platformNames[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{r.status}{r.batch_status?' / '+r.batch_status:''}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td><td>{canDelete&&r.batch_id&&['pending','failed'].includes(r.batch_status)?<button type=\"button\" className=\"danger-button\" disabled={Boolean(deletingId)} onClick={()=>deleteUpload(r)}>{deletingId===r.batch_id?'删除中…':'删除'}</button>:<span className=\"muted\">{r.batch_status==='committed'?'已正式反映，不可删除':'—'}</span>}</td></tr>)}</tbody></table></div>:<div className=\"empty-panel compact\">暂无上传记录</div>}
     <section className="pending-review">
       <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行只读预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
       {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><button type="button" className="secondary" disabled={Boolean(previewBusy)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
