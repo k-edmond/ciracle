@@ -700,6 +700,12 @@ function FinanceDashboard({supabase,session,membership}) {
  const monthItems=items.filter(x=>x.month_start===month&&x.record_status!=='excluded'&&x.record_status!=='superseded');
  const monthChecks=checks.filter(x=>x.month_start===month);
  const monthSummary=monthly.find(x=>x.month_start===month);
+ const monthPnl=calculateManagementPnl(monthItems);
+ const yearRows=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='raw_data'&&x.record_status!=='excluded'&&x.record_status!=='superseded');
+ const yearMonthKeys=[...new Set(yearRows.map(x=>x.month_start))].sort();
+ const yearPnlRows=yearMonthKeys.map(key=>calculateManagementPnl(yearRows.filter(x=>x.month_start===key)));
+ const completeYearPnl=yearPnlRows.filter(x=>x.complete);
+ const ytdPnl=completeYearPnl.reduce((acc,x)=>({revenue:acc.revenue+x.revenue,cogs:acc.cogs+x.cogs,operatingExpenses:acc.operatingExpenses+x.operatingExpenses,operatingProfit:acc.operatingProfit+x.operatingProfit,financeCost:acc.financeCost+x.financeCost,profitBeforeTax:acc.profitBeforeTax+x.profitBeforeTax,netProfit:acc.netProfit+x.netProfit}),{revenue:0,cogs:0,operatingExpenses:0,operatingProfit:0,financeCost:0,profitBeforeTax:0,netProfit:0});
  const monthSources=sources.filter(x=>x.reporting_period_start&&x.reporting_period_start.slice(0,7)===month?.slice(0,7));
  const totals={};
  for(const row of monthItems){
@@ -715,12 +721,12 @@ function FinanceDashboard({supabase,session,membership}) {
  const selected=(key)=>monthChecks.find(x=>x.metric_key===key);
  const revenueCheck=selected('revenue');
  const rawRevenue=totals.revenue?.raw;
- const confirmedRevenue=revenueCheck?.selected_value!==null&&revenueCheck?.selected_value!==undefined?Number(revenueCheck.selected_value):rawRevenue!==undefined&&totals.revenue.rawCount?rawRevenue:null;
+ const confirmedRevenue=monthPnl.docs.includes('sales_detail')?monthPnl.revenue:(revenueCheck?.selected_value!==null&&revenueCheck?.selected_value!==undefined?Number(revenueCheck.selected_value):rawRevenue!==undefined&&totals.revenue.rawCount?rawRevenue:null);
  const operatingCheck=selected('operating_profit');
- const operatingValue=operatingCheck?.selected_value!==null&&operatingCheck?.selected_value!==undefined?Number(operatingCheck.selected_value):(monthSummary?.status==='confirmed'&&monthSummary?.operating_profit!==null?Number(monthSummary.operating_profit):null);
+ const operatingValue=monthPnl.complete?monthPnl.operatingProfit:(operatingCheck?.selected_value!==null&&operatingCheck?.selected_value!==undefined?Number(operatingCheck.selected_value):(monthSummary?.status==='confirmed'&&monthSummary?.operating_profit!==null?Number(monthSummary.operating_profit):null));
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
- const missingCore=['revenue','product_cost','logistics','marketing','payroll_insurance','other'].filter(k=>!totals[k]?.rawCount&&!(selected(k)?.selected_value!==null&&selected(k)?.selected_value!==undefined));
+ const missingCore=monthPnl.complete?[]:monthPnl.missing;
  const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'申报/ERP不含税',tax:'税费金额',balance:'期末余额（非损益）',unknown:'口径未定'}[x]||x)).join(' / '):'—';
  return <div className="finance-dashboard">
   <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
