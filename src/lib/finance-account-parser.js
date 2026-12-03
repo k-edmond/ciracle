@@ -150,6 +150,23 @@ export function parseOfficialFinanceWorkbook(sheets, period) {
           source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code
         });
       }
+      // Tax payable accounts are balance-sheet evidence, not P&L expenses.
+      const taxLiabilityCodes = new Set(['222102', '222108', '222112', '222113', '222118', '222119']);
+      for (let i = dataStart; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const code = clean(row[0]);
+        const name = String(row[1] ?? '').trim();
+        if (!taxLiabilityCodes.has(code) || !name) continue;
+        const closingBalance = Number((number(row[9]) - number(row[8])).toFixed(2));
+        if (!closingBalance) continue;
+        items.push({
+          category: 'tax_liability',
+          item_name: code + ' ' + name + '（期末应付余额）',
+          amount: closingBalance,
+          amount_basis: 'balance',
+          source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|tax_balance=' + code
+        });
+      }
     }
   }
 
