@@ -213,19 +213,6 @@ export function parseOfficialFinanceWorkbook(sheets) {
             amount_basis: 'official_ex_vat',
             source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|period_total'
           });
-          if (ytdDebitCol >= 0 && ytdCreditCol >= 0) {
-            const ytdAmount = Number((number(row[ytdDebitCol]) - number(row[ytdCreditCol])).toFixed(2));
-            items.push({
-              month_start: period + '-01',
-              source_period_start: period.slice(0,4) + '-01-01',
-              source_period_end: periodEnd,
-              category: parent.category,
-              item_name: code + ' ' + parent.label + '（本年累计发生额）',
-              amount: ytdAmount,
-              amount_basis: 'balance',
-              source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code + '|ytd_total'
-            });
-          }
         }
         if (!Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
         const amount = Number(number(row[accountDebitCol]).toFixed(2));
