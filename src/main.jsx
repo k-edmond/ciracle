@@ -804,11 +804,11 @@ function FinanceDashboard({supabase,session,membership}) {
   {loading?<div className="empty-panel compact">正在读取财务数据…</div>:!month?<div className="empty-panel">尚无月度财务数据。先建立统一报表结构，后续上传文件后自动显示。</div>:<>
    <div className="metrics">
     <Metric label="销售收入（不含税）" value={confirmedRevenue===null?'—':'¥'+money(confirmedRevenue)} hint={revenueCheck?.selected_source==='raw_data'?'按对账选定的原始数据':'仅显示可确认的原始数据'}/>
-    <Metric label="经营利润" value={operatingValue===null?'—':'¥'+money(operatingValue)} hint={monthSummary?.status==='confirmed'?'月度汇总已确认':operatingCheck?'按对账结果':'等待完整费用及利润核对'}/>
+    <Metric label="经营利润" value={operatingValue===null?'—':'¥'+money(operatingValue)} hint={monthPnl.complete?'按内部原始资料自动计算，待管理员确认':monthSummary?.status==='confirmed'?'月度汇总已确认':operatingCheck?'按对账结果':'等待完整费用及利润核对'}/>
     <Metric label="经营利润率" value={margin===null?'—':margin.toFixed(2)+'%'} hint="经营利润 ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；申报/ERP客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料完整，可计算':'资料待补齐'}</span></div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>只采用内部原始资料；申报/ERP客观凭证不自动并入。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
      <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售明细表</td></tr>
      <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
