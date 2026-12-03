@@ -38,12 +38,12 @@ const accountRules = {
   '560306': 'finance_cost'
 };
 
-const clean = value => String(value ?? '').replace(/[\\s\\u00a0]/g, '').trim();
+const clean = value => String(value ?? '').replace(/[\s\u00a0]/g, '').trim();
 const number = value => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   const text = String(value ?? '').replace(/[,，￥¥元]/g, '').trim();
   if (!text || text === '-' || text === '—') return 0;
-  const paren = /^\\(.*\\)$/.test(text);
+  const paren = /^\(.*\)$/.test(text);
   const parsed = Number(text.replace(/[()]/g, ''));
   return Number.isFinite(parsed) ? (paren ? -parsed : parsed) : 0;
 };
