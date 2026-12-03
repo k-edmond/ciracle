@@ -520,7 +520,7 @@ function UploadPanel({supabase,session,membership}) {
 function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
  const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail'),[period,setPeriod]=useState('2026-11');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',official_financial_statements:'财务报表（资产表、利润表、科目余额表）'};
+ const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',official_financial_statements:'科目余额表'};
  async function upload(e){
   e.preventDefault();setError('');setMessage('');
   if(!canEdit){setError('当前账户没有财务资料上传权限。');return;}
