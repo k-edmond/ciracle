@@ -879,7 +879,7 @@ function AccessLogDashboard({supabase}) {
 function ExecutiveDashboard({supabase,lang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [sources,setSources]=useState([]),[sales,setSales]=useState([]),[profit,setProfit]=useState([]),[expenses,setExpenses]=useState([]);
- const [year,setYear]=useState('2026'),[cutoff,setCutoff]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [year,setYear]=useState('2026'),[cutoff,setCutoff]=useState('ALL'),[loading,setLoading]=useState(true),[error,setError]=useState('');
  useEffect(()=>{
   let alive=true;
   async function load(){
@@ -935,7 +935,7 @@ function ExecutiveDashboard({supabase,lang}) {
  const years=[...new Set([...sales.map(x=>x.month.slice(0,4)),...profit.map(x=>x.month.slice(0,4)),...expenses.map(x=>String(x.month_start).slice(0,4))])].sort();
  const activeYear=years.includes(year)?year:(years[years.length-1]||'2026');
  const months=[...new Set([...sales,...profit].filter(x=>x.month.startsWith(activeYear)).map(x=>x.month))].sort();
- const activeMonth=cutoff&&months.includes(cutoff)?cutoff:(months[months.length-1]||'');
+ const activeMonth=cutoff==='ALL'?'':cutoff&&months.includes(cutoff)?cutoff:(months[months.length-1]||'');
  const within=(x)=>x.month.startsWith(activeYear)&&(!activeMonth||x.month<=activeMonth);
  const sRows=sales.filter(within),pRows=profit.filter(within);
  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
@@ -968,7 +968,7 @@ function ExecutiveDashboard({supabase,lang}) {
  const fmtPct=x=>x===null?'—':x.toFixed(1)+'%';
  const bar=(value,max)=>Math.max(2,Math.min(100,value/max*100));
  return <div className="executive-dashboard">
-  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售明细及销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매명세서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
+  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售明细及销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매명세서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('ALL');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="ALL">{tr('全部已导入月份','전체 업로드 월')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
   {error&&<div className="error">{error}</div>}
   {loading?<div className="empty-panel">正在汇总金蝶经营数据…</div>:!sales.length?<div className="empty-panel">尚无可用于经营驾驶舱的金蝶销售明细。请先上传并解析销售明细表。</div>:<>
    <div className="dashboard-period"><span>{activeYear} {tr('年累计至','年 누계 기준')} {activeMonth||tr('最新月份','최신 월')}</span><span>{tr('销售明细','销售明细')} {sales.filter(x=>x.month.startsWith(activeYear)).length.toLocaleString('zh-CN')} {tr('行 · 交易客户','행 · 거래처')} {uniqueCustomers}</span></div>
