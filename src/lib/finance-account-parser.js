@@ -1,0 +1,171 @@
+const accountRules = {
+  '5401': 'product_cost',
+  '5403': 'tax',
+  '560102': 'marketing',
+  '560103': 'marketing',
+  '560106': 'marketing',
+  '560108': 'sales_service',
+  '560109': 'logistics',
+  '560110': 'other_sales',
+  '560112': 'testing_filing',
+  '560114': 'logistics',
+  '560204': 'other',
+  '560205': 'other',
+  '560206': 'other',
+  '560207': 'other',
+  '560209': 'payroll_insurance',
+  '560212': 'other',
+  '560213': 'other',
+  '560214': 'payroll_insurance',
+  '560215': 'payroll_insurance',
+  '560216': 'logistics',
+  '560217': 'logistics',
+  '560218': 'logistics',
+  '560219': 'payroll_insurance',
+  '56022001': 'other',
+  '56022002': 'other',
+  '56022003': 'other',
+  '56022004': 'other',
+  '56022005': 'other',
+  '560221': 'other',
+  '560222': 'other',
+  '560223': 'other',
+  '560301': 'finance_cost',
+  '560302': 'finance_cost',
+  '560303': 'finance_cost',
+  '560304': 'finance_cost',
+  '560305': 'finance_cost',
+  '560306': 'finance_cost'
+};
+
+const clean = value => String(value ?? '').replace(/[\\s\\u00a0]/g, '').trim();
+const number = value => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const text = String(value ?? '').replace(/[,，￥¥元]/g, '').trim();
+  if (!text || text === '-' || text === '—') return 0;
+  const paren = /^\\(.*\\)$/.test(text);
+  const parsed = Number(text.replace(/[()]/g, ''));
+  return Number.isFinite(parsed) ? (paren ? -parsed : parsed) : 0;
+};
+const rowText = row => (row || []).map(clean).join(' ');
+const findRow = (rows, predicate) => rows.findIndex((row, index) => index > 0 && predicate(rowText(row)));
+
+export function parseOfficialFinanceWorkbook(sheets, period) {
+  const month = Number(String(period).slice(5, 7));
+  const monthLabels = new Set([month + '月', month + '월']);
+  const accountSheet = sheets.find(x => /科目余额表|科目余額表|계정별잔액표/i.test(clean(x.name)));
+  const profitSheet = sheets.find(x => /利润表|利潤表|이윤표/i.test(clean(x.name)));
+  const issues = [];
+  const items = [];
+  const checks = {};
+
+  if (!accountSheet) issues.push('未找到科目余额表 / 계정별 잔액표工作表');
+  if (!profitSheet) issues.push('未找到利润表 / 이윤표工作表');
+
+  if (profitSheet) {
+    const rows = profitSheet.rows || [];
+    const headerIndex = rows.findIndex(row =>
+      row.some(cell => /^(項目|项目|항목)$/.test(clean(cell))) &&
+      row.some(cell => monthLabels.has(clean(cell)))
+    );
+    if (headerIndex < 0) {
+      issues.push('利润表未识别到所选月份列：' + month + '月');
+    } else {
+      const monthIndex = rows[headerIndex].findIndex(cell => monthLabels.has(clean(cell)));
+      const labels = [
+        ['主营业务收入', 'revenue'],
+        ['主营业务成本', 'product_cost'],
+        ['主营业务税金及附加', 'tax'],
+        ['营业费用', 'sales_expense_total'],
+        ['管理费用', 'admin_expense_total'],
+        ['财务费用', 'finance_cost_total'],
+        ['营业利润', 'operating_profit'],
+        ['利润总额', 'profit_before_tax'],
+        ['所得税', 'income_tax'],
+        ['净利润', 'net_profit']
+      ];
+      for (const [label, key] of labels) {
+        const index = findRow(rows, text => text.includes(label));
+        if (index >= 0) checks[key] = number(rows[index][monthIndex]);
+      }
+      if (checks.revenue !== undefined) {
+        items.push({
+          category: 'revenue',
+          item_name: '5001 主营业务收入（ERP利润表参考）',
+          amount: checks.revenue,
+          amount_basis: 'official_ex_vat',
+          source_row_ref: 'official_statement|' + profitSheet.name + '|revenue'
+        });
+      } else {
+        issues.push('利润表未识别到主营业务收入');
+      }
+    }
+  }
+
+  if (accountSheet) {
+    const rows = accountSheet.rows || [];
+    const headerIndex = rows.findIndex(row =>
+      row.some(cell => clean(cell) === '科目编码') &&
+      row.some(cell => clean(cell) === '科目名称')
+    );
+    if (headerIndex < 0) {
+      issues.push('科目余额表未识别到“科目编码 / 科目名称”表头');
+    } else {
+      const dataStart = headerIndex + 2;
+      for (let i = dataStart; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const code = clean(row[0]);
+        const name = String(row[1] ?? '').trim();
+        if (!code || !name || !Object.prototype.hasOwnProperty.call(accountRules, code)) continue;
+        const amount = number(row[4]); // 本期发生额-借方；父级科目不映射，避免重复累计
+        if (!amount) continue;
+        const category = accountRules[code];
+        items.push({
+          category,
+          item_name: code + ' ' + name,
+          amount,
+          amount_basis: category === 'tax' ? 'tax' : 'official_ex_vat',
+          source_row_ref: 'official_statement|' + accountSheet.name + '|row=' + (i + 1) + '|account=' + code
+        });
+      }
+    }
+  }
+
+  const totals = {};
+  for (const item of items) {
+    if (item.category === 'revenue') continue;
+    totals[item.category] = (totals[item.category] || 0) + item.amount;
+  }
+  const codeGroups = {
+    product_cost: ['5401'],
+    tax: ['5403'],
+    sales_expense_total: Object.keys(accountRules).filter(code => code.startsWith('5601')),
+    admin_expense_total: Object.keys(accountRules).filter(code => code.startsWith('5602')),
+    finance_cost_total: Object.keys(accountRules).filter(code => code.startsWith('5603'))
+  };
+  const accountTotals = {};
+  for (const [key, codes] of Object.entries(codeGroups)) {
+    accountTotals[key] = 0;
+    if (!accountSheet) continue;
+    const rows = accountSheet.rows || [];
+    const headerIndex = rows.findIndex(row => row.some(cell => clean(cell) === '科目编码') && row.some(cell => clean(cell) === '科目名称'));
+    for (let i = headerIndex + 2; i < rows.length; i++) {
+      const code = clean(rows[i]?.[0]);
+      if (codes.includes(code)) accountTotals[key] += number(rows[i]?.[4]);
+    }
+  }
+  const comparisons = {};
+  for (const key of Object.keys(accountTotals)) {
+    if (checks[key] !== undefined) comparisons[key] = {
+      statement: checks[key],
+      account_detail: accountTotals[key],
+      difference: Number((accountTotals[key] - checks[key]).toFixed(2)),
+      matches: Math.abs(accountTotals[key] - checks[key]) < 0.011
+    };
+  }
+
+  if (!items.length) issues.push('未提取到可用于科目编码分类的财务数据');
+  return { items, checks, accountTotals, comparisons, issues, period };
+}
+
+export const financeAccountCategories = accountRules;
