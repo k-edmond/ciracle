@@ -13,6 +13,35 @@ const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabase
 const money = (value) => Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const count = (value) => Number(value || 0).toLocaleString('zh-CN');
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
+const productNames = {
+ 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
+ 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 모공 클렌징 블랙헤드 코팩' },
+ 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 쉐이크 여드름 케어 세럼' },
+ 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 핑크 스팟 여드름 케어액' },
+ 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
+ 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 핑크 스팟 여드름 케어액 (리뉴얼 처방)' },
+ 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '씨라클 여드름 흔적 케어 크림' },
+ 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '씨라클 핑크 스팟 케어 세트' },
+ 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '씨라클 핑크 스팟 + 쉐이크 세럼 세트' },
+ 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '씨라클 데이&나이트 멀티 여드름 케어 세트' },
+ 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 3중 여드름 패치' },
+ 'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 그린 퓨전 딥 클렌징 오일' }
+};
+const productNameFor = (code, fallback, lang) => {
+ const item = productNames[String(code || '').trim().toUpperCase()];
+ return item ? item[lang === 'ko' ? 'ko' : 'zh'] : (fallback || '—');
+};
+function LanguageToggle({lang,onChange}) {
+ return <div className="language-toggle" aria-label="Language">
+  <button type="button" className={lang==='zh'?'active':''} onClick={()=>onChange('zh')}>中文</button>
+  <button type="button" className={lang==='ko'?'active':''} onClick={()=>onChange('ko')}>한국어</button>
+ </div>;
+}
+
 const onlineViewerMode = new URLSearchParams(window.location.search).get('view') === 'online';
 
 const dateHeaderByPlatform = { tmall: '账期', jd: '结算时间', douyin: '结算时间', xhs: '结算时间' };
@@ -78,6 +107,7 @@ function App() {
   const [reportState, setReportState] = useState('idle');
   const [platformRows, setPlatformRows] = useState([]);
   const [activePage, setActivePage] = useState('overview');
+  const [lang, setLang] = useState('zh');
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -143,19 +173,20 @@ function App() {
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
   if (membership?.role === 'viewer' && !onlineViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，只能查看线上平台周度与月度销售数据。</p><a className="view-link" href="/?view=online">进入线上平台报表</a><button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
-  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>线上平台销售实绩</h1><p>四个平台周度与月度数据 · 金额均为含税口径 · 只读</p></div><div className="online-view-user"><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>退出</button></div></header><OnlineViewer supabase={supabase}/><footer>线上渠道独立统计 · 不并入金蝶经营报表销售合计</footer></div>;
+  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함 · 읽기 전용':'四个平台周度与月度数据 · 金额均为含税口径 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
-    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>经营总览</div><a className="nav-item online-nav-link" href="/?view=online">线上平台独立报表 ↗</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>财务与利润管理</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>组织与重点事项</div><div className="nav-label">数据管理</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>Excel 数据导入</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>产品编码映射</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>导入版本记录</div><div className={"nav-item "+(activePage==='translations'?'active':'')} onClick={()=>setActivePage('translations')}>翻译术语管理 / 번역 용어 관리</div><div className="sidebar-foot">上海稀拉克儿生物科技有限公司<br/>CIRACLE · 管理驾驶舱</div></aside>
-    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>经营总览</h1><p>公司经营收入以金蝶销售明细为准 · 线上平台独立查看</p></div><div className="user-area">{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">老板只读链接</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
-      <section className="status"><span className="dot ok"></span><div><b>数据库已连接 · 已验证成员权限</b><p>线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售明细为准。</p></div></section>
-      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : activePage==='translations' ? <TranslationTerms supabase={supabase} session={session} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>内部经营管理报表 · CIRACLE</footer>
+    <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><a className="nav-item online-nav-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 별도 보고서 ↗':'线上平台独立报表 ↗'}</a><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'재무 및 손익 관리':'财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div><div className="sidebar-foot">稀拉克儿 씨라클<br/>CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
+    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출은 Kingdee 판매명세 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售明细为准 · 线上平台独立查看'}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">老板只读链接</a>}<span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
+      <section className="status"><span className="dot ok"></span><div><b>{lang==='ko'?'데이터베이스 연결됨 · 회원 권한 확인 완료':'数据库已连接 · 已验证成员权限'}</b><p>{lang==='ko'?'온라인 4개 플랫폼 매출은 본 경영보고서에 합산하지 않으며, 회사 월간·연간 매출은 Kingdee 판매명세를 기준으로 합니다.':'线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售明细为准。'}</p></div></section>
+      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? <WeeklyReport supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>{lang==='ko'?'내부 경영관리 보고서 · CIRACLE':'内部经营管理报表 · CIRACLE'}</footer>
     </main>
   </div>;
 }
 
 
-function OnlineViewer({supabase}) {
+function OnlineViewer({supabase,lang,setLang}) {
+ const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
  const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
@@ -204,60 +235,60 @@ function OnlineViewer({supabase}) {
   if(!productMap[code])productMap[code]={code,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,amount:0};
   const x=productMap[code];x.qty+=Number(r.quantity||0);x.gifts+=Number(r.gift_qty||0);x.amount+=Number(r.gross_amount||0)-Number(r.refund_amount||0);
  }
- const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30);
+ const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30).map(r=>({...r,name:productNameFor(r.code,r.name,lang)}));
  const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
  const availablePlatformCount=ytdPlatforms.length;
  const exportExcel=()=>{
   const monthSheet=ytdMonths.map(r=>({
-   '月份':r.period_start.slice(0,7),'商品销售额（含税）':Number(r.gross_amount||0),
-   '退款金额':Number(r.refund_amount||0),'销售净额（含税）':Number(r.net_amount||0),
-   '商品销量':Number(r.sales_qty||0),'赠品数量':Number(r.gift_qty||0),
-   '平台数':Number(r.platform_count||0),'规则处理记录':Number(r.exception_count||0)
+   [tr('月份','월')]:r.period_start.slice(0,7),[tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),
+   [tr('退款金额','환불 금액')]:Number(r.refund_amount||0),[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),
+   [tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),[tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),
+   [tr('平台数','플랫폼 수')]:Number(r.platform_count||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
   }));
   const platformSheet=platformRows.filter(r=>r.period_start.slice(0,4)===year&&(!cutoff||r.period_start<=cutoff)).map(r=>({
-   '月份':r.period_start.slice(0,7),'平台':platformNames[r.platform]||r.platform,
-   '商品销售额（含税）':Number(r.gross_amount||0),'退款金额':Number(r.refund_amount||0),
-   '销售净额（含税）':Number(r.net_amount||0),'商品销量':Number(r.sales_qty||0),
-   '赠品数量':Number(r.gift_qty||0),'规则处理记录':Number(r.exception_count||0)
+   [tr('月份','월')]:r.period_start.slice(0,7),[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
+   [tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),[tr('退款金额','환불 금액')]:Number(r.refund_amount||0),
+   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),[tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),
+   [tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
   }));
   const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
-   '产品编码':r.code,'产品名称':r.name,'规格':r.spec,'商品销量':r.qty,
-   '赠品数量':r.gifts,'销售净额（含税）':Number(r.amount.toFixed(2))
+   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),[tr('规格','규격')]:r.spec,[tr('商品销量','상품 판매 수량')]:r.qty,
+   [tr('赠品数量','증정품 수량')]:r.gifts,[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.amount.toFixed(2))
   }));
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),'月度汇总');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),'平台月度明细');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),'产品累计排名');
-  XLSX.writeFile(wb,'CIRACLE_线上销售_'+year+'_'+(cutoff?cutoff.slice(0,7):'全年')+'.xlsx');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),tr('月度汇总','월별 요약'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),tr('平台月度明细','플랫폼 월별 상세'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),tr('产品累计排名','제품 누계 순위'));
+  XLSX.writeFile(wb,'CIRACLE_'+(lang==='ko'?'온라인매출':'线上销售')+'_'+year+'_'+(cutoff?cutoff.slice(0,7):(lang==='ko'?'연간':'全年'))+'.xlsx');
  };
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
   <section className="panel online-filter-panel">
-   <div className="panel-head"><div><h2>查询条件 / 查询期间</h2><p>按年度、月份切换；累计金额自动从当年1月汇总至所选月份</p></div><span className="tag">数据实时读取</span></div>
+   <div className="panel-head"><div><h2>{tr('查询条件 / 查询期间','조회 조건 / 조회 기간')}</h2><p>{tr('按年度、月份切换；累计金额自动从当年1月汇总至所选月份','연도와 월을 선택하면 해당 연도 1월부터 선택 월까지 자동 누계됩니다.')}</p></div><span className="tag">{tr('数据实时读取','실시간 데이터')}</span></div>
    <div className="finance-month-tools">
-    <label>年度<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}年</option>)}</select></label>
-    <label>截止月份<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">全年累计</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
-    <button className="secondary" type="button" onClick={()=>window.location.reload()}>刷新数据</button>
-    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>导出 Excel</button>
+    <label>{tr('年度','연도')}<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}{lang==='ko'?'년':'年'}</option>)}</select></label>
+    <label>{tr('截止月份','기준 월')}<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
+    <button className="secondary" type="button" onClick={()=>window.location.reload()}>{tr('刷新数据','데이터 새로고침')}</button>
+    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>{tr('导出 Excel','Excel 내보내기')}</button>
    </div>
   </section>
-  {loading?<div className="empty-panel compact">正在读取已确认的月度销售数据…</div>:!ytdMonths.length?<div className="empty-panel">所选年度暂无月度销售数据。</div>:<>
+  {loading?<div className="empty-panel compact">{tr('正在读取已确认的月度销售数据…','확정된 월별 매출 데이터를 불러오는 중…')}</div>:!ytdMonths.length?<div className="empty-panel">{tr('所选年度暂无月度销售数据。','선택한 연도에 월별 매출 데이터가 없습니다.')}</div>:<>
    <div className="metrics">
-    <Metric label="年度累计销售净额（含税）" value={'¥'+money(ytd.net)} hint={year+'年1月至'+(cutoff?cutoff.slice(5,7)+'月':'全年')}/>
-    <Metric label="年度累计商品销量" value={count(ytd.qty)} hint="按销售规则统计，退款数量冲减"/>
-    <Metric label="年度累计赠品数量" value={count(ytd.gifts)} hint="赠品与付费销售分开统计"/>
-    <Metric label="所选月份销售净额" value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):'当前选择全年累计'}/>
+    <Metric label={tr("年度累计销售净额（含税）","연간 누계 순매출액(세금 포함)")} value={'¥'+money(ytd.net)} hint={year+(lang==='ko'?'년 1월부터':'年1月至')+(cutoff?cutoff.slice(5,7)+(lang==='ko'?'월':'月'):(lang==='ko'?'연간':'全年'))}/>
+    <Metric label={tr("年度累计商品销量","연간 누계 상품 판매 수량")} value={count(ytd.qty)} hint={tr("按销售规则统计，退款数量冲减","판매 규칙 기준 집계, 환불 수량 차감")}/>
+    <Metric label={tr("年度累计赠品数量","연간 누계 증정품 수량")} value={count(ytd.gifts)} hint={tr("赠品与付费销售分开统计","증정품과 유상 판매 별도 집계")}/>
+    <Metric label={tr("所选月份销售净额","선택 월 순매출액")} value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):tr('当前选择全年累计','현재 연간 누계 선택')}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>{year}年 月度销售趋势（含税）</h2><p>销售净额 = 商品销售额 − 退款金额；特殊处理记录包含非商品排除、结算调整及未匹配记录</p></div><span className="tag">{ytdMonths.length}个月</span></div>
-    <div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>平台数</th><th>规则处理记录</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td><td>{Number(r.exception_count||0)?count(r.exception_count):'—'}</td></tr>)}</tbody><tfoot><tr><th>累计</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
+   <section className="panel"><div className="panel-head"><div><h2>{year}{tr('年 月度销售趋势（含税）','년 월별 매출 추이(세금 포함)')}</h2><p>{tr('销售净额 = 商品销售额 − 退款金额；特殊处理记录包含非商品排除、结算调整及未匹配记录','순매출액 = 상품 매출액 − 환불 금액. 규칙 처리 기록에는 비상품 제외, 정산 조정 및 미매핑 기록이 포함됩니다.')}</p></div><span className="tag">{ytdMonths.length}{tr('个月','개월')}</span></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td><td>{Number(r.exception_count||0)?count(r.exception_count):'—'}</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
    </section>
-   <section className="panel"><div className="panel-head"><div><h2>平台表现 / {year}年累计</h2><p>含税销售净额；平台之间不重复合并金蝶销售收入</p></div><span className="tag">{availablePlatformCount}/4个平台</span></div>
-    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th><th>规则处理记录</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台明细</div>}
+   <section className="panel"><div className="panel-head"><div><h2>{tr('平台表现','플랫폼 실적')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('含税销售净额；平台之间不重复合并金蝶销售收入','세금 포함 순매출액. 플랫폼 매출은 Kingdee 회사 매출에 중복 합산하지 않습니다.')}</p></div><span className="tag">{availablePlatformCount}/4{tr('个平台','개 플랫폼')}</span></div>
+    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无平台明细','플랫폼 상세 데이터가 없습니다.')}</div>}
    </section>
-   <section className="panel"><div className="panel-head"><div><h2>产品销售排名 / {year}年累计</h2><p>截止{cutoff?cutoff.slice(0,7):'全年'} · 按销售净额排序 · 退款冲减 · 赠品单列</p></div><span className="tag">前30项</span></div>
-    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.name||'—'}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}
+   <section className="panel"><div className="panel-head"><div><h2>{tr('产品销售排名','제품 판매 순위')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('截止','기준')}{cutoff?cutoff.slice(0,7):tr('全年','연간')} · {tr('按销售净额排序 · 退款冲减 · 赠品单列','순매출액 순 정렬 · 환불 차감 · 증정품 별도 표시')}</p></div><span className="tag">{tr('前30项','상위 30개')}</span></div>
+    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('销售净额','순매출액')}</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{productNameFor(r.code,r.name,lang)}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无产品明细','제품 상세 데이터가 없습니다.')}</div>}
    </section>
-   <p className="online-view-note">金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。规则处理记录包括按既定规则排除的非商品订单、非商品调整及未匹配记录，不等同于错误数量；未覆盖的日期也不会自动视为零销售。</p>
+   <p className="online-view-note">{tr('金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。规则处理记录包括按既定规则排除的非商品订单、非商品调整及未匹配记录，不等同于错误数量；未覆盖的日期也不会自动视为零销售。','금액은 모두 세금 포함 기준입니다. 온라인 플랫폼 데이터는 채널 운영 분석용이며 Kingdee 회사 매출에 합산하지 않습니다. 규칙 처리 기록에는 기존 규칙에 따른 비상품 주문 제외, 비상품 조정 및 미매핑 기록이 포함되며 오류 건수와 동일하지 않습니다. 데이터가 없는 날짜를 자동으로 매출 0으로 처리하지 않습니다.')}</p>
   </>}
  </main>;
 }
@@ -787,7 +818,7 @@ function UploadHistory({supabase}) {
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
 }
 
-function Brand(){return <div className="brand"><span className="mark">C</span><div><b>CIRACLE</b><small>SALES COMPASS</small></div></div>}
+function Brand(){return <div className="brand"><span className="mark">C</span><div><b>CIRACLE</b><small>稀拉克儿 씨라클</small></div></div>}
 function Metric({label,value,hint}){return <article className="metric"><span>{label}</span><strong>{value}</strong><small>{hint}</small></article>}
 
 createRoot(document.getElementById('root')).render(<App/>);
