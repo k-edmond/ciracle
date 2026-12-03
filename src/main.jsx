@@ -585,13 +585,19 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
    if(docType==='official_financial_statements'){
     const parsed=parseOfficialFinanceWorkbook(rawSheets,period);
     if(!parsed.items.length)throw new Error('原始文件已归档，但未能识别财务科目。请检查工作表名称、科目编码及月份列。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
-    const financeItems=parsed.items.map(item=>({month_start:start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:start,source_period_end:end,record_status:'unreviewed',notes:' 신고/ERP 객관증빙 참고자료; 내부 경영손익에 자동 합산하지 않음',created_by:session.user.id}));
+    const parsedMonths=parsed.months?.length?parsed.months:[start];
+    const financeItems=parsed.items.map(item=>({month_start:item.month_start||start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:item.source_period_start||item.month_start||start,source_period_end:item.source_period_end||end,record_status:'unreviewed',notes:' 신고/ERP 객관증빙 참고자료; 내부 경영손익에 자동 합산하지 않음',created_by:session.user.id}));
     const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
     if(financeInsertError)throw financeInsertError;
-    const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',start).eq('source_type','official_statement').neq('source_file_id',source.id).neq('record_status','excluded');
-    if(supersedeError)throw supersedeError;
-    await supabase.from('import_batches').update({accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'申报/ERP数据仅作客观凭证；不自动替代内部经营数据。科目编码明细已分类。'}}).eq('id',batch.id);
-    setMessage('已归档并解析申报/ERP财务报表：'+period+'，提取 '+financeItems.length+' 条科目编码明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
+    for(const monthStart of parsedMonths){
+     const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','official_statement').like('source_row_ref','official_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
+     if(supersedeError)throw supersedeError;
+    }
+    const firstMonth=parsedMonths[0],lastMonth=parsedMonths[parsedMonths.length-1];
+    const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
+    await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
+    await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',period_month:period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'申报/ERP数据仅作客观凭证；不自动替代内部经营数据。利润表按每个月份列归属；科目余额表明细归属所选月份。'}}).eq('id',batch.id);
+    setMessage('已归档并解析申报/ERP财务报表：'+parsedMonths.map(x=>x.slice(0,7)).join('、')+'，提取 '+financeItems.length+' 条月度参考及科目明细。资料仅作为客观凭证显示，不会覆盖内部经营收入、成本或利润。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):' 科目余额表与利润表核对完成。'));
    }else{
     const parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);
     if(docType==='inventory_balance'){
@@ -707,7 +713,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const yearPnlRows=yearMonthKeys.map(key=>calculateManagementPnl(yearRows.filter(x=>x.month_start===key)));
  const completeYearPnl=yearPnlRows.filter(x=>x.complete);
  const ytdPnl=completeYearPnl.reduce((acc,x)=>({revenue:acc.revenue+x.revenue,cogs:acc.cogs+x.cogs,operatingExpenses:acc.operatingExpenses+x.operatingExpenses,operatingProfit:acc.operatingProfit+x.operatingProfit,financeCost:acc.financeCost+x.financeCost,profitBeforeTax:acc.profitBeforeTax+x.profitBeforeTax,netProfit:acc.netProfit+x.netProfit}),{revenue:0,cogs:0,operatingExpenses:0,operatingProfit:0,financeCost:0,profitBeforeTax:0,netProfit:0});
- const monthSources=sources.filter(x=>x.reporting_period_start&&x.reporting_period_start.slice(0,7)===month?.slice(0,7));
+ const monthSources=sources.filter(x=>x.reporting_period_start&&x.reporting_period_end&&month&&x.reporting_period_start<=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10)&&x.reporting_period_end>=month);
  const totals={};
  for(const row of monthItems){
   if(!totals[row.category])totals[row.category]={raw:0,rawBreakdown:{},manual:0,official:0,derived:0,rawCount:0,manualCount:0,officialCount:0,unreviewed:0,basis:new Set()};
