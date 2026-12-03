@@ -619,7 +619,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const [items,setItems]=useState([]),[checks,setChecks]=useState([]),[monthly,setMonthly]=useState([]),[sources,setSources]=useState([]);
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const canEdit=['admin','editor'].includes(membership?.role);
- const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',finance_cost:'财务费用',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
+ const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',tax:'税费',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',adjustment:'调整项',official_check_product_cost:'ERP核对·产品成本',official_check_tax:'ERP核对·税金及附加',official_check_sales_expense_total:'ERP核对·销售费用合计',official_check_admin_expense_total:'ERP核对·管理费用合计',official_check_finance_cost_total:'ERP核对·财务费用合计',official_check_operating_profit:'ERP核对·营业利润',official_check_profit_before_tax:'ERP核对·利润总额',official_check_income_tax:'ERP核对·所得税',official_check_net_profit:'ERP核对·净利润'};
  const sourceNames={raw_data:'内部原始数据',manual_statement:'内部手动报表',official_statement:'申报/ERP客观凭证',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
@@ -665,7 +665,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
  const missingCore=['revenue','product_cost','logistics','marketing','payroll_insurance','other'].filter(k=>!totals[k]?.rawCount&&!(selected(k)?.selected_value!==null&&selected(k)?.selected_value!==undefined));
- const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'申报/ERP不含税',tax:'税费金额',unknown:'口径未定'}[x]||x)).join(' / '):'—';
+ const basisText=(g)=>g?[...g.basis].map(x=>({ex_vat:'不含税',incl_vat:'含税',vat:'税额',official_ex_vat:'申报/ERP不含税',tax:'税费金额',balance:'期末余额（非损益）',unknown:'口径未定'}[x]||x)).join(' / '):'—';
  return <div className="finance-dashboard">
   <div className="section-head"><div><h2>月度财务与利润管理 / 월간 재무·손익 관리</h2><p>原始数据优先；手动报表仅用于差异核对。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start)].filter(Boolean))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}
