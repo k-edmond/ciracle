@@ -169,11 +169,7 @@ function App() {
     <aside className="sidebar"><Brand/><div className="nav-label">经营分析</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>经营总览</div><div className={"nav-item "+(activePage==='platform'?'active':'')} onClick={()=>setActivePage('platform')}>平台销售分析</div><div className={"nav-item "+(activePage==='annual'?'active':'')} onClick={()=>setActivePage('annual')}>年度经营分析</div><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>财务与利润管理</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>组织与重点事项</div><div className="nav-label">数据管理</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>Excel 数据导入</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>产品编码映射</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>导入版本记录</div><div className={"nav-item "+(activePage==='translations'?'active':'')} onClick={()=>setActivePage('translations')}>翻译术语管理 / 번역 용어 관리</div><div className="sidebar-foot">上海稀拉克儿生物科技有限公司<br/>CIRACLE · 管理驾驶舱</div></aside>
     <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>经营总览</h1><p>线上渠道销售数据分析</p></div><div className="user-area"><span>{membership?.display_name || session.user.email} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
       <section className="status"><span className="dot ok"></span><div><b>数据库已连接 · 已验证成员权限</b><p>仅显示已确认的月度报表；历史原始上传记录保持不变。</p></div></section>
-      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='finance'||activePage==='people' ? <ManagementExtra page={activePage}/> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <><section className="section-head"><div><h2>最新确认月报</h2><p>{report ? report.week_start + ' 至 ' + report.week_end : '尚无可显示的月度报表'}</p></div><span className="tag">{report?.id || (reportState === 'loading' ? '读取中' : '等待数据')}</span></section>
-      {report ? <><div className="metrics"><Metric label="商品销售额" value={'¥' + money(totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥' + money(totals.refunds)} hint="退款及退货金额"/><Metric label="销售净额" value={'¥' + money(totals.adjusted)} hint="销售额扣除退款及调整"/><Metric label="商品销量" value={count(totals.qty)} hint="商品销售件数"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(totals.gifts)} hint="独立统计，不计入商品销量"/><Metric label="其他调整" value={'¥' + money(totals.adjustments)} hint="按已确认报表记录"/></div></> : <div className="empty-panel">{reportState === 'loading' ? '正在读取已确认的月度报表…' : reportState === 'error' ? '报表读取异常，请检查数据权限。' : '数据库中暂无已确认的月度报表。'}</div>}
-      <section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>仅统计当前确认月报对应批次的原始商品明细</p></div><span className="tag">{platformRows.length ? '批次明细' : '暂无明细'}</span></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">当前月报批次没有可读取的平台明细。</div>}</section>
-      <section className="panel"><div className="panel-head"><div><h2>统一数据规则</h2><p>经营报表统计原则</p></div></div><div className="rules"><div><b>重复数据</b><span>同一来源、同一期间仅选一个有效版本，原始上传记录保留。</span></div><div><b>非商品收入</b><span>952765037457 归类为会员注册收入，不计入商品销售额、销量及赠品。</span></div><div><b>产品编码</b><span>英文编码不区分大小写，f-31 与 F-31 视为同一产品。</span></div><div><b>期间汇总</b><span>周、月、年报表基于原始订单明细重算，不叠加重叠快照。</span></div></div></section>
-      {error && <div className="error inline-error">{error}</div>}{activePage==='platform' && <section className="panel"><div className="panel-head"><div><h2>平台销售明细</h2><p>当前最新确认月报 · 按平台汇总</p></div></div>{platformRows.length ? <div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(row=><tr key={row.platform}><td>{platformNames[row.platform] || row.platform}</td><td>¥{money(row.amount)}</td><td>¥{money(row.refunds)}</td><td className="strong-cell">¥{money(row.adjusted)}</td><td>{count(row.qty)}</td><td>{count(row.gifts)}</td></tr>)}</tbody></table></div> : <div className="empty-panel compact">暂无平台明细</div>}</section>} </> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : activePage==='translations' ? <TranslationTerms supabase={supabase} session={session} membership={membership}/> : <UploadHistory supabase={supabase}/>}<footer>内部经营管理报表 · CIRACLE</footer>
+      {activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='finance'||activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : activePage==='translations' ? <TranslationTerms supabase={supabase} session={session} membership={membership}/> : <UploadHistory supabase={supabase}/>} <footer>内部经营管理报表 · CIRACLE</footer>
     </main>
   </div>;
 }
@@ -219,8 +215,34 @@ function UploadPanel({supabase,session,membership}) {
       const overrides=buildMappingOverrides(mappings||[]);
       const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
       if(!result.ok)throw new Error(result.error||'원본 파일을 분석할 수 없습니다.');
-      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result});
-    }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 분석 실패: '+(ex.message||String(ex)));}
+      let comparison=null;
+      const start=result.period_start,end=result.period_end;
+      if(start&&end&&start.slice(0,7)===end.slice(0,7)){
+        const [y,m]=start.split('-').map(Number);
+        const monthStart=start.slice(0,7)+'-01';
+        const monthEnd=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+        if(start===monthStart&&end===monthEnd){
+          const {data:confirmed,error:confirmedError}=await supabase.from('weekly_batches').select('id,week_start,week_end,totals_json').eq('period_type','monthly').eq('status','confirmed').eq('week_start',monthStart).eq('week_end',monthEnd).maybeSingle();
+          if(confirmedError)throw confirmedError;
+          if(confirmed){
+            const [{data:lines,error:linesError},{data:gifts,error:giftsError}]=await Promise.all([
+              supabase.from('sales_lines').select('quantity,source_amount,refund_amount,adjusted_amount').eq('batch_id',confirmed.id).eq('platform',batch.source_platform),
+              supabase.from('gift_lines').select('quantity').eq('batch_id',confirmed.id).eq('platform',batch.source_platform)
+            ]);
+            if(linesError||giftsError)throw linesError||giftsError;
+            const existing={
+              amount:(lines||[]).reduce((n,x)=>n+Number(x.source_amount||0),0),
+              refunds:(lines||[]).reduce((n,x)=>n+Number(x.refund_amount||0),0),
+              adjusted:(lines||[]).reduce((n,x)=>n+Number(x.adjusted_amount||0),0),
+              qty:(lines||[]).reduce((n,x)=>n+Number(x.quantity||0),0),
+              gifts:(gifts||[]).reduce((n,x)=>n+Number(x.quantity||0),0)
+            };
+            comparison={report:confirmed,existing,difference:Object.fromEntries(Object.keys(existing).map(k=>[k,Number(result.totals[k]||0)-existing[k]]))};
+          }
+        }
+      }
+      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
+    }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 分析失败: '+(ex.message||String(ex)));}
     finally{setPreviewBusy('');}
   }
   async function doUpload(e){
@@ -305,12 +327,75 @@ function UploadPanel({supabase,session,membership}) {
       <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行只读预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
       {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><button type="button" className="secondary" disabled={Boolean(previewBusy)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
       {previewErr&&<div className="error">{previewErr}</div>}
-      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">只读预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}</div>}
+      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">只读预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有正式确认月报，当前文件只用于对照，不得重复入账。</b><p>确认报告：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}</div>}
     </section>
   </section>;
 }
 
 
+
+
+function ManagementDashboard({supabase,session,membership,page}) {
+ const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[products,setProducts]=useState([]),[notes,setNotes]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [category,setCategory]=useState('operations'),[title,setTitle]=useState(''),[content,setContent]=useState('');
+ const canEdit=['admin','editor'].includes(membership?.role);
+ async function load(){
+  setError('');
+  const {data:monthData,error:monthError}=await supabase.from('weekly_batches').select('id,week_start,week_end,totals_json').eq('period_type','monthly').eq('status','confirmed').order('week_end',{ascending:false}).limit(24);
+  if(monthError){setError(monthError.message);return;}
+  setMonths(monthData||[]);
+  const current=monthData?.[0];
+  if(current){
+   const [{data:lines,error:lineError},{data:gifts,error:giftError}]=await Promise.all([
+    supabase.from('sales_lines').select('platform,product_code,product_name,spec,quantity,source_amount,refund_amount,adjusted_amount').eq('batch_id',current.id).limit(5000),
+    supabase.from('gift_lines').select('platform,product_code,product_name,quantity').eq('batch_id',current.id).limit(5000)
+   ]);
+   if(lineError||giftError){setError(lineError?.message||giftError?.message);return;}
+   const groups={};for(const x of lines||[]){const k=x.platform;if(!groups[k])groups[k]={platform:k,amount:0,refunds:0,adjusted:0,qty:0,gifts:0};groups[k].amount+=Number(x.source_amount||0);groups[k].refunds+=Number(x.refund_amount||0);groups[k].adjusted+=Number(x.adjusted_amount||0);groups[k].qty+=Number(x.quantity||0);}
+   for(const x of gifts||[]){const k=x.platform;if(!groups[k])groups[k]={platform:k,amount:0,refunds:0,adjusted:0,qty:0,gifts:0};groups[k].gifts+=Number(x.quantity||0);}
+   setPlatformRows(Object.values(groups).sort((a,b)=>b.adjusted-a.adjusted));
+   const byProduct={};for(const x of lines||[]){const k=String(x.product_code||'').toUpperCase();if(!byProduct[k])byProduct[k]={code:k,name:x.product_name||'',qty:0,amount:0};byProduct[k].qty+=Number(x.quantity||0);byProduct[k].amount+=Number(x.adjusted_amount||0);}
+   setProducts(Object.values(byProduct).sort((a,b)=>b.amount-a.amount).slice(0,40));
+  } else {setPlatformRows([]);setProducts([]);}
+  const {data:noteData,error:noteError}=await supabase.from('management_notes').select('id,note_date,category,title,content,status').neq('status','archived').order('note_date',{ascending:false}).limit(40);
+  if(noteError)setError(noteError.message);else setNotes(noteData||[]);
+ }
+ useEffect(()=>{load();},[]);
+ async function addNote(e){
+  e.preventDefault();if(!canEdit||!title.trim())return;setBusy(true);
+  const {error}=await supabase.from('management_notes').insert({note_date:new Date().toISOString().slice(0,10),category,title:title.trim(),content:content.trim(),status:'open',created_by:session.user.id});
+  if(error)setError(error.message);else{setTitle('');setContent('');await load();}
+  setBusy(false);
+ }
+ async function setDone(id){const {error}=await supabase.from('management_notes').update({status:'done',updated_at:new Date().toISOString()}).eq('id',id);if(error)setError(error.message);else await load();}
+ const current=months[0],previous=months[1],totals=current?.totals_json||{},previousTotals=previous?.totals_json||{};
+ const net=Number(totals.adjusted||0),prevNet=Number(previousTotals.adjusted||0),mom=prevNet?(net-prevNet)/prevNet*100:null;
+ const max=Math.max(1,...months.map(x=>Number(x.totals_json?.adjusted||0)));
+ const filteredNotes=page==='finance'?notes.filter(n=>n.category==='finance'):page==='people'?notes.filter(n=>n.category==='hr'||n.category==='operations'):notes;
+ const headings={overview:'经营总览 / 경영 총괄',platform:'销售经营分析 / 판매 분석',finance:'财务事项 / 재무 관리',people:'组织与重点事项 / 조직·주요 업무'};
+ return <div className="management-dashboard">
+  <div className="section-head"><div><h2>{headings[page]}</h2><p>{current?current.week_start+' 至 '+current.week_end:'尚无已确认月报'} · 仅采用已确认数据</p></div><span className="tag">{months.length} 份月报</span></div>
+  {error&&<div className="error">{error}</div>}
+  {page==='overview'&&<>
+   <div className="metrics">
+    <Metric label="最新月销售净额" value={'¥'+money(net)} hint={current?.week_end?.slice(0,7)||'暂无数据'}/>
+    <Metric label="销售净额环比" value={mom===null?'—':(mom>=0?'+':'')+mom.toFixed(1)+'%'} hint={previous?'对比 '+previous.week_end?.slice(0,7):'缺少上月数据'}/>
+    <Metric label="年度累计销售净额" value={'¥'+money(months.filter(x=>x.week_end?.slice(0,4)===current?.week_end?.slice(0,4)).reduce((n,x)=>n+Number(x.totals_json?.adjusted||0),0))} hint="已确认月报累计"/>
+    <Metric label="商品销量 / 赠品" value={count(totals.qty)+' / '+count(totals.gifts)} hint="分开统计"/>
+   </div>
+   <div className="management-grid">
+    <section className="panel"><div className="panel-head"><div><h2>月度销售趋势</h2><p>按已确认月报，最多显示24个月</p></div></div>{months.length?<div className="trend-list">{[...months].reverse().map(x=><div className="trend-row" key={x.id}><span>{x.week_end?.slice(0,7)}</span><div className="bar-track"><div className="bar-fill" style={{width:Math.max(2,Number(x.totals_json?.adjusted||0)/max*100)+'%'}}/></div><b>¥{money(x.totals_json?.adjusted||0)}</b></div>)}</div>:<div className="empty-panel compact">暂无月度数据</div>}</section>
+    <section className="panel"><div className="panel-head"><div><h2>经营数据完整度</h2><p>按已接入数据源标识</p></div></div><div className="completeness-list"><div><b>线上销售（四平台）</b><span className="state-ready">已接入</span></div><div><b>产品编码映射</b><span className="state-ready">99条规则</span></div><div><b>产品成本 / 库存</b><span className="state-pending">待导入库存余额表</span></div><div><b>营销费用</b><span className="state-pending">待导入费用明细</span></div><div><b>人工 / 社保</b><span className="state-pending">待导入人事财务数据</span></div><div><b>经营目标 / 预算</b><span className="state-pending">待确认目标值</span></div></div></section>
+   </div>
+  </>}
+  {(page==='overview'||page==='platform')&&<section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>最新确认月报 · 商品销售、退款、净额及赠品</p></div></div>{platformRows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(x=><tr key={x.platform}><td>{platformNames[x.platform]||x.platform}</td><td>¥{money(x.amount)}</td><td>¥{money(x.refunds)}</td><td className="strong-cell">¥{money(x.adjusted)}</td><td>{count(x.qty)}</td><td>{count(x.gifts)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有平台明细</div>}</section>}
+  {page==='platform'&&<section className="panel"><div className="panel-head"><div><h2>产品销售排名</h2><p>按最新确认月报销售净额排序</p></div></div>{products.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>销量</th><th>销售净额</th></tr></thead><tbody>{products.map(x=><tr key={x.code}><td>{x.code}</td><td>{x.name||'—'}</td><td>{count(x.qty)}</td><td className="strong-cell">¥{money(x.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}</section>}
+  <section className="panel"><div className="panel-head"><div><h2>重点工作与待决事项</h2><p>记录工作进展、下一步、责任及需决策内容</p></div><span className="tag">{notes.filter(n=>n.status!=='done').length} 项待办</span></div>
+   {filteredNotes.length?<div className="note-list">{filteredNotes.slice(0,12).map(n=><div className="note-item" key={n.id}><div><span className="note-meta">{n.note_date} · {n.category} · {n.status}</span><b>{n.title}</b>{n.content&&<p>{n.content}</p>}</div>{n.status!=='done'&&canEdit&&<button className="secondary" onClick={()=>setDone(n.id)}>完成</button>}</div>)}</div>:<div className="empty-panel compact">暂无管理事项记录</div>}
+  </section>
+  {canEdit&&<section className="panel"><div className="panel-head"><div><h2>新增管理事项</h2><p>销售、财务、人事、运营及产品事项统一登记</p></div></div><form className="note-form" onSubmit={addNote}><select value={category} onChange={e=>setCategory(e.target.value)}><option value="sales">销售</option><option value="finance">财务</option><option value="hr">人事</option><option value="operations">运营</option><option value="product">产品</option><option value="marketing">市场</option></select><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="事项标题" required/><textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="进展、下一步、负责人或决策要求"/><button disabled={busy}>{busy?'保存中…':'保存事项'}</button></form></section>}
+ </div>;
+}
 
 function AnnualReport({supabase}) {
  const [rows,setRows]=useState([]),[error,setError]=useState('');
