@@ -900,7 +900,7 @@ function ExecutiveDashboard({supabase,lang}) {
    };
    const chosenSales=chooseLatest(salesFiles),chosenProfit=chooseLatest(profitFiles);
    const chosen=[...chosenSales,...chosenProfit];
-   const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)).eq('status','processed'): {data:[],error:null};
+   const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)): {data:[],error:null};
    if(batchError){setError(batchError.message);setLoading(false);return;}
    const batchIds=(batches||[]).map(x=>x.id);
    const {data:raw,error:rawError}=batchIds.length?await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('source_row_number',{ascending:true}).limit(30000):{data:[],error:null};
