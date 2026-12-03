@@ -52,7 +52,22 @@ const number = value => {
 const rowText = row => (row || []).map(clean).join(' ');
 const findRow = (rows, predicate) => rows.findIndex((row, index) => index > 0 && predicate(rowText(row)));
 
-export function parseOfficialFinanceWorkbook(sheets, period) {
+function detectStatementPeriod(sheets) {
+  const cells = (sheets || []).flatMap(sheet => (sheet.rows || []).slice(0, 12).flat());
+  for (const cell of cells) {
+    const text = String(cell ?? '').trim();
+    let match = text.match(/(20\\d{2})\\s*年\\s*第?\\s*(1[0-2]|0?[1-9])\\s*期/);
+    if (!match) match = text.match(/(20\\d{2})\\s*년\\s*제?\\s*(1[0-2]|0?[1-9])\\s*기/i);
+    if (match) return match[1] + '-' + String(Number(match[2])).padStart(2, '0');
+    match = text.match(/(20\\d{2})\\s*年度/);
+    if (match) return match[1] + '-12';
+  }
+  return null;
+}
+
+export function parseOfficialFinanceWorkbook(sheets) {
+  const period = detectStatementPeriod(sheets);
+  if (!period) return { items: [], checks: {}, accountTotals: {}, comparisons: {}, issues: ['未能从科目余额表表头识别会计期间（例如：2026年第10期），未进行月份归属。'], period: null, months: [] };
   const month = Number(String(period).slice(5, 7));
   const monthLabels = new Set([month + '月', month + '월']);
   const accountSheet = sheets.find(x => /科目余额表|科目余額表|계정별잔액표/i.test(clean(x.name)));
