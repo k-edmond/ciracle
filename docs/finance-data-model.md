@@ -52,3 +52,10 @@ Build a repeatable monthly management report from January onward. Preserve uploa
 - The previously uploaded four-platform profit rows cover November 20–30 only; they are not a full-month platform result.
 - A blank source cell is unknown / not yet received, not zero.
 - Sales quantities can include samples and gifts; paid sales quantity must remain distinguishable where the source supports it.
+
+## Finance upload workflow
+- The finance page accepts one source file at a time with an explicit reporting month and document type: Kingdee sales detail, Kingdee profit statement, inventory balance, marketing spend, other expense detail, or manual operating P&L.
+- Upload stores the original workbook in the private storage bucket and archives rows from every worksheet in `raw_records`, tagged with the selected document type and sheet name.
+- The same SHA-256 file content is not archived twice. A changed/corrected file is stored as a new version; earlier source files and rows remain available.
+- Uploading is archival only. It does not automatically write to confirmed monthly financial values. Field extraction, validation, reconciliation and confirmation are separate stages.
+- The selected reporting month is explicit; transaction dates found in source rows are preserved as row metadata where recognized. If a file covers a different period, the mismatch must be reviewed rather than silently reassigned.
