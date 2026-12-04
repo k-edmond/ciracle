@@ -194,7 +194,7 @@ function App() {
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
 
   if ((managementViewerMode || (membership?.role === 'viewer' && membership?.can_view_management && !onlineViewerMode)) && membership?.can_view_management) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출·제품·거래처·이익 지표':'公司收入、产品、客户及利润指标'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 실적':'线上平台业绩'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><ExecutiveDashboard supabase={supabase} lang={lang}/><footer>{lang==='ko'?'CIRACLE 회사 경영 종합':'CIRACLE 公司经营总览'}</footer></div>;
-  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함':'四个平台周度与月度数据 · 金额均为含税口径'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=management">{lang==='ko'?'경영 종합으로 돌아가기':'返回经营总览'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
+  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 월간 데이터 · 금액은 부가세 제외':'四个平台月度数据 · 金额均为不含税口径'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=management">{lang==='ko'?'경영 종합으로 돌아가기':'返回经营总览'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
     <aside className="sidebar"><Brand/><div className="nav-label">{lang==='ko'?'경영 분석':'经营分析'}</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'월간 재무·손익 관리':'月度财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div>{membership?.role==='admin'&&<><div className="nav-label">{lang==='ko'?'시스템 관리':'系统管理'}</div><div className={"nav-item "+(activePage==='access'?'active':'')} onClick={()=>setActivePage('access')}>{lang==='ko'?'로그인·방문 기록':'登录与访问记录'}</div></>}<div className="sidebar-foot">CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
@@ -209,7 +209,7 @@ function App() {
 function OnlineViewer({supabase,lang,setLang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformProducts,setPlatformProducts]=useState([]),[kingdeeProducts,setKingdeeProducts]=useState([]),[kingdeeMonths,setKingdeeMonths]=useState([]);
- const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[selectedPlatform,setSelectedPlatform]=useState('all'),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
   let alive=true;
   async function load(){
@@ -281,13 +281,17 @@ function OnlineViewer({supabase,lang,setLang}) {
   }
   return {...r,name:productNameFor(r.code,r.name,lang),costRate:hasOfficialCost&&r.officialNetSales!==0?r.officialTotalCost/r.officialNetSales*100:null,referenceRate,referenceMonth};
  }).sort((a,b)=>a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code));
- const totals=rows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.officialSalesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.officialGiftCost,totalCost:a.totalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0,officialNetSales:0});
+ const displayRows=selectedPlatform==='all'?rows:rows.filter(r=>r.platform===selectedPlatform);
+ const totals=displayRows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.officialSalesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.officialGiftCost,totalCost:a.totalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0,officialNetSales:0});
  const hasCostBasis=officialCount>0;
  const totalCostRate=hasCostBasis&&totals.officialNetSales!==0?totals.totalCost/totals.officialNetSales*100:null;
  const costBasisLabel=selectedMonth? (officialSet.has(selectedMonth)?tr('当月金蝶正式成本','당월 Kingdee 확정 원가'):tr('参考上一个已结账月','직전 확정월 참고')) : tr('仅统计已结账月份','확정 완료 월만 반영');
- const platformGroups=[...new Set(rows.map(r=>r.platform))];
+ const platformGroups=[...new Set(displayRows.map(r=>r.platform))];
+ const refundReferenceRows=platformProducts.filter(r=>selectedMonths.includes(r.month_start)&&Number(r.refund_amount||0)>0);
+ const refundReferenceByPlatform=['tmall','jd','douyin','xhs'].map(platform=>{const items=refundReferenceRows.filter(r=>r.platform===platform);return {platform,amount:items.reduce((a,r)=>a+Number(r.refund_amount||0),0),recordCount:items.length};}).filter(x=>x.amount>0||x.recordCount>0);
+ const refundReferenceTotal=refundReferenceByPlatform.reduce((a,r)=>({amount:a.amount+r.amount,recordCount:a.recordCount+r.recordCount}),{amount:0,recordCount:0});
  const platformTotals=platformGroups.map(platform=>{
-  const items=rows.filter(r=>r.platform===platform);
+  const items=displayRows.filter(r=>r.platform===platform);
   const sum=items.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,officialSalesCost:a.officialSalesCost+r.officialSalesCost,officialGiftQty:a.officialGiftQty+r.officialGiftQty,officialGiftCost:a.officialGiftCost+r.officialGiftCost,officialTotalCost:a.officialTotalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales,referenceCost:a.referenceCost,referenceNet:a.referenceNet}),{salesQty:0,grossSales:0,refundAmount:0,officialSalesCost:0,officialGiftQty:0,officialGiftCost:0,officialTotalCost:0,officialNetSales:0,referenceCost:0,referenceNet:0});
   const refs=items.filter(r=>r.referenceRate!==null);
   if(refs.length){
@@ -303,7 +307,7 @@ function OnlineViewer({supabase,lang,setLang}) {
  const exportExcel=()=>{
   const data=[];
   for(const platform of platformGroups){
-   const items=rows.filter(r=>r.platform===platform);
+   const items=displayRows.filter(r=>r.platform===platform);
    for(const r of items)data.push({
     [tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,[tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:r.name,[tr('规格','규격')]:r.spec,
     [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),[tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),
@@ -326,7 +330,8 @@ function OnlineViewer({supabase,lang,setLang}) {
     <label>{tr('年度','연도')}<select value={year} onChange={e=>{setYear(e.target.value);const next=allMonthKeys.filter(x=>x.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]||'');}}>{years.map(y=><option key={y} value={y}>{y}{lang==='ko'?'년':'年'}</option>)}</select></label>
     <label>{tr('截止月份','기준 월')}<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{yearMonths.map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select></label>
     <button className="secondary" type="button" onClick={()=>window.location.reload()}>{tr('刷新数据','데이터 새로고침')}</button>
-    <button type="button" onClick={exportExcel} disabled={loading||!rows.length}>{tr('导出 Excel','Excel 내보내기')}</button>
+    <label>{tr('平台','플랫폼')}<select value={selectedPlatform} onChange={e=>setSelectedPlatform(e.target.value)}><option value="all">{tr('全部平台','전체 플랫폼')}</option>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
+    <button type="button" onClick={exportExcel} disabled={loading||!displayRows.length}>{tr('下载产品明细','제품 명세 다운로드')}</button>
    </div>
   </section>
   {loading?<div className="empty-panel compact">{tr('正在读取销售数据…','매출 데이터를 불러오는 중…')}</div>:!selectedMonths.length?<div className="empty-panel">{tr('所选期间暂无销售数据。','선택한 기간에 매출 데이터가 없습니다.')}</div>:<>
@@ -334,7 +339,7 @@ function OnlineViewer({supabase,lang,setLang}) {
     <div className="panel-head"><div><h2>{selectedMonth?selectedMonth.slice(0,7):year+tr('年累计','년 누계')} · {tr('产品经营明细','제품 경영 명세')}</h2><p>{tr('同一产品按平台和产品编码汇总。年累计成本及成本率只计算已结账月份；当月未结账时，参考上一个已结账月的同平台成本率。平台合计行按平台汇总。','동일 제품은 플랫폼 및 제품 코드별로 집계합니다. 연도 누계 원가와 원가율은 확정 완료 월만 계산하며, 당월 미확정 시 직전 확정월의 동일 플랫폼 원가율을 참고로 표시합니다. 플랫폼 합계 행을 별도 표시합니다.')}</p></div><span className="tag">{statusLabel}</span></div>
     <div className="metrics">
      <Metric label={tr('销售数量','판매 수량')} value={count(totals.salesQty)} hint={tr('按当前期间汇总','선택 기간 합계')}/>
-     <Metric label={tr('退款金额','환불 금액')} value={'¥'+money(totals.refundAmount)} hint={tr('退款金额单独列示','환불 금액 별도 표시')}/>
+     
      <Metric label={tr('退款后销售收入','환불 후 순매출')} value={'¥'+money(totals.netSales)} hint={tr('销售收入减退款金额','매출액에서 환불 차감')}/>
      <Metric label={tr('赠送数量','증정 수량')} value={count(totals.giftQty)} hint={tr('正式月份取自金蝶','확정 월은 Kingdee 기준')}/>
      <Metric label={tr('总成本','총원가')} value={hasCostBasis?'¥'+money(totals.totalCost):'—'} hint={hasCostBasis?costBasisLabel:tr('暂无已结账月份成本','확정 완료 월 원가 없음')}/>
@@ -342,18 +347,19 @@ function OnlineViewer({supabase,lang,setLang}) {
     </div>
     {rows.length?<div className="table-wrap"><table className="sales-table online-product-table"><thead><tr>
      <th>{tr('平台','플랫폼')}</th><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th>
-     <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th><th>{tr('退款金额','환불 금액')}</th>
+     <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th>
      <th>{tr('销售成本','판매원가')}</th><th>{tr('赠送数量','증정 수량')}</th><th>{tr('赠送成本','증정 원가')}</th><th>{tr('总成本','총원가')}</th><th>{tr('成本率','원가율')}</th>
     </tr></thead><tbody>{platformGroups.map(platform=><React.Fragment key={platform}>
-     {rows.filter(r=>r.platform===platform).map(r=><tr key={r.platform+'|'+r.code}>
+     {displayRows.filter(r=>r.platform===platform).map(r=><tr key={r.platform+'|'+r.code}>
       <td>{platformNames[r.platform]||r.platform}</td><td>{r.code}</td><td>{r.name}</td><td>{r.spec||'—'}</td>
-      <td>{count(r.salesQty)}</td><td>¥{money(r.grossSales)}</td><td>¥{money(r.refundAmount)}</td>
+      <td>{count(r.salesQty)}</td><td>¥{money(r.grossSales)}</td>
       <td>{r.officialMonths?'¥'+money(r.officialSalesCost):'—'}</td><td>{count(r.giftQty)}</td><td>{r.officialMonths?'¥'+money(r.officialGiftCost):'—'}</td><td>{r.officialMonths?'¥'+money(r.officialTotalCost):'—'}</td>
       <td className="strong-cell">{displayRate(r.costRate,r.referenceRate)}</td>
      </tr>)}
-     {(()=>{const s=platformTotals.find(x=>x.platform===platform);return s?<tr className={'platform-subtotal '+(platformColor[platform]||'')}><td>{platformNames[platform]||platform}</td><td colSpan="3">{tr('平台合计','플랫폼 합계')}</td><td>{count(s.salesQty)}</td><td>¥{money(s.grossSales)}</td><td>¥{money(s.refundAmount)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialSalesCost):'—'}</td><td>{count(s.officialGiftQty)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialGiftCost):'—'}</td><td>{s.hasOfficialCost?'¥'+money(s.officialTotalCost):'—'}</td><td className="strong-cell">{displayRate(s.costRate,s.referenceRate)}</td></tr>:null})()}
-    </React.Fragment>)}</tbody><tfoot><tr><th colSpan="4">{tr('合计','합계')}</th><th>{count(totals.salesQty)}</th><th>¥{money(totals.grossSales)}</th><th>¥{money(totals.refundAmount)}</th><th>{hasCostBasis?'¥'+money(totals.salesCost):'—'}</th><th>{count(totals.giftQty)}</th><th>{hasCostBasis?'¥'+money(totals.giftCost):'—'}</th><th>{hasCostBasis?'¥'+money(totals.totalCost):'—'}</th><th>{totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'}</th></tr></tfoot></table></div>:<div className="empty-panel compact">{tr('所选期间暂无产品明细。','선택한 기간에 제품 명세가 없습니다.')}</div>}
+     {(()=>{const s=platformTotals.find(x=>x.platform===platform);return s?<tr className={'platform-subtotal '+(platformColor[platform]||'')}><td>{platformNames[platform]||platform}</td><td colSpan="3">{tr('平台合计','플랫폼 합계')}</td><td>{count(s.salesQty)}</td><td>¥{money(s.grossSales)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialSalesCost):'—'}</td><td>{count(s.officialGiftQty)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialGiftCost):'—'}</td><td>{s.hasOfficialCost?'¥'+money(s.officialTotalCost):'—'}</td><td className="strong-cell">{displayRate(s.costRate,s.referenceRate)}</td></tr>:null})()}
+    </React.Fragment>)}</tbody><tfoot><tr><th colSpan="4">{tr('合计','합계')}</th><th>{count(totals.salesQty)}</th><th>¥{money(totals.grossSales)}</th><th>{hasCostBasis?'¥'+money(totals.salesCost):'—'}</th><th>{count(totals.giftQty)}</th><th>{hasCostBasis?'¥'+money(totals.giftCost):'—'}</th><th>{hasCostBasis?'¥'+money(totals.totalCost):'—'}</th><th>{totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'}</th></tr></tfoot></table></div>:<div className="empty-panel compact">{tr('所选期间暂无产品明细。','선택한 기간에 제품 명세가 없습니다.')}</div>}
    </section>
+   <section className="panel refund-reference-panel"><div className="panel-head"><div><h2>{tr('平台原始退款参考','플랫폼 원본 환불 참고')}</h2><p>{tr('仅展示平台原始数据中的退款金额，不并入金蝶销售收入、成本及成本率。当前已保存的原始汇总未保留可核验的退款件数，因此不虚构退款数量。','플랫폼 원본 환불 금액만 별도 표시하며 Kingdee 매출·원가·원가율에는 반영하지 않습니다. 현재 저장된 원본 집계에는 검증 가능한 환불 수량이 보존되어 있지 않아 임의로 수량을 만들지 않습니다.')}</p></div><span className="tag">{tr('独立参考数据','별도 참고 데이터')}</span></div><div className="metrics"><Metric label={tr('平台退款金额','플랫폼 환불 금액')} value={'¥'+money(refundReferenceTotal.amount)} hint={tr('平台原始数据汇总','플랫폼 원본 데이터 합계')}/><Metric label={tr('退款产品项','환불 제품 항목')} value={count(refundReferenceTotal.recordCount)} hint={tr('有退款金额的平台·产品·月份记录数','환불 금액이 있는 플랫폼·제품·월별 기록 수')}/></div>{refundReferenceByPlatform.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('退款产品项','환불 제품 항목')}</th></tr></thead><tbody>{refundReferenceByPlatform.map(r=><tr key={r.platform}><td>{platformNames[r.platform]}</td><td>¥{money(r.amount)}</td><td>{count(r.recordCount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('所选期间暂无平台退款记录。','선택 기간에 플랫폼 환불 기록이 없습니다.')}</div>}</section>
    {provisionalCount>0&&<div className="upload-note"><b>{tr('成本口径说明','원가 기준 안내')}</b><span>{selectedMonth?tr('当前月份尚未结账，表内成本率为上一个已结账月同平台/产品的参考值，不代表当月实际成本。','현재 월은 아직 마감 전입니다. 표의 원가율은 직전 확정월의 동일 플랫폼·제품 참고값이며 당월 실제 원가율이 아닙니다.'):tr('年累计销售数据包含未结账月份，但总成本和综合成本率仅按已结账月份计算；产品行及平台合计的成本率也只反映已结账月份。','연간 누계 매출에는 미확정 월이 포함되지만 총원가와 종합 원가율은 확정 완료 월만 계산합니다. 제품 및 플랫폼 합계 원가율도 확정 월 기준입니다.')}</span></div>}
    <p className="online-view-note">{tr('原始平台文件、金蝶文件及每次上传记录均保留；正式数据按月切换，不会因后续平台文件重复上传而被覆盖。','플랫폼 및 Kingdee 원본 파일과 업로드 이력은 모두 보존합니다. 월별 공식 데이터는 이후 플랫폼 파일을 다시 업로드해도 덮어쓰이지 않습니다.')}</p>
   </>}
