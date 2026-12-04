@@ -263,9 +263,9 @@ function OnlineViewer({supabase,lang,setLang}) {
    }
   }
  }
- const rows=[...productMap.values()].map(r=>({...r,name:productNameFor(r.code,r.name,lang),costRate:r.costMonths===selectedMonths.length&&r.netSales!==0?r.totalCost/r.netSales*100:null})).sort((a,b)=>a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code));
- const totals=rows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.salesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.giftCost,totalCost:a.totalCost+r.totalCost}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0});
  const allCostFinalized=selectedMonths.length>0&&officialCount===selectedMonths.length;
+ const rows=[...productMap.values()].map(r=>({...r,name:productNameFor(r.code,r.name,lang),costRate:allCostFinalized&&r.netSales!==0?r.totalCost/r.netSales*100:null})).sort((a,b)=>a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code));
+ const totals=rows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.salesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.giftCost,totalCost:a.totalCost+r.totalCost}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0});
  const totalCostRate=allCostFinalized&&totals.netSales!==0?totals.totalCost/totals.netSales*100:null;
  const statusLabel=periodStatus==='official'?tr('金蝶已结账 · 正式数据','Kingdee 확정 · 공식 데이터'):periodStatus==='mixed'?tr('部分月份未结账 · 成本率暂不汇总','일부 월 미확정 · 원가율 누계 보류'):tr('平台实时上传 · 暂定数据','플랫폼 실시간 업로드 · 잠정 데이터');
  const exportExcel=()=>{
