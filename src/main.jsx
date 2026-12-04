@@ -45,6 +45,7 @@ function LanguageToggle({lang,onChange}) {
 }
 
 const onlineViewerMode = new URLSearchParams(window.location.search).get('view') === 'online';
+const managementViewerMode = new URLSearchParams(window.location.search).get('view') === 'management';
 
 const dateHeaderByPlatform = { tmall: '账期', jd: '结算时间', douyin: '结算时间', xhs: '结算时间' };
 function parsePlatformDate(value) {
@@ -124,7 +125,7 @@ function App() {
     async function loadMember() {
       if (!supabase || !session?.user) { setMembership(null); setLoading(false); return; }
       setLoading(true); setError('');
-      const { data, error: memberError } = await supabase.from('app_users').select('display_name, role, is_active').eq('user_id', session.user.id).maybeSingle();
+      const { data, error: memberError } = await supabase.from('app_users').select('display_name, role, is_active, can_view_management').eq('user_id', session.user.id).maybeSingle();
       if (!alive) return;
       if (memberError) { setError('无法验证成员权限：' + memberError.message); setMembership({ denied: true }); }
       else if (!data || !data.is_active) setMembership({ denied: true });
@@ -191,7 +192,8 @@ function App() {
   if (!session) return <div className="center-page"><form className="login-card" onSubmit={signIn}><Brand/><h1>管理系统登录</h1><p>请输入已获授权的公司账户。</p><label>登录ID / 邮箱</label><input type="text" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" placeholder="linka 或 linka@ciracle.com.cn" required/><label>密码</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/><button disabled={busy}>{busy ? '正在登录…' : '登录系统'}</button>{error && <div className="error">{error}</div>}<small className="privacy">仅授权成员可访问公司经营数据</small></form></div>;
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
-  if (membership?.role === 'viewer' && !onlineViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，只能查看线上平台周度与月度销售数据。</p><a className="view-link" href="/?view=online">进入线上平台报表</a><button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
+  if (membership?.role === 'viewer' && !onlineViewerMode && !managementViewerMode) return <div className="center-page"><section className="login-card"><Brand/><h1>线上平台只读报表</h1><p>当前账户为只读权限，可查看已授权的经营总览及线上平台报表。</p><a className="view-link" href="/?view=online">进入线上平台报表</a>{membership?.can_view_management&&<a className="view-link" href="/?view=management" style={{marginLeft:10}}>进入公司经营总览</a>}<button className="secondary" onClick={signOut} style={{marginLeft:10}}>退出登录</button></section></div>;
+  if (managementViewerMode && membership?.can_view_management) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출·제품·거래처·이익 지표 · 읽기 전용':'公司收入、产品、客户及利润指标 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><ExecutiveDashboard supabase={supabase} lang={lang}/><footer>{lang==='ko'?'회사 경영 종합 조회 전용 · 원본 재무자료 및 관리 기능은 접근 불가':'公司经营总览只读入口 · 不开放财务原始资料及管理功能'}</footer></div>;
   if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함 · 읽기 전용':'四个平台周度与月度数据 · 金额均为含税口径 · 只读'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
@@ -918,78 +920,12 @@ function ExecutiveDashboard({supabase,lang}) {
   let alive=true;
   async function load(){
    setLoading(true);setError('');
-   const [sourceRes,expenseRes]=await Promise.all([
-    supabase.from('source_files').select('id,file_name,uploaded_at,status,metadata,reporting_period_start').eq('status','processed').order('uploaded_at',{ascending:false}).limit(300),
-    supabase.from('finance_monthly_items').select('month_start,category,amount,source_type,record_status,source_row_ref').eq('source_type','official_statement').not('record_status','in','("excluded","superseded")').limit(5000)
-   ]);
+   const {data,error:queryError}=await supabase.rpc('get_management_overview_data');
    if(!alive)return;
-   if(sourceRes.error||expenseRes.error){setError(sourceRes.error?.message||expenseRes.error?.message);setLoading(false);return;}
-   const allSources=sourceRes.data||[];
-   const salesFiles=allSources.filter(x=>x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='sales_detail');
-   const profitFiles=allSources.filter(x=>x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='profit_statement');
-   const chooseLatest=files=>{
-    const byMonth={};
-    for(const file of files){
-     const covered=Array.isArray(file.metadata?.detected_months)&&file.metadata.detected_months.length
-      ?file.metadata.detected_months.map(x=>String(x).slice(0,7))
-      :[file.metadata?.period_month||file.reporting_period_start?.slice(0,7)].filter(Boolean);
-     for(const m of covered)if(!byMonth[m]||new Date(file.uploaded_at)>new Date(byMonth[m].uploaded_at))byMonth[m]=file;
-    }
-    return {byMonth,files:[...new Map(Object.values(byMonth).map(file=>[file.id,file])).values()]};
-   };
-   const salesSelection=chooseLatest(salesFiles),profitSelection=chooseLatest(profitFiles);
-   const chosen=[...salesSelection.files,...profitSelection.files];
-   const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)): {data:[],error:null};
-   if(batchError){setError(batchError.message);setLoading(false);return;}
-   const batchIds=(batches||[]).map(x=>x.id);
-   let raw=[],rawError=null;
-   if(batchIds.length){
-    const pageSize=1000;
-    for(let offset=0;offset<30000;offset+=pageSize){
-     const page=await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('batch_id',{ascending:true}).order('source_row_number',{ascending:true}).range(offset,offset+pageSize-1);
-     if(page.error){rawError=page.error;break;}
-     raw.push(...(page.data||[]));
-     if(!page.data||page.data.length<pageSize)break;
-    }
-   }
-   if(rawError){setError(rawError.message);setLoading(false);return;}
-   const fileByBatch=new Map((batches||[]).map(b=>[b.id,chosen.find(f=>f.id===b.source_file_id)]));
-   const number=v=>{const n=Number(String(v??'').replace(/,/g,'').replace(/[¥￥]/g,'').trim());return Number.isFinite(n)?n:0;};
-   const salesRows=[],profitRows=[],profitContext=new Map();
-   for(const row of raw||[]){
-    const payload=row.raw_payload||{},file=fileByBatch.get(row.batch_id);if(!file)continue;
-    const type=file.metadata?.finance_document_type;
-    if(type==='sales_detail'){
-     const date=String(payload['商品销售明细表']||payload['销售日期']||'').slice(0,10);
-     const month=date.slice(0,7);
-     if(salesSelection.byMonth[month]?.id!==file.id)continue;
-     const code=String(payload.__EMPTY_4||payload['商品编号']||'').trim().toUpperCase();
-     const customer=String(payload.__EMPTY_3||payload['客户名称']||'').trim();
-     const amount=number(payload.__EMPTY_12??payload['销售收入']),qty=number(payload.__EMPTY_9??payload['数量']);
-     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!code||code==='952765037457'||!customer)continue;
-     salesRows.push({date,month,code,name:String(payload.__EMPTY_5||payload['商品名称']||''),spec:String(payload.__EMPTY_6||payload['规格型号']||''),customer,customerCode:String(payload.__EMPTY_2||payload['客户编码']||''),channel:String(payload.__EMPTY_1||payload['客户类别']||'未分类'),qty,amount});
-    }else if(type==='profit_statement'){
-     const date=String(payload['销售利润表']||payload['单据日期']||'').slice(0,10);
-     const month=date.slice(0,7);
-     if(profitSelection.byMonth[month]?.id!==file.id)continue;
-     const code=String(payload.__EMPTY_4||payload['商品编号']||'').trim().toUpperCase();
-     const existing=profitContext.get(row.batch_id)||{customer:'',channel:''};
-     const orderCustomer=String(payload.__EMPTY_1||payload['客户']||'').trim();
-     const orderChannel=String(payload.__EMPTY||payload['客户类别']||'').trim();
-     if(!code){
-      if(orderCustomer)existing.customer=orderCustomer.replace(/^\d+\s*/,'').trim();
-      if(orderChannel)existing.channel=orderChannel;
-      profitContext.set(row.batch_id,existing);
-      continue;
-     }
-     const customer=String(payload.__EMPTY_1||payload['客户']||existing.customer).replace(/^\d+\s*/,'').trim();
-     const revenue=number(payload.__EMPTY_9??payload['销售收入']),cost=number(payload.__EMPTY_11??payload['销售成本']),gross=number(payload.__EMPTY_12??payload['销售毛利']);
-     const qty=number(payload.__EMPTY_7??payload['数量']);
-     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||(!revenue&&!cost))continue;
-     profitRows.push({date,month,customer:customer||'未识别客户',code,name:String(payload.__EMPTY_5||payload['商品名称']||''),spec:String(payload.__EMPTY_6||payload['规格型号']||''),qty,revenue,cost,gross});
-    }
-   }
-   if(alive){setSources(chosen);setSales(salesRows);setProfit(profitRows);setExpenses(expenseRes.data||[]);setLoading(false);}
+   if(queryError){setError(queryError.message);setLoading(false);return;}
+   const salesRows=(data?.sales||[]).map(x=>({...x,date:x.sale_date,month:String(x.sale_date||'').slice(0,7)}));
+   const profitRows=(data?.profit||[]).map(x=>({...x,date:x.sale_date,month:String(x.sale_date||'').slice(0,7)}));
+   if(alive){setSales(salesRows);setProfit(profitRows);setExpenses(data?.expenses||[]);setSources([]);setLoading(false);}
   }
   load();
   return ()=>{alive=false;};
