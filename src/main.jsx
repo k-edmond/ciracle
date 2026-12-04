@@ -209,7 +209,7 @@ function App() {
 function OnlineViewer({supabase,lang,setLang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformProducts,setPlatformProducts]=useState([]),[kingdeeProducts,setKingdeeProducts]=useState([]),[kingdeeMonths,setKingdeeMonths]=useState([]);
- const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[selectedPlatform,setSelectedPlatform]=useState('all'),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[selectedPlatform,setSelectedPlatform]=useState('all'),[error,setError]=useState(''),[loading,setLoading]=useState(true),[queryView,setQueryView]=useState('sales');
  useEffect(()=>{
   let alive=true;
   async function load(){
@@ -322,6 +322,16 @@ function OnlineViewer({supabase,lang,setLang}) {
  const displayRate=(actual,reference)=>actual!==null?actual.toFixed(2)+'%':reference!==null?reference.toFixed(2)+'% · '+tr('上月参考','전월 참고'):'—';
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
+  <section className="panel query-mode-panel">
+   <label>{tr('查询内容','조회 항목')}
+    <select value={queryView} onChange={e=>{const v=e.target.value;if(v==='management'){window.location.href='/?view=management';return;}setQueryView(v);}}>
+     <option value="sales">{tr('销售明细','매출 명세')}</option>
+     <option value="roi">{tr('广告投放测算','광고 집행 시뮬레이션')}</option>
+     <option value="management">{tr('经营总览','경영 종합')}</option>
+    </select>
+   </label>
+  </section>
+  {queryView==='roi'?<AdRoiCalculator lang={lang} kingdeeProducts={kingdeeProducts} kingdeeMonths={kingdeeMonths}/>:<> 
   <section className="panel online-filter-panel">
    <div className="panel-head"><div><h2>{tr('查询期间','조회 기간')}</h2><p>{tr('月中显示平台上传的暂定数据；上传当月金蝶销售利润表后，整月切换为金蝶正式数据。年累计成本仅统计已结账月份。','월중에는 플랫폼 업로드 잠정 실적을 표시하고, 해당 월 Kingdee 판매이윤표 업로드 후 그 달 전체를 공식 데이터로 전환합니다. 연간 누계 원가는 확정 완료 월만 반영합니다.')}</p></div><span className="tag">{tr('按月自动识别','월 자동 인식')}</span></div>
    <div className="finance-month-tools">
@@ -359,6 +369,7 @@ function OnlineViewer({supabase,lang,setLang}) {
    </section>
    {provisionalCount>0&&<div className="upload-note"><b>{tr('成本口径说明','원가 기준 안내')}</b><span>{selectedMonth?tr('当前月份尚未结账，表内成本率为上一个已结账月同平台/产品的参考值，不代表当月实际成本。','현재 월은 아직 마감 전입니다. 표의 원가율은 직전 확정월의 동일 플랫폼·제품 참고값이며 당월 실제 원가율이 아닙니다.'):tr('年累计销售数据包含未结账月份，但总成本和综合成本率仅按已结账月份计算；产品行及平台合计的成本率也只反映已结账月份。','연간 누계 매출에는 미확정 월이 포함되지만 총원가와 종합 원가율은 확정 완료 월만 계산합니다. 제품 및 플랫폼 합계 원가율도 확정 월 기준입니다.')}</span></div>}
    <p className="online-view-note">{tr('原始平台文件、金蝶文件及每次上传记录均保留；正式数据按月切换，不会因后续平台文件重复上传而被覆盖。','플랫폼 및 Kingdee 원본 파일과 업로드 이력은 모두 보존합니다. 월별 공식 데이터는 이후 플랫폼 파일을 다시 업로드해도 덮어쓰이지 않습니다.')}</p>
+  </>}
   </>}
  </main>;
 }
@@ -1389,6 +1400,86 @@ function UploadHistory({supabase}) {
  const [rows,setRows]=useState([]); const [error,setError]=useState('');
  useEffect(()=>{supabase.from('import_batches').select('id,batch_name,source_platform,period_start,period_end,status,row_count,accepted_count,rejected_count,created_at,validation_report').order('created_at',{ascending:false}).limit(30).then(({data,error})=>{if(error)setError(error.message);else setRows(data||[]);});},[]);
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
+}
+
+
+
+function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
+ const ko=lang==='ko';
+ const tr=(zh,kr)=>ko?kr:zh;
+ const defaults={
+  tmall:{price:109,platformRate:4,shipping:6,packGift:3,paymentRate:0.6,refundRate:8,returnLoss:15,creatorRate:0,targetMargin:10,cvr:3},
+  jd:{price:109,platformRate:5,shipping:6,packGift:3,paymentRate:0.6,refundRate:6,returnLoss:15,creatorRate:0,targetMargin:10,cvr:3.5},
+  douyin:{price:99,platformRate:5,shipping:6,packGift:3,paymentRate:0.6,refundRate:12,returnLoss:15,creatorRate:20,targetMargin:10,cvr:2},
+  xhs:{price:109,platformRate:6,shipping:6,packGift:3,paymentRate:0.6,refundRate:5,returnLoss:15,creatorRate:0,targetMargin:10,cvr:1.5}
+ };
+ const [platform,setPlatform]=useState('tmall');
+ const [productCode,setProductCode]=useState('');
+ const [settings,setSettings]=useState(()=>{
+  try{return {...defaults,...JSON.parse(window.localStorage.getItem('ciracle-roi-settings-v1')||'{}')};}catch{return defaults;}
+ });
+ useEffect(()=>{try{window.localStorage.setItem('ciracle-roi-settings-v1',JSON.stringify(settings));}catch{}},[settings]);
+ const platformRows=kingdeeProducts.filter(r=>r.platform===platform);
+ const codes=[...new Set(platformRows.map(r=>String(r.product_code||'').trim().toUpperCase()).filter(Boolean))].sort();
+ const activeCode=codes.includes(productCode)?productCode:(codes[0]||'');
+ const costRows=platformRows.filter(r=>String(r.product_code||'').trim().toUpperCase()===activeCode&&Number(r.sales_qty||0)>0).sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start)));
+ const costSource=costRows[0]||null;
+ const unitCost=costSource?Number(costSource.sales_cost||0)/Number(costSource.sales_qty||0):null;
+ const cfg=settings[platform]||defaults[platform];
+ const update=(key,value)=>setSettings(prev=>({...prev,[platform]:{...(prev[platform]||defaults[platform]),[key]:value}}));
+ const n=key=>Number(cfg[key]||0);
+ const price=n('price'),platformFee=price*n('platformRate')/100,creatorFee=price*n('creatorRate')/100,paymentFee=price*n('paymentRate')/100;
+ const refundLoss=n('refundRate')/100*n('returnLoss');
+ const productCost=unitCost===null?0:unitCost;
+ const variableCost=productCost+platformFee+n('shipping')+n('packGift')+paymentFee+creatorFee+refundLoss;
+ const contribution=price-variableCost,margin=price>0?contribution/price:0;
+ const breakEvenRoi=margin>0?1/margin:null;
+ const targetGap=margin-n('targetMargin')/100;
+ const targetRoi=targetGap>0?1/targetGap:null;
+ const maxCpc=targetRoi&&price>0?price*(n('cvr')/100)/targetRoi:null;
+ const field=(key,label,suffix='')=><label className="roi-field" key={key}><span>{label}</span><div><input type="number" min="0" step="0.01" value={cfg[key]} onChange={e=>update(key,e.target.value)}/><small>{suffix}</small></div></label>;
+ const moneyValue=v=>'¥'+money(v);
+ return <div className="roi-calculator">
+  <section className="panel">
+   <div className="panel-head"><div><h2>{tr('广告投放测算','광고 집행 시뮬레이션')}</h2><p>{tr('选择平台与产品，自动读取最近已结账月份的金蝶单位销售成本。其他参数可按实际投放条件调整。','플랫폼과 제품을 선택하면 최근 확정월 金蝶 판매원가에서 단위 원가를 자동으로 불러옵니다. 나머지 조건은 실제 광고 집행 조건에 맞게 수정할 수 있습니다.')}</p></div><span className="tag">{tr('测算工具 · 非实际业绩','시뮬레이션 · 실제 실적 아님')}</span></div>
+   <div className="roi-select-grid">
+    <label>{tr('平台','플랫폼')}<select value={platform} onChange={e=>{setPlatform(e.target.value);setProductCode('');}}>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
+    <label>{tr('产品','제품')}<select value={activeCode} onChange={e=>setProductCode(e.target.value)}>{codes.map(c=><option key={c} value={c}>{c} · {productNameFor(c,'',lang)}</option>)}</select></label>
+    <div className="roi-cost-source"><span>{tr('自动读取的单位产品成本','자동 연결된 제품 단위원가')}</span><b>{unitCost===null?'—':moneyValue(unitCost)}</b><small>{costSource?tr('金蝶结账月份：','金蝶 확정월: ')+costSource.month_start:tr('暂无该产品已结账销售成本，请先完成月度金蝶导入。','해당 제품의 확정 원가가 없습니다. 월별 金蝶 자료를 먼저 등록하세요.')}</small></div>
+   </div>
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('单笔订单测算参数','주문 1건 기준 계산 조건')}</h3><p>{tr('平台默认值取自已提供的ROI测算表示例，可直接修改；修改结果保存在当前浏览器。','플랫폼 기본값은 제공한 ROI 계산표의 예시값이며 수정할 수 있습니다. 변경값은 현재 브라우저에 저장됩니다.')}</p></div></div>
+   <div className="roi-fields">
+    {field('price',tr('实收到手价','실수령 판매가'),'元/单')}
+    <label className="roi-field"><span>{tr('商品进货成本','제품 매입 원가')}</span><div><input value={unitCost===null?'':unitCost.toFixed(2)} readOnly/><small>元/单 · 金蝶</small></div></label>
+    {field('platformRate',tr('平台扣点','플랫폼 수수료'),'%')}
+    {field('shipping',tr('发货运费','배송비'),'元/单')}
+    {field('packGift',tr('包装+赠品成本','포장+증정 원가'),'元/单')}
+    {field('paymentRate',tr('支付手续费','결제 수수료'),'%')}
+    {field('refundRate',tr('退款率','환불률'),'%')}
+    {field('returnLoss',tr('退货单损失','반품 1건 손실'),'元/单')}
+    {field('creatorRate',tr('达人佣金','达人 커미션'),'%')}
+    {field('targetMargin',tr('目标净利率','목표 순이익률'),'%')}
+    {field('cvr',tr('转化率','전환율'),'%')}
+   </div>
+   <div className="roi-actions"><button type="button" className="secondary" onClick={()=>setSettings(prev=>({...prev,[platform]:{...defaults[platform]}}))}>{tr('恢复平台默认值','플랫폼 기본값 복원')}</button><span>{tr('平台参数分别保存，切换平台不会互相覆盖。','플랫폼별 설정은 각각 저장되며 플랫폼을 바꿔도 서로 덮어쓰지 않습니다.')}</span></div>
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('测算结果','계산 결과')}</h3><p>{tr('广告ROI按实收到手价口径计算；实际投放后台如采用GMV口径，需先统一口径再比较。','광고 ROI는 실수령가 기준입니다. 광고 플랫폼에서 GMV 기준 ROI를 제공한다면 비교 전에 기준을 통일해야 합니다.')}</p></div></div>
+   <div className="roi-results">
+    <Metric label={tr('单笔变动成本合计','주문당 변동비 합계')} value={moneyValue(variableCost)} hint={tr('含商品成本、平台费用、物流及退款摊销','제품 원가·플랫폼 비용·물류·환불 손실 포함')}/>
+    <Metric label={tr('单笔净贡献','주문당 순기여이익')} value={moneyValue(contribution)} hint={tr('实收价减单笔变动成本','실수령가 - 주문당 변동비')}/>
+    <Metric label={tr('净贡献毛利率','순기여이익률')} value={(margin*100).toFixed(2)+'%'} hint={tr('广告费前的可贡献比例','광고비 차감 전 기여 비율')}/>
+    <Metric label={tr('保本 ROI','손익분기 ROI')} value={breakEvenRoi?breakEvenRoi.toFixed(2):'—'} hint={tr('广告费刚好覆盖净贡献','광고비가 순기여이익을 소진하는 지점')}/>
+    <Metric label={tr('目标 ROI','목표 ROI')} value={targetRoi?targetRoi.toFixed(2):'—'} hint={tr('达到目标净利率所需ROI','목표 순이익률 달성에 필요한 ROI')}/>
+    <Metric label={tr('最高可承受 CPC','허용 가능한 최대 CPC')} value={maxCpc===null?'—':moneyValue(maxCpc)} hint={tr('按当前转化率估算的点击成本上限','현재 전환율 기준 클릭당 광고비 상한')}/>
+   </div>
+   {unitCost===null&&<div className="upload-note"><b>{tr('缺少成本数据','원가 데이터 없음')}</b><span>{tr('当前产品没有可用的金蝶已结账销售成本，暂不能给出可靠的ROI结果。','선택 제품의 金蝶 확정 판매원가가 없어 신뢰할 수 있는 ROI 결과를 계산할 수 없습니다.')}</span></div>}
+   {contribution<=0&&<div className="error">{tr('当前订单净贡献不为正，暂不具备广告投放空间。','현재 주문의 순기여이익이 0 이하이므로 광고 집행 여력이 없습니다.')}</div>}
+   {margin>0&&targetGap<=0&&<div className="upload-note"><b>{tr('目标净利率不可达','목표 순이익률 달성 불가')}</b><span>{tr('当前净贡献率不高于目标净利率，即使不考虑其他限制，也无法达到该目标。','현재 순기여이익률이 목표 순이익률 이하이므로 목표 달성이 불가능합니다.')}</span></div>}
+  </section>
+ </div>;
 }
 
 function Brand(){return <div className="brand"><img className="brand-logo" src="/ciracle-logo.svg" alt="Ciracle 稀拉克儿"/></div>}
