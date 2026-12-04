@@ -271,7 +271,7 @@ function OnlineViewer({supabase,lang,setLang}) {
  const exportExcel=()=>{
   const data=rows.map(r=>({
    [tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,[tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:r.name,[tr('规格','규격')]:r.spec,
-   [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),[tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),[tr('退款后销售收入','환불 후 순매출')]:Number(r.netSales.toFixed(2)),
+   [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),[tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),
    [tr('销售成本','판매원가')]:allCostFinalized?Number(r.salesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(r.giftQty.toFixed(2)),
    [tr('赠送成本','증정 원가')]:allCostFinalized?Number(r.giftCost.toFixed(2)):'—',[tr('总成本','총원가')]:allCostFinalized?Number(r.totalCost.toFixed(2)):'—',
    [tr('成本率','원가율')]:r.costRate===null?'—':Number(r.costRate.toFixed(2))+'%'
@@ -303,14 +303,14 @@ function OnlineViewer({supabase,lang,setLang}) {
     </div>
     {rows.length?<div className="table-wrap"><table className="sales-table"><thead><tr>
      <th>{tr('平台','플랫폼')}</th><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th>
-     <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('退款后销售收入','환불 후 순매출')}</th>
+     <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th><th>{tr('退款金额','환불 금액')}</th>
      <th>{tr('销售成本','판매원가')}</th><th>{tr('赠送数量','증정 수량')}</th><th>{tr('赠送成本','증정 원가')}</th><th>{tr('总成本','총원가')}</th><th>{tr('成本率','원가율')}</th>
     </tr></thead><tbody>{rows.map(r=><tr key={r.platform+'|'+r.code}>
      <td>{platformNames[r.platform]||r.platform}</td><td>{r.code}</td><td>{r.name}</td><td>{r.spec||'—'}</td>
-     <td>{count(r.salesQty)}</td><td>¥{money(r.grossSales)}</td><td>¥{money(r.refundAmount)}</td><td className="strong-cell">¥{money(r.netSales)}</td>
+     <td>{count(r.salesQty)}</td><td>¥{money(r.grossSales)}</td><td>¥{money(r.refundAmount)}</td>
      <td>{allCostFinalized?'¥'+money(r.salesCost):'—'}</td><td>{count(r.giftQty)}</td><td>{allCostFinalized?'¥'+money(r.giftCost):'—'}</td><td>{allCostFinalized?'¥'+money(r.totalCost):'—'}</td>
      <td className="strong-cell">{r.costRate===null?'—':r.costRate.toFixed(2)+'%'}</td>
-    </tr>)}</tbody><tfoot><tr><th colSpan="4">{tr('合计','합계')}</th><th>{count(totals.salesQty)}</th><th>¥{money(totals.grossSales)}</th><th>¥{money(totals.refundAmount)}</th><th>¥{money(totals.netSales)}</th><th>{allCostFinalized?'¥'+money(totals.salesCost):'—'}</th><th>{count(totals.giftQty)}</th><th>{allCostFinalized?'¥'+money(totals.giftCost):'—'}</th><th>{allCostFinalized?'¥'+money(totals.totalCost):'—'}</th><th>{totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'}</th></tr></tfoot></table></div>:<div className="empty-panel compact">{tr('所选期间暂无产品明细。','선택 기간에 제품 명세가 없습니다.')}</div>}
+    </tr>)}</tbody><tfoot><tr><th colSpan="4">{tr('合计','합계')}</th><th>{count(totals.salesQty)}</th><th>¥{money(totals.grossSales)}</th><th>¥{money(totals.refundAmount)}</th><th>{allCostFinalized?'¥'+money(totals.salesCost):'—'}</th><th>{count(totals.giftQty)}</th><th>{allCostFinalized?'¥'+money(totals.giftCost):'—'}</th><th>{allCostFinalized?'¥'+money(totals.totalCost):'—'}</th><th>{totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'}</th></tr></tfoot></table></div>:<div className="empty-panel compact">{tr('所选期间暂无产品明细。','선택 기간에 제품 명세가 없습니다.')}</div>}
    </section>
    {periodStatus==='mixed'&&<div className="upload-note"><b>{tr('结账状态说明','결산 상태 안내')}</b><span>{tr('当前累计期间中，已上传金蝶数据的月份为正式数据；尚未上传金蝶数据的月份仍为平台暂定数据。为避免口径混用，成本金额和成本率在所有月份完成金蝶结账前暂不显示。','현재 누계 기간 중 Kingdee 자료가 업로드된 월은 공식 데이터이고, 아직 업로드되지 않은 월은 플랫폼 잠정 데이터입니다. 기준 혼용을 막기 위해 모든 월의 Kingdee 확정 전까지 원가 금액과 원가율은 표시하지 않습니다.')}</span></div>}
    <p className="online-view-note">{tr('原始平台文件、金蝶文件及每次上传记录均保留；正式数据按月切换，不会因后续平台文件重复上传而被覆盖。','플랫폼 및 Kingdee 원본 파일과 업로드 이력은 모두 보존합니다. 월별 공식 데이터는 이후 플랫폼 파일을 다시 업로드해도 덮어쓰이지 않습니다.')}</p>
