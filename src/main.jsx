@@ -210,6 +210,7 @@ function OnlineViewer({supabase,lang,setLang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
  const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [dailySnapshots,setDailySnapshots]=useState([]),[exportStart,setExportStart]=useState(''),[exportEnd,setExportEnd]=useState('');
  useEffect(()=>{
   let alive=true;
   async function load(){
@@ -217,13 +218,16 @@ function OnlineViewer({supabase,lang,setLang}) {
    const [m,p,g]=await Promise.all([
     supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count,exception_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
     supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,exception_count').order('period_start',{ascending:true}).limit(1200),
-    supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000)
+    supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000),
+    supabase.from('daily_platform_snapshots').select('source_date,platform,payload_json').order('source_date',{ascending:true}).limit(10000)
    ]);
    if(!alive)return;
-   const failed=m.error||p.error||g.error;
+   const failed=m.error||p.error||g.error||d.error;
    if(failed){setError(failed.message||'读取销售数据失败');setLoading(false);return;}
-   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[];
-   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);
+   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[],nextSnapshots=d.data||[];
+   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);setDailySnapshots(nextSnapshots);
+   const latestSnapshotDate=nextSnapshots.map(x=>x.source_date).filter(Boolean).sort().at(-1);
+   if(latestSnapshotDate){const start=new Date(latestSnapshotDate+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-6);setExportStart(start.toISOString().slice(0,10));setExportEnd(latestSnapshotDate);}
    const latest=nextMonths[nextMonths.length-1];
    if(latest){
     const latestYear=latest.period_start.slice(0,4);
@@ -259,28 +263,69 @@ function OnlineViewer({supabase,lang,setLang}) {
  const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30).map(r=>({...r,name:productNameFor(r.code,r.name,lang)}));
  const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
  const availablePlatformCount=ytdPlatforms.length;
+ const exportDetailRows=(()=>{
+  const grouped=new Map();
+  for(const snapshot of dailySnapshots){
+   if(!snapshot.source_date||snapshot.source_date<exportStart||snapshot.source_date>exportEnd)continue;
+   const payload=snapshot.payload_json||{};
+   const month=snapshot.source_date.slice(0,7),platform=snapshot.platform;
+   for(const item of Array.isArray(payload.sales)?payload.sales:[]){
+    const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+    const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+    if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+    const row=grouped.get(key);row.quantity+=Number(item.qty||0);row.salesAmount+=Number(item.amount||0);row.refundAmount+=Number(item.refund||0);
+    if(!row.name&&item.name)row.name=item.name;
+   }
+   for(const item of Array.isArray(payload.gifts)?payload.gifts:[]){
+    const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+    const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+    if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+    const row=grouped.get(key);row.giftQty+=Number(item.qty||0);
+    if(!row.name&&item.name)row.name=item.name;
+   }
+  }
+  return [...grouped.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code)||a.spec.localeCompare(b.spec));
+ })();
+ const exportPlatformSummary=(()=>{
+  const grouped=new Map();
+  for(const row of exportDetailRows){
+   const key=row.month+'|'+row.platform;
+   if(!grouped.has(key))grouped.set(key,{month:row.month,platform:row.platform,quantity:0,salesAmount:0,refundAmount:0,netAmount:0,giftQty:0});
+   const x=grouped.get(key);x.quantity+=row.quantity;x.salesAmount+=row.salesAmount;x.refundAmount+=row.refundAmount;x.netAmount+=row.salesAmount-row.refundAmount;x.giftQty+=row.giftQty;
+  }
+  return [...grouped.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.platform.localeCompare(b.platform));
+ })();
  const exportExcel=()=>{
-  const monthSheet=ytdMonths.map(r=>({
-   [tr('月份','월')]:r.period_start.slice(0,7),[tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),
-   [tr('退款金额','환불 금액')]:Number(r.refund_amount||0),[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),
-   [tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),[tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),
-   [tr('平台数','플랫폼 수')]:Number(r.platform_count||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
+  const detail=exportDetailRows.map(r=>({
+   [tr('月份','월')]:r.month,[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
+   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),
+   [tr('规格','규격')]:r.spec,[tr('销售数量','판매 수량')]:r.quantity,
+   [tr('销售金额（含税）','판매 금액(세금 포함)')]:Number(r.salesAmount.toFixed(2)),
+   [tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),
+   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number((r.salesAmount-r.refundAmount).toFixed(2)),
+   [tr('赠品数量','증정품 수량')]:r.giftQty
   }));
-  const platformSheet=platformRows.filter(r=>r.period_start.slice(0,4)===year&&(!cutoff||r.period_start<=cutoff)).map(r=>({
-   [tr('月份','월')]:r.period_start.slice(0,7),[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
-   [tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),[tr('退款金额','환불 금액')]:Number(r.refund_amount||0),
-   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),[tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),
-   [tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
-  }));
-  const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
-   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),[tr('规格','규격')]:r.spec,[tr('商品销量','상품 판매 수량')]:r.qty,
-   [tr('赠品数量','증정품 수량')]:r.gifts,[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.amount.toFixed(2))
+  const summary=exportPlatformSummary.map(r=>({
+   [tr('月份','월')]:r.month,[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
+   [tr('销售数量','판매 수량')]:r.quantity,[tr('销售金额（含税）','판매 금액(세금 포함)')]:Number(r.salesAmount.toFixed(2)),
+   [tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.netAmount.toFixed(2)),
+   [tr('赠品数量','증정품 수량')]:r.giftQty
   }));
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),tr('月度汇总','월별 요약'));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),tr('平台月度明细','플랫폼 월별 상세'));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),tr('产品累计排名','제품 누계 순위'));
-  XLSX.writeFile(wb,'CIRACLE_'+(lang==='ko'?'온라인매출':'线上销售')+'_'+year+'_'+(cutoff?cutoff.slice(0,7):(lang==='ko'?'연간':'全年'))+'.xlsx');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(detail),tr('平台产品明细','플랫폼 제품 명세'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(summary),tr('平台汇总','플랫폼 요약'));
+  for(const platform of ['tmall','jd','xhs','douyin']){
+   const rows=exportDetailRows.filter(r=>r.platform===platform).map(r=>({
+    [tr('月份','월')]:r.month,[tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),
+    [tr('规格','규격')]:r.spec,[tr('销售数量','판매 수량')]:r.quantity,
+    [tr('销售金额（含税）','판매 금액(세금 포함)')]:Number(r.salesAmount.toFixed(2)),
+    [tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),
+    [tr('销售净额（含税）','순매출액(세금 포함)')]:Number((r.salesAmount-r.refundAmount).toFixed(2)),
+    [tr('赠品数量','증정품 수량')]:r.giftQty
+   }));
+   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),platformNames[platform]);
+  }
+  XLSX.writeFile(wb,'CIRACLE_平台产品明细_'+(exportStart||'')+'_'+(exportEnd||'')+'.xlsx');
  };
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
@@ -300,16 +345,25 @@ function OnlineViewer({supabase,lang,setLang}) {
     <Metric label={tr("年度累计赠品数量","연간 누계 증정품 수량")} value={count(ytd.gifts)} hint={tr("赠品与付费销售分开统计","증정품과 유상 판매 별도 집계")}/>
     <Metric label={tr("所选月份销售净额","선택 월 순매출액")} value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):tr('当前选择全年累计','현재 연간 누계 선택')}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>{year}{tr('年 月度销售趋势（含税）','년 월별 매출 추이(세금 포함)')}</h2><p>{tr('销售净额 = 商品销售额 − 退款金额；特殊处理记录包含非商品排除、结算调整及未匹配记录','순매출액 = 상품 매출액 − 환불 금액. 규칙 처리 기록에는 비상품 제외, 정산 조정 및 미매핑 기록이 포함됩니다.')}</p></div><span className="tag">{ytdMonths.length}{tr('个月','개월')}</span></div>
-    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td><td>{Number(r.exception_count||0)?count(r.exception_count):'—'}</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
+   <section className="panel"><div className="panel-head"><div><h2>{year}{tr('年 月度销售趋势（含税）','년 월별 매출 추이(세금 포함)')}</h2><p>{tr('销售净额 = 商品销售额 − 退款金额；赠品数量单独统计','순매출액 = 상품 매출액 − 환불 금액. 증정 수량은 별도 집계합니다.')}</p></div><span className="tag">{ytdMonths.length}{tr('个月','개월')}</span></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{tr('平台表现','플랫폼 실적')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('含税销售净额；平台之间不重复合并金蝶销售收入','세금 포함 순매출액. 플랫폼 매출은 Kingdee 회사 매출에 중복 합산하지 않습니다.')}</p></div><span className="tag">{availablePlatformCount}/4{tr('个平台','개 플랫폼')}</span></div>
-    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无平台明细','플랫폼 상세 데이터가 없습니다.')}</div>}
+    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无平台明细','플랫폼 상세 데이터가 없습니다.')}</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{tr('产品销售排名','제품 판매 순위')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('截止','기준')}{cutoff?cutoff.slice(0,7):tr('全年','연간')} · {tr('按销售净额排序 · 退款冲减 · 赠品单列','순매출액 순 정렬 · 환불 차감 · 증정품 별도 표시')}</p></div><span className="tag">{tr('前30项','상위 30개')}</span></div>
     {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('销售净额','순매출액')}</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{productNameFor(r.code,r.name,lang)}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无产品明细','제품 상세 데이터가 없습니다.')}</div>}
    </section>
-   <p className="online-view-note">{tr('金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。规则处理记录包括按既定规则排除的非商品订单、非商品调整及未匹配记录，不等同于错误数量；未覆盖的日期也不会自动视为零销售。','금액은 모두 세금 포함 기준입니다. 온라인 플랫폼 데이터는 채널 운영 분석용이며 Kingdee 회사 매출에 합산하지 않습니다. 규칙 처리 기록에는 기존 규칙에 따른 비상품 주문 제외, 비상품 조정 및 미매핑 기록이 포함되며 오류 건수와 동일하지 않습니다. 데이터가 없는 날짜를 자동으로 매출 0으로 처리하지 않습니다.')}</p>
+   <section className="panel">
+    <div className="panel-head"><div><h2>{tr('平台产品明细下载','플랫폼별 제품 명세 다운로드')}</h2><p>{tr('按上传日期范围汇总四个平台的产品销售、退款与赠品；可下载总表及各平台独立工作表','업로드한 날짜 범위의 4개 플랫폼 제품 판매·환불·증정을 집계합니다. 통합 명세와 플랫폼별 시트를 함께 다운로드합니다.')}</p></div><span className="tag">{exportDetailRows.length}{tr('条产品明细','개 제품 명세')}</span></div>
+    <div className="finance-month-tools">
+     <label>{tr('开始日期','시작일')}<input type="date" value={exportStart} onChange={e=>setExportStart(e.target.value)}/></label>
+     <label>{tr('结束日期','종료일')}<input type="date" value={exportEnd} onChange={e=>setExportEnd(e.target.value)}/></label>
+     <button type="button" onClick={exportExcel} disabled={loading||!exportDetailRows.length||!exportStart||!exportEnd||exportStart>exportEnd}>{tr('下载平台明细 Excel','플랫폼 명세 Excel 다운로드')}</button>
+    </div>
+    <div className="upload-note"><b>{tr('导出内容','내보내기 항목')}</b><span>{tr('包含月份、平台、产品编码、产品名称、规格、销售数量、销售金额、退款金额、销售净额及赠品数量。工作簿含总明细、平台汇总和天猫/京东/小红书/抖音四个平台独立工作表。金额为含税口径。','월, 플랫폼, 품목코드, 제품명, 규격, 판매수량, 매출액, 환불액, 순매출액, 증정수량을 포함합니다. 통합 명세·플랫폼 요약·天猫/京东/小红书/抖音 개별 시트로 구성되며 금액은 세금 포함 기준입니다.')}</span></div>
+   </section>
+   <p className="online-view-note">{tr('平台数据是按当前有效日快照汇总；同一平台同一日期重复上传会替换原快照，不重复累加。月末金蝶销售明细应通过现有金蝶销售明细表上传入口导入，经营总览以金蝶数据为准，避免与平台明细重复计算。','플랫폼 데이터는 현재 유효한 일별 스냅샷을 기준으로 집계하며, 동일 플랫폼·동일 날짜 재업로드 시 기존 스냅샷을 대체해 중복 합산하지 않습니다. 월말 金蝶 판매명세는 기존 金蝶销售明细表 업로드 메뉴로 가져오고, 경영 종합 매출은 金蝶 데이터를 기준으로 집계해 플랫폼 명세와 중복 계산하지 않습니다.')}</p>
   </>}
  </main>;
 }
