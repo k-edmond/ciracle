@@ -283,11 +283,11 @@ function OnlineViewer({supabase,lang,setLang}) {
  }).sort((a,b)=>a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code));
  const displayRows=selectedPlatform==='all'?rows:rows.filter(r=>r.platform===selectedPlatform);
  const totals=displayRows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.officialSalesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.officialGiftCost,totalCost:a.totalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0,officialNetSales:0});
- const hasCostBasis=officialCount>0;
+ const hasCostBasis=displayRows.some(r=>r.officialMonths>0);
  const totalCostRate=hasCostBasis&&totals.officialNetSales!==0?totals.totalCost/totals.officialNetSales*100:null;
  const costBasisLabel=selectedMonth? (officialSet.has(selectedMonth)?tr('当月金蝶正式成本','당월 Kingdee 확정 원가'):tr('参考上一个已结账月','직전 확정월 참고')) : tr('仅统计已结账月份','확정 완료 월만 반영');
  const platformGroups=[...new Set(displayRows.map(r=>r.platform))];
- const refundReferenceRows=platformProducts.filter(r=>selectedMonths.includes(r.month_start)&&Number(r.refund_amount||0)>0);
+ const refundReferenceRows=platformProducts.filter(r=>selectedMonths.includes(r.month_start)&&(selectedPlatform==='all'||r.platform===selectedPlatform)&&Number(r.refund_amount||0)>0);
  const refundReferenceByPlatform=['tmall','jd','douyin','xhs'].map(platform=>{const items=refundReferenceRows.filter(r=>r.platform===platform);return {platform,amount:items.reduce((a,r)=>a+Number(r.refund_amount||0),0),recordCount:items.length};}).filter(x=>x.amount>0||x.recordCount>0);
  const refundReferenceTotal=refundReferenceByPlatform.reduce((a,r)=>({amount:a.amount+r.amount,recordCount:a.recordCount+r.recordCount}),{amount:0,recordCount:0});
  const platformTotals=platformGroups.map(platform=>{
@@ -310,13 +310,13 @@ function OnlineViewer({supabase,lang,setLang}) {
    const items=displayRows.filter(r=>r.platform===platform);
    for(const r of items)data.push({
     [tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,[tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:r.name,[tr('规格','규격')]:r.spec,
-    [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),[tr('退款金额','환불 금액')]:Number(r.refundAmount.toFixed(2)),
+    [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),
     [tr('销售成本','판매원가')]:r.officialMonths?Number(r.officialSalesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(r.giftQty.toFixed(2)),
     [tr('赠送成本','증정 원가')]:r.officialMonths?Number(r.officialGiftCost.toFixed(2)):'—',[tr('总成本','총원가')]:r.officialMonths?Number(r.officialTotalCost.toFixed(2)):'—',
     [tr('成本率','원가율')]:r.costRate!==null?Number(r.costRate.toFixed(2))+'%':r.referenceRate!==null?Number(r.referenceRate.toFixed(2))+'% ('+tr('上月参考','전월 참고')+')':'—'
    });
    const subtotal=platformTotals.find(x=>x.platform===platform);
-   if(subtotal)data.push({[tr('平台','플랫폼')]:platformNames[platform]||platform,[tr('产品编码','제품 코드')]:tr('平台合计','플랫폼 합계'),[tr('销售数量','판매 수량')]:Number(subtotal.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(subtotal.grossSales.toFixed(2)),[tr('退款金额','환불 금액')]:Number(subtotal.refundAmount.toFixed(2)),[tr('销售成本','판매원가')]:subtotal.hasOfficialCost?Number(subtotal.officialSalesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(subtotal.officialGiftQty.toFixed(2)),[tr('赠送成本','증정 원가')]:subtotal.hasOfficialCost?Number(subtotal.officialGiftCost.toFixed(2)):'—',[tr('总成本','총원가')]:subtotal.hasOfficialCost?Number(subtotal.officialTotalCost.toFixed(2)):'—',[tr('成本率','원가율')]:subtotal.costRate!==null?subtotal.costRate.toFixed(2)+'%':subtotal.referenceRate!==null?subtotal.referenceRate.toFixed(2)+'% ('+tr('上月参考','전월 참고')+')':'—'});
+   if(subtotal)data.push({[tr('平台','플랫폼')]:platformNames[platform]||platform,[tr('产品编码','제품 코드')]:tr('平台合计','플랫폼 합계'),[tr('销售数量','판매 수량')]:Number(subtotal.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(subtotal.grossSales.toFixed(2)),[tr('销售成本','판매원가')]:subtotal.hasOfficialCost?Number(subtotal.officialSalesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(subtotal.officialGiftQty.toFixed(2)),[tr('赠送成本','증정 원가')]:subtotal.hasOfficialCost?Number(subtotal.officialGiftCost.toFixed(2)):'—',[tr('总成本','총원가')]:subtotal.hasOfficialCost?Number(subtotal.officialTotalCost.toFixed(2)):'—',[tr('成本率','원가율')]:subtotal.costRate!==null?subtotal.costRate.toFixed(2)+'%':subtotal.referenceRate!==null?subtotal.referenceRate.toFixed(2)+'% ('+tr('上月参考','전월 참고')+')':'—'});
   }
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),tr('产品月度明细','제품 월간 명세'));
   XLSX.writeFile(wb,'CIRACLE_'+(selectedMonth||year+'-YTD')+'_产品经营明细.xlsx');
@@ -345,7 +345,7 @@ function OnlineViewer({supabase,lang,setLang}) {
      <Metric label={tr('总成本','총원가')} value={hasCostBasis?'¥'+money(totals.totalCost):'—'} hint={hasCostBasis?costBasisLabel:tr('暂无已结账月份成本','확정 완료 월 원가 없음')}/>
      <Metric label={tr('综合成本率','종합 원가율')} value={totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'} hint={hasCostBasis?tr('总成本 ÷ 已结账月份退款后销售收入','총원가 ÷ 확정월 환불 후 순매출'):tr('未结账月份不纳入成本率','미확정 월은 원가율 계산 제외')}/>
     </div>
-    {rows.length?<div className="table-wrap"><table className="sales-table online-product-table"><thead><tr>
+    {displayRows.length?<div className="table-wrap"><table className="sales-table online-product-table"><thead><tr>
      <th>{tr('平台','플랫폼')}</th><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th>
      <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th>
      <th>{tr('销售成本','판매원가')}</th><th>{tr('赠送数量','증정 수량')}</th><th>{tr('赠送成本','증정 원가')}</th><th>{tr('总成本','총원가')}</th><th>{tr('成本率','원가율')}</th>
