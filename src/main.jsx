@@ -647,12 +647,12 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
      const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','official_statement').like('source_row_ref','official_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
      if(supersedeError)throw supersedeError;
     }
-    await supabase.from('import_batches').update({status:'processed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按借方减贷方归属该期；本年累计发生额另存为年初至该期的累计参考，不重复计入月度损益。'}}).eq('id',batch.id);
+    await supabase.from('import_batches').update({status:'committed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按借方减贷方归属该期；本年累计发生额另存为年初至该期的累计参考，不重复计入月度损益。'}}).eq('id',batch.id);
     setMessage('已归档并解析科目余额表：自动识别会计期间 '+parsed.period+'，提取 '+financeItems.length+' 条科目数据。');
    }else{
     const parsed=managementParsed;
     if(docType==='inventory_balance'){
-     await supabase.from('import_batches').update({status:'processed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,detected_period_start:detectedStart,detected_period_end:detectedEnd,issues:parsed.issues,note:detectedStart?'库存快照期间由原始日期字段识别。':'未发现库存日期字段，已归档但不强行归属月份。'}}).eq('id',batch.id);
+     await supabase.from('import_batches').update({status:'committed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,detected_period_start:detectedStart,detected_period_end:detectedEnd,issues:parsed.issues,note:detectedStart?'库存快照期间由原始日期字段识别。':'未发现库存日期字段，已归档但不强行归属月份。'}}).eq('id',batch.id);
      setMessage('已归档商品库存余额表。'+(detectedStart?'原始数据识别期间：'+periodLabel+'。':'原始数据未提供可识别的库存日期，暂不归属月份。')+'库存余额不会直接计入当月损益。');
     }else{
      if(!parsed.items.length)throw new Error('原始文件已归档，但未能从销售日期/单据日期识别有效经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
@@ -670,7 +670,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
       await supabase.from('source_files').update({reporting_period_start:firstMonth,reporting_period_end:lastEnd}).eq('id',source.id);
       await supabase.from('import_batches').update({period_start:firstMonth,period_end:lastEnd}).eq('id',batch.id);
      }
-     await supabase.from('import_batches').update({status:'processed',accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'internal_finance_parsed',document_type:docType,detected_months:parsed.months,parsed_items:financeItems.length,issues:parsed.issues,note:'按原始单据日期自动归属；不使用手动月份。'}}).eq('id',batch.id);
+     await supabase.from('import_batches').update({status:'committed',accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'internal_finance_parsed',document_type:docType,detected_months:parsed.months,parsed_items:financeItems.length,issues:parsed.issues,note:'按原始单据日期自动归属；不使用手动月份。'}}).eq('id',batch.id);
      setMessage('已解析并归档内部经营资料：'+types[docType]+'。自动识别月份：'+parsed.months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条经营明细。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):''));
     }
    }
@@ -781,7 +781,7 @@ function FinanceDashboard({supabase,session,membership}) {
     parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);sourceType=docType==='manual_pnl'?'manual_statement':'raw_data';
    }
    if(docType==='inventory_balance'){
-    if(batch?.id)await supabase.from('import_batches').update({status:'processed',validation_report:{stage:'archived_non_pnl_source',document_type:docType,period_month:period,issues:parsed.issues,note:'库存余额仅作为成本核对依据，不直接计入损益。'}}).eq('id',batch.id);
+    if(batch?.id)await supabase.from('import_batches').update({status:'committed',validation_report:{stage:'archived_non_pnl_source',document_type:docType,period_month:period,issues:parsed.issues,note:'库存余额仅作为成本核对依据，不直接计入损益。'}}).eq('id',batch.id);
     await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
     setNotice('库存余额表已重新检查并保留为资产存量参考，未计入损益。');
     await load();return;
@@ -803,7 +803,7 @@ function FinanceDashboard({supabase,session,membership}) {
    const firstMonth=months[0],lastMonth=months[months.length-1];
    const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
    await supabase.from('source_files').update({status:'processed',reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
-   if(batch?.id)await supabase.from('import_batches').update({status:'processed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues||[]}}).eq('id',batch.id);
+   if(batch?.id)await supabase.from('import_batches').update({status:'committed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues||[]}}).eq('id',batch.id);
    setNotice('重新解析完成：'+source.file_name+'；归属月份 '+months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条记录。');
    await load();
   }catch(ex){setError('重新解析失败：'+(ex.message||'请检查原始文件及权限。'));}
