@@ -210,23 +210,23 @@ function OnlineViewer({supabase,lang,setLang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
  const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
- const [dailySnapshots,setDailySnapshots]=useState([]),[exportStart,setExportStart]=useState(''),[exportEnd,setExportEnd]=useState('');
+ const [dailySnapshots,setDailySnapshots]=useState([]),[exportStart,setExportStart]=useState(''),[exportEnd,setExportEnd]=useState(''),[exportLoading,setExportLoading]=useState(false);
  useEffect(()=>{
   let alive=true;
   async function load(){
    setLoading(true);setError('');
-   const [m,p,g,d]=await Promise.all([
+   const [m,p,g,lastSnapshot]=await Promise.all([
     supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
     supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty').order('period_start',{ascending:true}).limit(1200),
     supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000),
-    supabase.from('daily_platform_snapshots').select('source_date,platform,payload_json').order('source_date',{ascending:true}).limit(10000)
+    supabase.from('daily_platform_snapshots').select('source_date').order('source_date',{ascending:false}).limit(1).maybeSingle()
    ]);
    if(!alive)return;
-   const failed=m.error||p.error||g.error||d.error;
+   const failed=m.error||p.error||g.error||lastSnapshot.error;
    if(failed){setError(failed.message||'读取销售数据失败');setLoading(false);return;}
-   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[],nextSnapshots=d.data||[];
-   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);setDailySnapshots(nextSnapshots);
-   const latestSnapshotDate=nextSnapshots.map(x=>x.source_date).filter(Boolean).sort().at(-1);
+   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[];
+   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);
+   const latestSnapshotDate=lastSnapshot.data?.source_date;
    if(latestSnapshotDate){const start=new Date(latestSnapshotDate+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-6);setExportStart(start.toISOString().slice(0,10));setExportEnd(latestSnapshotDate);}
    const latest=nextMonths[nextMonths.length-1];
    if(latest){
@@ -239,6 +239,27 @@ function OnlineViewer({supabase,lang,setLang}) {
   load();
   return ()=>{alive=false;};
  },[supabase]);
+ useEffect(()=>{
+  let alive=true;
+  async function loadExportSnapshots(){
+   if(!exportStart||!exportEnd||exportStart>exportEnd){setDailySnapshots([]);setExportLoading(false);return;}
+   setExportLoading(true);
+   try{
+    const rows=[];const pageSize=500;let offset=0;
+    while(true){
+     const {data,error}=await supabase.from('daily_platform_snapshots').select('source_date,platform,payload_json').gte('source_date',exportStart).lte('source_date',exportEnd).order('source_date',{ascending:true}).range(offset,offset+pageSize-1);
+     if(error)throw error;
+     rows.push(...(data||[]));
+     if(!data||data.length<pageSize)break;
+     offset+=pageSize;
+    }
+    if(alive){setDailySnapshots(rows);setError('');}
+   }catch(ex){if(alive){setDailySnapshots([]);setError('平台明细读取失败：'+(ex.message||String(ex)));}}
+   finally{if(alive)setExportLoading(false);}
+  }
+  loadExportSnapshots();
+  return ()=>{alive=false;};
+ },[supabase,exportStart,exportEnd]);
  const years=[...new Set(months.map(x=>x.period_start.slice(0,4)))].sort();
  const yearMonths=months.filter(x=>x.period_start.slice(0,4)===year);
  const cutoff=selectedMonth||yearMonths[yearMonths.length-1]?.period_start||'';
@@ -359,7 +380,7 @@ function OnlineViewer({supabase,lang,setLang}) {
     <div className="finance-month-tools">
      <label>{tr('开始日期','시작일')}<input type="date" value={exportStart} onChange={e=>setExportStart(e.target.value)}/></label>
      <label>{tr('结束日期','종료일')}<input type="date" value={exportEnd} onChange={e=>setExportEnd(e.target.value)}/></label>
-     <button type="button" onClick={exportExcel} disabled={loading||!exportDetailRows.length||!exportStart||!exportEnd||exportStart>exportEnd}>{tr('下载平台明细 Excel','플랫폼 명세 Excel 다운로드')}</button>
+     <button type="button" onClick={exportExcel} disabled={loading||exportLoading||!exportDetailRows.length||!exportStart||!exportEnd||exportStart>exportEnd}>{exportLoading?tr('正在汇总…','집계 중…'):tr('下载平台明细 Excel','플랫폼 명세 Excel 다운로드')}</button>
     </div>
     <div className="upload-note"><b>{tr('导出内容','내보내기 항목')}</b><span>{tr('包含月份、平台、产品编码、产品名称、规格、销售数量、销售金额、退款金额、销售净额及赠品数量。工作簿含总明细、平台汇总和天猫/京东/小红书/抖音四个平台独立工作表。金额为含税口径。','월, 플랫폼, 품목코드, 제품명, 규격, 판매수량, 매출액, 환불액, 순매출액, 증정수량을 포함합니다. 통합 명세·플랫폼 요약·天猫/京东/小红书/抖音 개별 시트로 구성되며 금액은 세금 포함 기준입니다.')}</span></div>
    </section>
