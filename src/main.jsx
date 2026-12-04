@@ -964,7 +964,7 @@ function ExecutiveDashboard({supabase,lang}) {
  const maxTrend=Math.max(1,...trend.map(x=>x.amount)),maxProduct=Math.max(1,...topProducts.map(x=>x.amount)),maxCustomer=Math.max(1,...topCustomers.map(x=>x.amount)),maxChannel=Math.max(1,...channels.map(x=>x.amount));
  const profitByCustomer=new Map();
  for(const r of pRows){const p=profitByCustomer.get(r.customer)||{revenue:0,cost:0,gross:0};p.revenue+=r.revenue;p.cost+=r.cost;p.gross+=r.gross||r.revenue-r.cost;profitByCustomer.set(r.customer,p);}
- for(const customer of customerMap.values()){const p=profitByCustomer.get(customer.name);customer.profitRevenue=p?.revenue??null;customer.cost=p?.cost??null;customer.gross=p?.gross??null;customer.margin=p&&p.revenue?p.gross/p.revenue*100:null;customer.costCoverage=!!p&&p.revenue>0;}
+ for(const customer of customerMap.values()){const p=profitByCustomer.get(customer.name);customer.profitRevenue=p?.revenue??null;customer.cost=p?.cost??null;customer.gross=p?.gross??null;customer.margin=p&&p.revenue?p.gross/p.revenue*100:null;customer.costCoverage=!!p;}
  const uniqueCustomers=customerMap.size;
  const fmtPct=x=>x===null?'—':x.toFixed(1)+'%';
  const bar=(value,max)=>Math.max(2,Math.min(100,value/max*100));
