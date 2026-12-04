@@ -1430,12 +1430,12 @@ function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
  const n=key=>Number(cfg[key]||0);
  const price=n('price'),platformFee=price*n('platformRate')/100,creatorFee=price*n('creatorRate')/100,paymentFee=price*n('paymentRate')/100;
  const refundLoss=n('refundRate')/100*n('returnLoss');
- const productCost=unitCost===null?0:unitCost;
- const variableCost=productCost+platformFee+n('shipping')+n('packGift')+paymentFee+creatorFee+refundLoss;
- const contribution=price-variableCost,margin=price>0?contribution/price:0;
- const breakEvenRoi=margin>0?1/margin:null;
- const targetGap=margin-n('targetMargin')/100;
- const targetRoi=targetGap>0?1/targetGap:null;
+ const productCost=unitCost===null?0:unitCost,hasCost=unitCost!==null;
+ const variableCost=hasCost?productCost+platformFee+n('shipping')+n('packGift')+paymentFee+creatorFee+refundLoss:null;
+ const contribution=hasCost?price-variableCost:null,margin=hasCost&&price>0?contribution/price:null;
+ const breakEvenRoi=margin!==null&&margin>0?1/margin:null;
+ const targetGap=margin===null?null:margin-n('targetMargin')/100;
+ const targetRoi=targetGap!==null&&targetGap>0?1/targetGap:null;
  const maxCpc=targetRoi&&price>0?price*(n('cvr')/100)/targetRoi:null;
  const field=(key,label,suffix='')=><label className="roi-field" key={key}><span>{label}</span><div><input type="number" min="0" step="0.01" value={cfg[key]} onChange={e=>update(key,e.target.value)}/><small>{suffix}</small></div></label>;
  const moneyValue=v=>'¥'+money(v);
@@ -1468,16 +1468,16 @@ function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
   <section className="panel">
    <div className="panel-head"><div><h3>{tr('测算结果','계산 결과')}</h3><p>{tr('广告ROI按实收到手价口径计算；实际投放后台如采用GMV口径，需先统一口径再比较。','광고 ROI는 실수령가 기준입니다. 광고 플랫폼에서 GMV 기준 ROI를 제공한다면 비교 전에 기준을 통일해야 합니다.')}</p></div></div>
    <div className="roi-results">
-    <Metric label={tr('单笔变动成本合计','주문당 변동비 합계')} value={moneyValue(variableCost)} hint={tr('含商品成本、平台费用、物流及退款摊销','제품 원가·플랫폼 비용·물류·환불 손실 포함')}/>
-    <Metric label={tr('单笔净贡献','주문당 순기여이익')} value={moneyValue(contribution)} hint={tr('实收价减单笔变动成本','실수령가 - 주문당 변동비')}/>
-    <Metric label={tr('净贡献毛利率','순기여이익률')} value={(margin*100).toFixed(2)+'%'} hint={tr('广告费前的可贡献比例','광고비 차감 전 기여 비율')}/>
+    <Metric label={tr('单笔变动成本合计','주문당 변동비 합계')} value={variableCost===null?'—':moneyValue(variableCost)} hint={tr('含商品成本、平台费用、物流及退款摊销','제품 원가·플랫폼 비용·물류·환불 손실 포함')}/>
+    <Metric label={tr('单笔净贡献','주문당 순기여이익')} value={contribution===null?'—':moneyValue(contribution)} hint={tr('实收价减单笔变动成本','실수령가 - 주문당 변동비')}/>
+    <Metric label={tr('净贡献毛利率','순기여이익률')} value={margin===null?'—':(margin*100).toFixed(2)+'%'} hint={tr('广告费前的可贡献比例','광고비 차감 전 기여 비율')}/>
     <Metric label={tr('保本 ROI','손익분기 ROI')} value={breakEvenRoi?breakEvenRoi.toFixed(2):'—'} hint={tr('广告费刚好覆盖净贡献','광고비가 순기여이익을 소진하는 지점')}/>
     <Metric label={tr('目标 ROI','목표 ROI')} value={targetRoi?targetRoi.toFixed(2):'—'} hint={tr('达到目标净利率所需ROI','목표 순이익률 달성에 필요한 ROI')}/>
     <Metric label={tr('最高可承受 CPC','허용 가능한 최대 CPC')} value={maxCpc===null?'—':moneyValue(maxCpc)} hint={tr('按当前转化率估算的点击成本上限','현재 전환율 기준 클릭당 광고비 상한')}/>
    </div>
    {unitCost===null&&<div className="upload-note"><b>{tr('缺少成本数据','원가 데이터 없음')}</b><span>{tr('当前产品没有可用的金蝶已结账销售成本，暂不能给出可靠的ROI结果。','선택 제품의 金蝶 확정 판매원가가 없어 신뢰할 수 있는 ROI 결과를 계산할 수 없습니다.')}</span></div>}
-   {contribution<=0&&<div className="error">{tr('当前订单净贡献不为正，暂不具备广告投放空间。','현재 주문의 순기여이익이 0 이하이므로 광고 집행 여력이 없습니다.')}</div>}
-   {margin>0&&targetGap<=0&&<div className="upload-note"><b>{tr('目标净利率不可达','목표 순이익률 달성 불가')}</b><span>{tr('当前净贡献率不高于目标净利率，即使不考虑其他限制，也无法达到该目标。','현재 순기여이익률이 목표 순이익률 이하이므로 목표 달성이 불가능합니다.')}</span></div>}
+   {contribution!==null&&contribution<=0&&<div className="error">{tr('当前订单净贡献不为正，暂不具备广告投放空间。','현재 주문의 순기여이익이 0 이하이므로 광고 집행 여력이 없습니다.')}</div>}
+   {margin!==null&&margin>0&&targetGap!==null&&targetGap<=0&&<div className="upload-note"><b>{tr('目标净利率不可达','목표 순이익률 달성 불가')}</b><span>{tr('当前净贡献率不高于目标净利率，即使不考虑其他限制，也无法达到该目标。','현재 순기여이익률이 목표 순이익률 이하이므로 목표 달성이 불가능합니다.')}</span></div>}
   </section>
  </div>;
 }
