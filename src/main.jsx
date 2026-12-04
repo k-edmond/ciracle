@@ -942,7 +942,16 @@ function ExecutiveDashboard({supabase,lang}) {
    const {data:batches,error:batchError}=chosen.length?await supabase.from('import_batches').select('id,source_file_id,status').in('source_file_id',chosen.map(x=>x.id)): {data:[],error:null};
    if(batchError){setError(batchError.message);setLoading(false);return;}
    const batchIds=(batches||[]).map(x=>x.id);
-   const {data:raw,error:rawError}=batchIds.length?await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('batch_id',{ascending:true}).order('source_row_number',{ascending:true}).limit(30000):{data:[],error:null};
+   let raw=[],rawError=null;
+   if(batchIds.length){
+    const pageSize=1000;
+    for(let offset=0;offset<30000;offset+=pageSize){
+     const page=await supabase.from('raw_records').select('batch_id,source_row_number,raw_payload').in('batch_id',batchIds).order('batch_id',{ascending:true}).order('source_row_number',{ascending:true}).range(offset,offset+pageSize-1);
+     if(page.error){rawError=page.error;break;}
+     raw.push(...(page.data||[]));
+     if(!page.data||page.data.length<pageSize)break;
+    }
+   }
    if(rawError){setError(rawError.message);setLoading(false);return;}
    const fileByBatch=new Map((batches||[]).map(b=>[b.id,chosen.find(f=>f.id===b.source_file_id)]));
    const number=v=>{const n=Number(String(v??'').replace(/,/g,'').replace(/[¥￥]/g,'').trim());return Number.isFinite(n)?n:0;};
