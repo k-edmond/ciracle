@@ -215,9 +215,9 @@ function OnlineViewer({supabase,lang,setLang}) {
   let alive=true;
   async function load(){
    setLoading(true);setError('');
-   const [m,p,g]=await Promise.all([
-    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count,exception_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
-    supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,exception_count').order('period_start',{ascending:true}).limit(1200),
+   const [m,p,g,d]=await Promise.all([
+    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
+    supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty').order('period_start',{ascending:true}).limit(1200),
     supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000),
     supabase.from('daily_platform_snapshots').select('source_date,platform,payload_json').order('source_date',{ascending:true}).limit(10000)
    ]);
@@ -245,12 +245,12 @@ function OnlineViewer({supabase,lang,setLang}) {
  const ytdMonths=yearMonths.filter(x=>!cutoff||x.period_start<=cutoff);
  const selected=months.find(x=>x.period_start===selectedMonth)||null;
  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
- const ytd={gross:sum(ytdMonths,'gross_amount'),refunds:sum(ytdMonths,'refund_amount'),net:sum(ytdMonths,'net_amount'),qty:sum(ytdMonths,'sales_qty'),gifts:sum(ytdMonths,'gift_qty'),exceptions:sum(ytdMonths,'exception_count')};
+ const ytd={gross:sum(ytdMonths,'gross_amount'),refunds:sum(ytdMonths,'refund_amount'),net:sum(ytdMonths,'net_amount'),qty:sum(ytdMonths,'sales_qty'),gifts:sum(ytdMonths,'gift_qty')};
  const currentPlatforms=platformRows.filter(x=>x.period_start===selectedMonth);
  const ytdPlatformMap={};
  for(const r of platformRows.filter(x=>x.period_start.slice(0,4)===year&&(!cutoff||x.period_start<=cutoff))){
-  if(!ytdPlatformMap[r.platform])ytdPlatformMap[r.platform]={platform:r.platform,gross:0,refunds:0,net:0,qty:0,gifts:0,exceptions:0};
-  const x=ytdPlatformMap[r.platform];x.gross+=Number(r.gross_amount||0);x.refunds+=Number(r.refund_amount||0);x.net+=Number(r.net_amount||0);x.qty+=Number(r.sales_qty||0);x.gifts+=Number(r.gift_qty||0);x.exceptions+=Number(r.exception_count||0);
+  if(!ytdPlatformMap[r.platform])ytdPlatformMap[r.platform]={platform:r.platform,gross:0,refunds:0,net:0,qty:0,gifts:0};
+  const x=ytdPlatformMap[r.platform];x.gross+=Number(r.gross_amount||0);x.refunds+=Number(r.refund_amount||0);x.net+=Number(r.net_amount||0);x.qty+=Number(r.sales_qty||0);x.gifts+=Number(r.gift_qty||0);
  }
  const ytdPlatforms=Object.values(ytdPlatformMap).sort((a,b)=>b.net-a.net);
  const productMap={};
@@ -346,7 +346,7 @@ function OnlineViewer({supabase,lang,setLang}) {
     <Metric label={tr("所选月份销售净额","선택 월 순매출액")} value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):tr('当前选择全年累计','현재 연간 누계 선택')}/>
    </div>
    <section className="panel"><div className="panel-head"><div><h2>{year}{tr('年 月度销售趋势（含税）','년 월별 매출 추이(세금 포함)')}</h2><p>{tr('销售净额 = 商品销售额 − 退款金额；赠品数量单独统计','순매출액 = 상품 매출액 − 환불 금액. 증정 수량은 별도 집계합니다.')}</p></div><span className="tag">{ytdMonths.length}{tr('个月','개월')}</span></div>
-    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th></tr></tfoot></table></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{tr('平台表现','플랫폼 실적')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('含税销售净额；平台之间不重复合并金蝶销售收入','세금 포함 순매출액. 플랫폼 매출은 Kingdee 회사 매출에 중복 합산하지 않습니다.')}</p></div><span className="tag">{availablePlatformCount}/4{tr('个平台','개 플랫폼')}</span></div>
     {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无平台明细','플랫폼 상세 데이터가 없습니다.')}</div>}
