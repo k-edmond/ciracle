@@ -396,6 +396,12 @@ function UploadPanel({supabase,session,membership}) {
       const overrides=buildMappingOverrides(mappings||[]);
       const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
       if(!result.ok)throw new Error(result.error||'无法解析原始文件。');
+      let existingSnapshotCount=0;
+      if(result.period_start&&result.period_end){
+        const {count,error:overlapError}=await supabase.from('daily_platform_snapshots').select('snapshot_key',{count:'exact',head:true}).eq('platform',batch.source_platform).gte('source_date',result.period_start).lte('source_date',result.period_end);
+        if(overlapError)throw overlapError;
+        existingSnapshotCount=count||0;
+      }
       let comparison=null;
       const start=result.period_start,end=result.period_end;
       if(start&&end&&start.slice(0,7)===end.slice(0,7)){
@@ -418,18 +424,46 @@ function UploadPanel({supabase,session,membership}) {
           }
         }
       }
-      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
+      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,existingSnapshotCount,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
     }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 分析失败: '+(ex.message||String(ex)));}
     finally{setPreviewBusy('');}
+  }
+  function downloadPreviewExcel(){
+    if(!preview?.result?.dailySnapshots?.length)return;
+    const grouped=new Map();
+    for(const day of preview.result.dailySnapshots){
+      const month=String(day.date||'').slice(0,7),platform=preview.batch.source_platform;
+      for(const item of Array.isArray(day.sales)?day.sales:[]){
+        const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+        const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+        if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+        const row=grouped.get(key);row.quantity+=Number(item.qty||0);row.salesAmount+=Number(item.amount||0);row.refundAmount+=Number(item.refund||0);if(!row.name&&item.name)row.name=item.name;
+      }
+      for(const item of Array.isArray(day.gifts)?day.gifts:[]){
+        const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+        const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+        if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+        const row=grouped.get(key);row.giftQty+=Number(item.qty||0);if(!row.name&&item.name)row.name=item.name;
+      }
+    }
+    const rows=[...grouped.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.code.localeCompare(b.code)||a.spec.localeCompare(b.spec)).map(r=>({
+      '月份':r.month,'平台':platformNames[r.platform]||r.platform,'产品编码':r.code,'产品名称':r.name,'规格':r.spec,
+      '销售数量':Number(r.quantity.toFixed(4)),'销售金额（含税）':Number(r.salesAmount.toFixed(2)),
+      '退款金额':Number(r.refundAmount.toFixed(2)),'退款后销售额（含税）':Number((r.salesAmount-r.refundAmount).toFixed(2)),
+      '赠品数量':Number(r.giftQty.toFixed(4))
+    }));
+    if(!rows.length){setPreviewErr('当前文件没有可导出的已识别商品明细。');return;}
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'平台产品明细');
+    XLSX.writeFile(wb,'CIRACLE_'+preview.batch.source_platform+'_'+preview.result.period_start+'_'+preview.result.period_end+'_产品明细.xlsx');
   }
   async function commitPreview(){
     if(!preview||!canUpload||commitBusy)return;
     const {batch,result}=preview;
     if(!result.dailySnapshots?.length){setPreviewErr('没有可正式反映的有效日期数据。');return;}
-    const confirmed=window.confirm(
-      '将正式更新 '+platformNames[batch.source_platform]+' '+result.period_start+' 至 '+result.period_end+' 的日数据。\\n'+
-      '该日期范围内同平台旧快照会被替换，不会与旧批次重复相加；周报、月报、年报和产品排名将自动刷新。\\n\\n是否继续？'
-    );
+    const overwriteMessage=preview.existingSnapshotCount>0
+      ?'检测到已有 '+preview.existingSnapshotCount+' 天的 '+platformNames[batch.source_platform]+' 数据。\\n本次将覆盖 '+result.period_start+' 至 '+result.period_end+' 范围内该平台的现有数据，其他平台和日期范围不受影响。\\n\\n是否覆盖？'
+      :'该期间尚无同平台已确认数据。\\n将导入 '+platformNames[batch.source_platform]+' '+result.period_start+' 至 '+result.period_end+' 的数据。\\n\\n是否继续？';
+    const confirmed=window.confirm(overwriteMessage);
     if(!confirmed)return;
     setCommitBusy(true);setPreviewErr('');setCommitMessage('');
     try{
@@ -466,9 +500,6 @@ function UploadPanel({supabase,session,membership}) {
       const bytes=await file.arrayBuffer();
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:4}).limit(1);
-      if(dupErr) throw dupErr;
-      if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
       const parsed=await parsePlatformFile(file,platform);
       const sheetName=parsed.sheet_name;
       const fields=suggestFields(platform,parsed.headers);
@@ -478,7 +509,7 @@ function UploadPanel({supabase,session,membership}) {
       const dateExceptions=rows.map((row,index)=>({row,date:dates[index],index})).filter(x=>!x.date&&Object.values(x.row).some(v=>String(v??'').trim())).map(x=>({source_row_number:Number(x.row.__source_row)||x.index+2,reason:fields.date?'date_parse_failed':'date_column_missing',value:fields.date?String(x.row[fields.date]??'').slice(0,80):null}));
       const dateInfo={header:fields.date||'',header_found:Boolean(fields.date),dates,period_start:validDates[0]||null,period_end:validDates[validDates.length-1]||null,valid_count:validDates.length,exception_count:dateExceptions.length,exceptions:dateExceptions.slice(0,200)};
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
-      const path='raw/'+session.user.id+'/'+sha+'.v4.'+ext;
+      const path='raw/'+session.user.id+'/'+sha+'.'+crypto.randomUUID()+'.v4.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
@@ -536,7 +567,7 @@ function UploadPanel({supabase,session,membership}) {
       <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行数据预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
       {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><div className="row-actions"><button type="button" className="secondary" disabled={Boolean(previewBusy)||Boolean(deletingId)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button>{canDelete&&<button type="button" className="danger-button" disabled={Boolean(deletingId)} onClick={()=>deleteUpload(batch)}>{deletingId===batch.id?'删除中…':'删除'}</button>}</div></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
       {previewErr&&<div className="error">{previewErr}</div>}
-      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">数据预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有历史月报。本次正式反映后，将以当前原始文件替换对应平台和日期范围的日快照，不会重复累加旧批次。</b><p>历史月报：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}；正式反映后月报及年度累计自动重算。</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}<div className="upload-note"><b>正式反映规则</b><span>同一平台、同一自然日只保留一份数据；本次文件覆盖其实际日期范围，历史重叠批次不再重复相加。</span></div>{commitMessage&&<div className="success">{commitMessage}</div>}{canUpload&&<div className="preview-actions">{(preview.result.exceptions.length>0||preview.result.date_exception_count>0)&&<div className={preview.result.date_exception_count>0||blockingPreviewIssues.length>0?'error':'upload-note'}>{preview.result.date_exception_count>0?'存在 '+preview.result.date_exception_count+' 行日期异常，需先修正日期后才能正式反映。':'存在 '+preview.result.exceptions.length+' 条规则处理/待核查记录。未映射商品将暂不计入销售额和销量，但已识别的商品销售与赠品可以先正式反映；异常明细会保留，后续补充映射后可重新上传更新。'}</div>}<button type="button" disabled={commitBusy||!preview.result.dailySnapshots.length||blockingPreviewIssues.length>0||preview.result.date_exception_count>0} onClick={commitPreview}>{commitBusy?'正在正式反映…':'确认并更新正式报表'}</button></div>}</div>}
+      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">数据预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有历史月报。本次正式反映后，将以当前原始文件替换对应平台和日期范围的日快照，不会重复累加旧批次。</b><p>历史月报：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}；正式反映后月报及年度累计自动重算。</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}<div className="upload-note"><b>正式反映规则</b><span>同一平台、同一自然日只保留一份数据；本次文件覆盖其实际日期范围，历史重叠批次不再重复相加。</span></div>{commitMessage&&<div className="success">{commitMessage}</div>}{canUpload&&<div className="preview-actions"><button type="button" className="secondary" disabled={!preview.result.dailySnapshots.length} onClick={downloadPreviewExcel}>下载本次上传期间产品明细 Excel</button>{(preview.result.exceptions.length>0||preview.result.date_exception_count>0)&&<div className={preview.result.date_exception_count>0||blockingPreviewIssues.length>0?'error':'upload-note'}>{preview.result.date_exception_count>0?'存在 '+preview.result.date_exception_count+' 行日期异常，需先修正日期后才能正式反映。':'存在 '+preview.result.exceptions.length+' 条规则处理/待核查记录。未映射商品将暂不计入销售额和销量，但已识别的商品销售与赠品可以先正式反映；异常明细会保留，后续补充映射后可重新上传更新。'}</div>}<button type="button" disabled={commitBusy||!preview.result.dailySnapshots.length||blockingPreviewIssues.length>0||preview.result.date_exception_count>0} onClick={commitPreview}>{commitBusy?'正在正式反映…':'确认并更新正式报表'}</button></div>}</div>}
     </section>
   </section>;
 }
