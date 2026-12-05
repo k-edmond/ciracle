@@ -1414,45 +1414,66 @@ function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
   xhs:{price:109,platformRate:6,shipping:6,packGift:3,paymentRate:0.6,refundRate:5,returnLoss:15,creatorRate:0,targetMargin:10,cvr:1.5}
  };
  const [platform,setPlatform]=useState('tmall');
- const [productCode,setProductCode]=useState('');
+ const [selectedMonth,setSelectedMonth]=useState('');
  const [settings,setSettings]=useState(()=>{
   try{return {...defaults,...JSON.parse(window.localStorage.getItem('ciracle-roi-settings-v1')||'{}')};}catch{return defaults;}
  });
+ const [actualSpend,setActualSpend]=useState(()=>{
+  try{return JSON.parse(window.localStorage.getItem('ciracle-roi-actual-spend-v1')||'{}');}catch{return {};}
+ });
+ const [nextSales,setNextSales]=useState(()=>{
+  try{return JSON.parse(window.localStorage.getItem('ciracle-roi-next-sales-v1')||'{}');}catch{return {};}
+ });
  useEffect(()=>{try{window.localStorage.setItem('ciracle-roi-settings-v1',JSON.stringify(settings));}catch{}},[settings]);
- const platformRows=kingdeeProducts.filter(r=>r.platform===platform);
- const codes=[...new Set(platformRows.map(r=>String(r.product_code||'').trim().toUpperCase()).filter(Boolean))].sort();
- const activeCode=codes.includes(productCode)?productCode:(codes[0]||'');
- const costRows=platformRows.filter(r=>String(r.product_code||'').trim().toUpperCase()===activeCode&&Number(r.sales_qty||0)>0).sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start)));
- const costSource=costRows[0]||null;
- const unitCost=costSource?Number(costSource.sales_cost||0)/Number(costSource.sales_qty||0):null;
+ useEffect(()=>{try{window.localStorage.setItem('ciracle-roi-actual-spend-v1',JSON.stringify(actualSpend));}catch{}},[actualSpend]);
+ useEffect(()=>{try{window.localStorage.setItem('ciracle-roi-next-sales-v1',JSON.stringify(nextSales));}catch{}},[nextSales]);
+ const monthOptions=[...new Set((kingdeeMonths||[]).map(r=>r.month_start).filter(Boolean))].sort();
+ useEffect(()=>{if(!selectedMonth&&monthOptions.length)setSelectedMonth(monthOptions[monthOptions.length-1]);},[selectedMonth,monthOptions.join('|')]);
+ const activeMonth=monthOptions.includes(selectedMonth)?selectedMonth:(monthOptions[monthOptions.length-1]||'');
+ const monthRows=(kingdeeProducts||[]).filter(r=>r.platform===platform&&r.month_start===activeMonth);
+ const salesQty=monthRows.reduce((sum,r)=>sum+Number(r.sales_qty||0),0);
+ const salesCost=monthRows.reduce((sum,r)=>sum+Number(r.sales_cost||0),0);
+ const salesRevenue=monthRows.reduce((sum,r)=>sum+Number(r.sales_revenue||0),0);
+ const unitCost=salesQty>0?salesCost/salesQty:null;
  const cfg=settings[platform]||defaults[platform];
  const update=(key,value)=>setSettings(prev=>({...prev,[platform]:{...(prev[platform]||defaults[platform]),[key]:value}}));
  const n=key=>Number(cfg[key]||0);
  const price=n('price'),platformFee=price*n('platformRate')/100,creatorFee=price*n('creatorRate')/100,paymentFee=price*n('paymentRate')/100;
  const refundLoss=n('refundRate')/100*n('returnLoss');
- const productCost=unitCost===null?0:unitCost,hasCost=unitCost!==null;
+ const hasCost=unitCost!==null,productCost=hasCost?unitCost:0;
  const variableCost=hasCost?productCost+platformFee+n('shipping')+n('packGift')+paymentFee+creatorFee+refundLoss:null;
  const contribution=hasCost?price-variableCost:null,margin=hasCost&&price>0?contribution/price:null;
  const breakEvenRoi=margin!==null&&margin>0?1/margin:null;
  const targetGap=margin===null?null:margin-n('targetMargin')/100;
  const targetRoi=targetGap!==null&&targetGap>0?1/targetGap:null;
  const maxCpc=targetRoi&&price>0?price*(n('cvr')/100)/targetRoi:null;
+ const dataKey=activeMonth+'|'+platform;
+ const spend=Number(actualSpend[dataKey]||0);
+ const nextTarget=Number(nextSales[dataKey]||0);
+ const actualRoi=spend>0?salesRevenue/spend:null;
+ const attainment=actualRoi!==null&&targetRoi?actualRoi/targetRoi:null;
+ const plannedAdSpend=nextTarget>0&&targetRoi?nextTarget/targetRoi:null;
  const field=(key,label,suffix='')=><label className="roi-field" key={key}><span>{label}</span><div><input type="number" min="0" step="0.01" value={cfg[key]} onChange={e=>update(key,e.target.value)}/><small>{suffix}</small></div></label>;
  const moneyValue=v=>'¥'+money(v);
  return <div className="roi-calculator">
   <section className="panel">
-   <div className="panel-head"><div><h2>{tr('广告投放测算','광고 집행 시뮬레이션')}</h2><p>{tr('选择平台与产品，自动读取最近已结账月份的金蝶单位销售成本。其他参数可按实际投放条件调整。','플랫폼과 제품을 선택하면 최근 확정월 金蝶 판매원가에서 단위 원가를 자동으로 불러옵니다. 나머지 조건은 실제 광고 집행 조건에 맞게 수정할 수 있습니다.')}</p></div><span className="tag">{tr('测算工具 · 非实际业绩','시뮬레이션 · 실제 실적 아님')}</span></div>
+   <div className="panel-head"><div><h2>{tr('广告投放测算','광고 집행 측정')}</h2><p>{tr('按平台和金蝶结账月份汇总。平台销售收入、销售成本均取金蝶月度实际数据，不使用广告归因销售额。','플랫폼 및 金蝶 확정월 기준으로 집계합니다. 플랫폼 매출과 원가는 金蝶 월간 실제 데이터를 사용하며 광고 기여매출은 사용하지 않습니다.')}</p></div><span className="tag">{tr('平台月度分析','플랫폼 월간 분석')}</span></div>
    <div className="roi-select-grid">
-    <label>{tr('平台','플랫폼')}<select value={platform} onChange={e=>{setPlatform(e.target.value);setProductCode('');}}>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
-    <label>{tr('产品','제품')}<select value={activeCode} onChange={e=>setProductCode(e.target.value)}>{codes.map(c=><option key={c} value={c}>{c} · {productNameFor(c,'',lang)}</option>)}</select></label>
-    <div className="roi-cost-source"><span>{tr('自动读取的单位产品成本','자동 연결된 제품 단위원가')}</span><b>{unitCost===null?'—':moneyValue(unitCost)}</b><small>{costSource?tr('金蝶结账月份：','金蝶 확정월: ')+costSource.month_start:tr('暂无该产品已结账销售成本，请先完成月度金蝶导入。','해당 제품의 확정 원가가 없습니다. 월별 金蝶 자료를 먼저 등록하세요.')}</small></div>
+    <label>{tr('平台','플랫폼')}<select value={platform} onChange={e=>setPlatform(e.target.value)}>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
+    <label>{tr('金蝶结账月份','金蝶 확정월')}<select value={activeMonth} onChange={e=>setSelectedMonth(e.target.value)}>{monthOptions.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+    <div className="roi-cost-source"><span>{tr('平台平均商品成本 / 单','플랫폼 평균 상품 원가 / 건')}</span><b>{unitCost===null?'—':moneyValue(unitCost)}</b><small>{activeMonth?tr('金蝶销售成本 ÷ 销售数量 · ','金蝶 판매원가 ÷ 판매수량 · ')+activeMonth:tr('暂无已结账月份数据','확정된 월간 데이터 없음')}</small></div>
+   </div>
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('金蝶平台销售收入','金蝶 플랫폼 매출')} value={moneyValue(salesRevenue)} hint={tr('所选月份实际销售收入','선택 월 실제 매출')}/>
+    <Metric label={tr('金蝶平台销售成本','金蝶 플랫폼 판매원가')} value={moneyValue(salesCost)} hint={tr('所选月份实际销售成本','선택 월 실제 판매원가')}/>
+    <Metric label={tr('销售数量','판매 수량')} value={count(salesQty)} hint={tr('所选月份平台汇总','선택 월 플랫폼 합계')}/>
    </div>
   </section>
   <section className="panel">
-   <div className="panel-head"><div><h3>{tr('单笔订单测算参数','주문 1건 기준 계산 조건')}</h3><p>{tr('平台默认值取自已提供的ROI测算表示例，可直接修改；修改结果保存在当前浏览器。','플랫폼 기본값은 제공한 ROI 계산표의 예시값이며 수정할 수 있습니다. 변경값은 현재 브라우저에 저장됩니다.')}</p></div></div>
+   <div className="panel-head"><div><h3>{tr('单笔订单测算参数','주문 1건 기준 계산 조건')}</h3><p>{tr('沿用原有平台参数和计算公式；商品成本改为所选月份该平台的金蝶加权平均单位销售成本。','기존 플랫폼별 입력값과 계산식은 유지하고, 상품 원가는 선택한 월의 해당 플랫폼 金蝶 가중평균 단위원가를 적용합니다.')}</p></div></div>
    <div className="roi-fields">
     {field('price',tr('实收到手价','실수령 판매가'),'元/单')}
-    <label className="roi-field"><span>{tr('商品进货成本','제품 매입 원가')}</span><div><input value={unitCost===null?'':unitCost.toFixed(2)} readOnly/><small>元/单 · 金蝶</small></div></label>
+    <label className="roi-field"><span>{tr('平台平均商品成本','플랫폼 평균 상품 원가')}</span><div><input value={unitCost===null?'':unitCost.toFixed(2)} readOnly/><small>元/单 · 金蝶</small></div></label>
     {field('platformRate',tr('平台扣点','플랫폼 수수료'),'%')}
     {field('shipping',tr('发货运费','배송비'),'元/单')}
     {field('packGift',tr('包装+赠品成本','포장+증정 원가'),'元/单')}
@@ -1466,18 +1487,29 @@ function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
    <div className="roi-actions"><button type="button" className="secondary" onClick={()=>setSettings(prev=>({...prev,[platform]:{...defaults[platform]}}))}>{tr('恢复平台默认值','플랫폼 기본값 복원')}</button><span>{tr('平台参数分别保存，切换平台不会互相覆盖。','플랫폼별 설정은 각각 저장되며 플랫폼을 바꿔도 서로 덮어쓰지 않습니다.')}</span></div>
   </section>
   <section className="panel">
-   <div className="panel-head"><div><h3>{tr('测算结果','계산 결과')}</h3><p>{tr('广告ROI按实收到手价口径计算；实际投放后台如采用GMV口径，需先统一口径再比较。','광고 ROI는 실수령가 기준입니다. 광고 플랫폼에서 GMV 기준 ROI를 제공한다면 비교 전에 기준을 통일해야 합니다.')}</p></div></div>
-   <div className="roi-results">
-    <Metric label={tr('单笔变动成本合计','주문당 변동비 합계')} value={variableCost===null?'—':moneyValue(variableCost)} hint={tr('含商品成本、平台费用、物流及退款摊销','제품 원가·플랫폼 비용·물류·환불 손실 포함')}/>
-    <Metric label={tr('单笔净贡献','주문당 순기여이익')} value={contribution===null?'—':moneyValue(contribution)} hint={tr('实收价减单笔变动成本','실수령가 - 주문당 변동비')}/>
-    <Metric label={tr('净贡献毛利率','순기여이익률')} value={margin===null?'—':(margin*100).toFixed(2)+'%'} hint={tr('广告费前的可贡献比例','광고비 차감 전 기여 비율')}/>
-    <Metric label={tr('保本 ROI','손익분기 ROI')} value={breakEvenRoi?breakEvenRoi.toFixed(2):'—'} hint={tr('广告费刚好覆盖净贡献','광고비가 순기여이익을 소진하는 지점')}/>
-    <Metric label={tr('目标 ROI','목표 ROI')} value={targetRoi?targetRoi.toFixed(2):'—'} hint={tr('达到目标净利率所需ROI','목표 순이익률 달성에 필요한 ROI')}/>
-    <Metric label={tr('最高可承受 CPC','허용 가능한 최대 CPC')} value={maxCpc===null?'—':moneyValue(maxCpc)} hint={tr('按当前转化率估算的点击成本上限','현재 전환율 기준 클릭당 광고비 상한')}/>
+   <div className="panel-head"><div><h3>{tr('本月实际ROI与目标比较','당월 실제 ROI 및 목표 비교')}</h3><p>{tr('实际经营ROI = 金蝶平台月度销售收入 ÷ 实际广告费；不采用平台广告归因销售额。','실제 경영 ROI = 金蝶 플랫폼 월간 매출 ÷ 실제 광고비이며, 광고 플랫폼의 귀속매출은 사용하지 않습니다.')}</p></div></div>
+   <div className="roi-fields">
+    <label className="roi-field"><span>{tr('本月实际广告费','당월 실제 광고비')}</span><div><input type="number" min="0" step="0.01" value={actualSpend[dataKey]??''} onChange={e=>setActualSpend(prev=>({...prev,[dataKey]:e.target.value}))}/><small>元</small></div></label>
+    <div className="roi-cost-source"><span>{tr('本月实际经营ROI','당월 실제 경영 ROI')}</span><b>{actualRoi===null?'—':actualRoi.toFixed(2)}</b><small>{tr('金蝶销售收入 ÷ 实际广告费','金蝶 매출 ÷ 실제 광고비')}</small></div>
+    <div className="roi-cost-source"><span>{tr('目标ROI','목표 ROI')}</span><b>{targetRoi?targetRoi.toFixed(2):'—'}</b><small>{tr('按目标净利率反算','목표 순이익률 기준 역산')}</small></div>
    </div>
-   {unitCost===null&&<div className="upload-note"><b>{tr('缺少成本数据','원가 데이터 없음')}</b><span>{tr('当前产品没有可用的金蝶已结账销售成本，暂不能给出可靠的ROI结果。','선택 제품의 金蝶 확정 판매원가가 없어 신뢰할 수 있는 ROI 결과를 계산할 수 없습니다.')}</span></div>}
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('ROI达成率','ROI 달성률')} value={attainment===null?'—':(attainment*100).toFixed(1)+'%'} hint={tr('实际经营ROI ÷ 目标ROI','실제 경영 ROI ÷ 목표 ROI')}/>
+    <Metric label={tr('保本ROI','손익분기 ROI')} value={breakEvenRoi?breakEvenRoi.toFixed(2):'—'} hint={tr('广告费前净贡献的盈亏平衡点','광고비 차감 전 순기여 기준 손익분기점')}/>
+    <Metric label={tr('最高可承受CPC','허용 가능한 최대 CPC')} value={maxCpc===null?'—':moneyValue(maxCpc)} hint={tr('按当前转化率估算','현재 전환율 기준 추정')}/>
+   </div>
+   {actualRoi!==null&&targetRoi!==null&&<div className="upload-note"><b>{attainment>=1?tr('达到或超过目标','목표 달성 또는 초과'):tr('低于目标','목표 미달')}</b><span>{tr('实际经营ROI','실제 경영 ROI')} {actualRoi.toFixed(2)} · {tr('目标ROI','목표 ROI')} {targetRoi.toFixed(2)} · {tr('差异','차이')} {(actualRoi-targetRoi>=0?'+':'')+(actualRoi-targetRoi).toFixed(2)}</span></div>}
+   {(!activeMonth||unitCost===null)&&<div className="upload-note"><b>{tr('缺少成本数据','원가 데이터 없음')}</b><span>{tr('所选平台月份没有可用的金蝶销售数量或销售成本，暂不能计算目标ROI。','선택한 플랫폼 월에 金蝶 판매수량 또는 판매원가가 없어 목표 ROI를 계산할 수 없습니다.')}</span></div>}
    {contribution!==null&&contribution<=0&&<div className="error">{tr('当前订单净贡献不为正，暂不具备广告投放空间。','현재 주문의 순기여이익이 0 이하이므로 광고 집행 여력이 없습니다.')}</div>}
    {margin!==null&&margin>0&&targetGap!==null&&targetGap<=0&&<div className="upload-note"><b>{tr('目标净利率不可达','목표 순이익률 달성 불가')}</b><span>{tr('当前净贡献率不高于目标净利率，即使不考虑其他限制，也无法达到该目标。','현재 순기여이익률이 목표 순이익률 이하이므로 목표 달성이 불가능합니다.')}</span></div>}
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('下月广告预算测算','익월 광고 예산 계산')}</h3><p>{tr('输入下月平台目标销售额，按当前目标ROI反算广告预算。','익월 플랫폼 목표 매출을 입력하면 현재 목표 ROI를 기준으로 광고 예산을 역산합니다.')}</p></div></div>
+   <div className="roi-fields">
+    <label className="roi-field"><span>{tr('下月目标销售额','익월 목표 매출')}</span><div><input type="number" min="0" step="0.01" value={nextSales[dataKey]??''} onChange={e=>setNextSales(prev=>({...prev,[dataKey]:e.target.value}))}/><small>元</small></div></label>
+    <div className="roi-cost-source"><span>{tr('下月目标ROI','익월 목표 ROI')}</span><b>{targetRoi?targetRoi.toFixed(2):'—'}</b><small>{tr('沿用当前平台目标净利率','현재 플랫폼 목표 순이익률 유지')}</small></div>
+    <div className="roi-cost-source"><span>{tr('下月计划广告费','익월 계획 광고비')}</span><b>{plannedAdSpend===null?'—':moneyValue(plannedAdSpend)}</b><small>{tr('目标销售额 ÷ 目标ROI','목표 매출 ÷ 목표 ROI')}</small></div>
+   </div>
   </section>
  </div>;
 }
