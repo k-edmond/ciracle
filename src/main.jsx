@@ -194,7 +194,7 @@ function App() {
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
 
   if ((managementViewerMode || (membership?.role === 'viewer' && membership?.can_view_management && !onlineViewerMode)) && membership?.can_view_management) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{lang==='ko'?'경영 종합':'经营总览'}</h1><p>{lang==='ko'?'회사 매출·제품·거래처·이익 지표':'公司收入、产品、客户及利润指标'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=online">{lang==='ko'?'온라인 플랫폼 실적':'线上平台业绩'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><ExecutiveDashboard supabase={supabase} lang={lang}/><footer>{lang==='ko'?'CIRACLE 회사 경영 종합':'CIRACLE 公司经营总览'}</footer></div>;
-  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 주간·월간 데이터 · 금액은 세금 포함':'四个平台周度与月度数据 · 金额均为含税口径'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=management">{lang==='ko'?'경영 종합으로 돌아가기':'返回经营总览'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
+  if (onlineViewerMode) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · ONLINE SALES</div><h1>{lang==='ko'?'온라인 플랫폼 매출 실적':'线上平台销售实绩'}</h1><p>{lang==='ko'?'4개 플랫폼 월간 데이터 · 금액은 부가세 제외':'四个平台月度数据 · 金额均为不含税口径'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/?view=management">{lang==='ko'?'경영 종합으로 돌아가기':'返回经营总览'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><OnlineViewer supabase={supabase} lang={lang} setLang={setLang}/><footer>{lang==='ko'?'온라인 채널 별도 집계 · Kingdee 경영보고서 매출 합계에 미포함':'线上渠道独立统计 · 不并入金蝶经营报表销售合计'}</footer></div>;
 
   return <div className="shell">
     <aside className="sidebar"><Brand/><div className="nav-label">{lang==='ko'?'경영 분석':'经营分析'}</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'월간 재무·손익 관리':'月度财务与利润管理'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div>{membership?.role==='admin'&&<><div className="nav-label">{lang==='ko'?'시스템 관리':'系统管理'}</div><div className={"nav-item "+(activePage==='access'?'active':'')} onClick={()=>setActivePage('access')}>{lang==='ko'?'로그인·방문 기록':'登录与访问记录'}</div></>}<div className="sidebar-foot">CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
@@ -208,108 +208,168 @@ function App() {
 
 function OnlineViewer({supabase,lang,setLang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
- const [months,setMonths]=useState([]),[platformRows,setPlatformRows]=useState([]),[productRows,setProductRows]=useState([]);
- const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [months,setMonths]=useState([]),[platformProducts,setPlatformProducts]=useState([]),[kingdeeProducts,setKingdeeProducts]=useState([]),[kingdeeMonths,setKingdeeMonths]=useState([]);
+ const [year,setYear]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[selectedPlatform,setSelectedPlatform]=useState('all'),[error,setError]=useState(''),[loading,setLoading]=useState(true),[queryView,setQueryView]=useState('sales');
  useEffect(()=>{
   let alive=true;
   async function load(){
    setLoading(true);setError('');
-   const [m,p,g]=await Promise.all([
-    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count,exception_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
-    supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,exception_count').order('period_start',{ascending:true}).limit(1200),
-    supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000)
+   const [m,p,k,s]=await Promise.all([
+    supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
+    supabase.from('v_sales_monthly_product').select('month_start,platform,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(20000),
+    supabase.from('v_online_monthly_product_final').select('month_start,platform,product_code,product_name,spec,sales_qty,sales_revenue,sales_cost,gift_qty,gift_cost,total_cost,cost_rate,gross_profit,gross_margin_rate,gross_sales_revenue,refund_amount').order('month_start',{ascending:true}).limit(20000),
+    supabase.from('v_online_monthly_kingdee_status').select('month_start').order('month_start',{ascending:true}).limit(240)
    ]);
    if(!alive)return;
-   const failed=m.error||p.error||g.error;
+   const failed=m.error||p.error||k.error||s.error;
    if(failed){setError(failed.message||'读取销售数据失败');setLoading(false);return;}
-   const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[];
-   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);
-   const latest=nextMonths[nextMonths.length-1];
-   if(latest){
-    const latestYear=latest.period_start.slice(0,4);
-    setYear(latestYear);
-    setSelectedMonth(latest.period_start);
-   }
+   const nextMonths=m.data||[],nextStatus=s.data||[];
+   setMonths(nextMonths);setPlatformProducts(p.data||[]);setKingdeeProducts(k.data||[]);setKingdeeMonths(nextStatus);
+   const allMonthKeys=[...new Set([...nextMonths.map(x=>x.period_start),...nextStatus.map(x=>x.month_start)])].sort();
+   if(allMonthKeys.length){const latest=allMonthKeys[allMonthKeys.length-1];setYear(latest.slice(0,4));setSelectedMonth(latest);}
    setLoading(false);
   }
   load();
   return ()=>{alive=false;};
  },[supabase]);
- const years=[...new Set(months.map(x=>x.period_start.slice(0,4)))].sort();
- const yearMonths=months.filter(x=>x.period_start.slice(0,4)===year);
- const cutoff=selectedMonth||yearMonths[yearMonths.length-1]?.period_start||'';
- const ytdMonths=yearMonths.filter(x=>!cutoff||x.period_start<=cutoff);
- const selected=months.find(x=>x.period_start===selectedMonth)||null;
- const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
- const ytd={gross:sum(ytdMonths,'gross_amount'),refunds:sum(ytdMonths,'refund_amount'),net:sum(ytdMonths,'net_amount'),qty:sum(ytdMonths,'sales_qty'),gifts:sum(ytdMonths,'gift_qty'),exceptions:sum(ytdMonths,'exception_count')};
- const currentPlatforms=platformRows.filter(x=>x.period_start===selectedMonth);
- const ytdPlatformMap={};
- for(const r of platformRows.filter(x=>x.period_start.slice(0,4)===year&&(!cutoff||x.period_start<=cutoff))){
-  if(!ytdPlatformMap[r.platform])ytdPlatformMap[r.platform]={platform:r.platform,gross:0,refunds:0,net:0,qty:0,gifts:0,exceptions:0};
-  const x=ytdPlatformMap[r.platform];x.gross+=Number(r.gross_amount||0);x.refunds+=Number(r.refund_amount||0);x.net+=Number(r.net_amount||0);x.qty+=Number(r.sales_qty||0);x.gifts+=Number(r.gift_qty||0);x.exceptions+=Number(r.exception_count||0);
+ const allMonthKeys=[...new Set([...months.map(x=>x.period_start),...kingdeeMonths.map(x=>x.month_start)])].sort();
+ const years=[...new Set(allMonthKeys.map(x=>x.slice(0,4)))].sort();
+ const yearMonths=allMonthKeys.filter(x=>x.slice(0,4)===year);
+ const cutoff=selectedMonth||yearMonths[yearMonths.length-1]||'';
+ const selectedMonths=selectedMonth?[selectedMonth]:yearMonths.filter(x=>!cutoff||x<=cutoff);
+ const officialSet=new Set(kingdeeMonths.map(x=>x.month_start));
+ const officialMonths=selectedMonths.filter(x=>officialSet.has(x));
+ const provisionalMonths=selectedMonths.filter(x=>!officialSet.has(x));
+ const officialCount=officialMonths.length,provisionalCount=provisionalMonths.length;
+ const periodStatus=selectedMonths.length===1?(officialSet.has(selectedMonths[0])?'official':'provisional'):(provisionalCount===0?'official':officialCount===0?'provisional':'mixed');
+ const productMap=new Map();
+ const addRow=(key,base)=>{if(!productMap.has(key))productMap.set(key,{...base,salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0,officialNetSales:0,officialSalesCost:0,officialGiftCost:0,officialTotalCost:0,officialSalesQty:0,officialGiftQty:0,officialGrossSales:0,officialRefundAmount:0,provisionalMonths:0,officialMonths:0});return productMap.get(key);};
+ for(const month of selectedMonths){
+  if(officialSet.has(month)){
+   for(const r of kingdeeProducts.filter(x=>x.month_start===month)){
+    const code=String(r.product_code||'').trim().toUpperCase();if(!code)continue;
+    const key=r.platform+'|'+code,base={platform:r.platform,code,name:r.product_name||'',spec:r.spec||''};
+    const x=addRow(key,base),gross=Number(r.gross_sales_revenue??r.sales_revenue??0),refund=Number(r.refund_amount||0),net=gross-refund;
+    const salesQty=Number(r.sales_qty||0),salesCost=Number(r.sales_cost||0),giftQty=Number(r.gift_qty||0),giftCost=Number(r.gift_cost||0),totalCost=Number(r.total_cost||0);
+    x.salesQty+=salesQty;x.grossSales+=gross;x.refundAmount+=refund;x.netSales+=net;
+    x.salesCost+=salesCost;x.giftQty+=giftQty;x.giftCost+=giftCost;x.totalCost+=totalCost;
+    x.officialSalesQty+=salesQty;x.officialGrossSales+=gross;x.officialRefundAmount+=refund;x.officialNetSales+=net;
+    x.officialSalesCost+=salesCost;x.officialGiftQty+=giftQty;x.officialGiftCost+=giftCost;x.officialTotalCost+=totalCost;
+    x.officialMonths++;
+   }
+  }else{
+   for(const r of platformProducts.filter(x=>x.month_start===month)){
+    const code=String(r.product_code||'').trim().toUpperCase();if(!code)continue;
+    const key=r.platform+'|'+code,base={platform:r.platform,code,name:r.product_name||'',spec:r.spec||''};
+    const x=addRow(key,base);const gross=Number(r.gross_amount||0),refund=Number(r.refund_amount||0);
+    x.salesQty+=Number(r.quantity||0);x.grossSales+=gross;x.refundAmount+=refund;x.netSales+=gross-refund;x.giftQty+=Number(r.gift_qty||0);
+    x.provisionalMonths++;
+   }
+  }
  }
- const ytdPlatforms=Object.values(ytdPlatformMap).sort((a,b)=>b.net-a.net);
- const productMap={};
- for(const r of productRows.filter(x=>x.month_start.slice(0,4)===year&&(!cutoff||x.month_start<=cutoff))){
-  const code=String(r.product_code||'').trim().toUpperCase();
-  if(!code)continue;
-  if(!productMap[code])productMap[code]={code,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,amount:0};
-  const x=productMap[code];x.qty+=Number(r.quantity||0);x.gifts+=Number(r.gift_qty||0);x.amount+=Number(r.gross_amount||0)-Number(r.refund_amount||0);
- }
- const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30).map(r=>({...r,name:productNameFor(r.code,r.name,lang)}));
- const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
- const availablePlatformCount=ytdPlatforms.length;
+ const rows=[...productMap.values()].map(r=>{
+  const hasOfficialCost=r.officialMonths>0;
+  let referenceRate=null,referenceMonth='';
+  if(selectedMonth&&!officialSet.has(selectedMonth)){
+   const refs=kingdeeProducts.filter(x=>x.platform===r.platform&&String(x.product_code||'').trim().toUpperCase()===r.code&&x.month_start<selectedMonth).sort((a,b)=>b.month_start.localeCompare(a.month_start));
+   if(refs.length){
+    const refMonth=refs[0].month_start,monthRows=refs.filter(x=>x.month_start===refMonth);
+    const refCost=monthRows.reduce((a,x)=>a+Number(x.total_cost||0),0);
+    const refNet=monthRows.reduce((a,x)=>a+Number(x.gross_sales_revenue??x.sales_revenue??0)-Number(x.refund_amount||0),0);
+    if(refNet!==0){referenceRate=refCost/refNet*100;referenceMonth=refMonth;}
+   }
+  }
+  return {...r,name:productNameFor(r.code,r.name,lang),costRate:hasOfficialCost&&r.officialNetSales!==0?r.officialTotalCost/r.officialNetSales*100:null,referenceRate,referenceMonth,referenceCostEstimate:referenceRate!==null?r.netSales*referenceRate/100:null};
+ }).sort((a,b)=>a.platform.localeCompare(b.platform)||a.code.localeCompare(b.code));
+ const displayRows=selectedPlatform==='all'?rows:rows.filter(r=>r.platform===selectedPlatform);
+ const totals=displayRows.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,netSales:a.netSales+r.netSales,salesCost:a.salesCost+r.officialSalesCost,giftQty:a.giftQty+r.giftQty,giftCost:a.giftCost+r.officialGiftCost,totalCost:a.totalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales}),{salesQty:0,grossSales:0,refundAmount:0,netSales:0,salesCost:0,giftQty:0,giftCost:0,totalCost:0,officialNetSales:0});
+ const hasCostBasis=displayRows.some(r=>r.officialMonths>0);
+ const totalCostRate=hasCostBasis&&totals.officialNetSales!==0?totals.totalCost/totals.officialNetSales*100:null;
+ const costBasisLabel=selectedMonth? (officialSet.has(selectedMonth)?tr('当月金蝶正式成本','당월 Kingdee 확정 원가'):tr('参考上一个已结账月','직전 확정월 참고')) : tr('仅统计已结账月份','확정 완료 월만 반영');
+ const platformGroups=[...new Set(displayRows.map(r=>r.platform))];
+ const refundReferenceTotal={amount:platformProducts.filter(r=>selectedMonths.includes(r.month_start)&&(selectedPlatform==='all'||r.platform===selectedPlatform)).reduce((sum,r)=>sum+Number(r.refund_amount||0),0)};
+ const platformTotals=platformGroups.map(platform=>{
+  const items=displayRows.filter(r=>r.platform===platform);
+  const sum=items.reduce((a,r)=>({salesQty:a.salesQty+r.salesQty,grossSales:a.grossSales+r.grossSales,refundAmount:a.refundAmount+r.refundAmount,officialSalesCost:a.officialSalesCost+r.officialSalesCost,officialGiftQty:a.officialGiftQty+r.officialGiftQty,officialGiftCost:a.officialGiftCost+r.officialGiftCost,officialTotalCost:a.officialTotalCost+r.officialTotalCost,officialNetSales:a.officialNetSales+r.officialNetSales,referenceCost:a.referenceCost,referenceNet:a.referenceNet,referenceCostEstimate:a.referenceCostEstimate+(r.referenceCostEstimate||0)}),{salesQty:0,grossSales:0,refundAmount:0,officialSalesCost:0,officialGiftQty:0,officialGiftCost:0,officialTotalCost:0,officialNetSales:0,referenceCost:0,referenceNet:0,referenceCostEstimate:0});
+  const refs=items.filter(r=>r.referenceRate!==null);
+  if(refs.length){
+   const refMonth=refs.map(r=>r.referenceMonth).sort().pop();
+   const refRows=kingdeeProducts.filter(x=>x.platform===platform&&x.month_start===refMonth);
+   sum.referenceCost=refRows.reduce((a,x)=>a+Number(x.total_cost||0),0);
+   sum.referenceNet=refRows.reduce((a,x)=>a+Number(x.gross_sales_revenue??x.sales_revenue??0)-Number(x.refund_amount||0),0);
+  }
+  return {platform,...sum,hasOfficialCost:items.some(r=>r.officialMonths>0),costRate:sum.officialNetSales!==0?sum.officialTotalCost/sum.officialNetSales*100:null,referenceRate:sum.referenceNet!==0?sum.referenceCost/sum.referenceNet*100:null};
+ });
+ const platformColor={tmall:'platform-tmall',jd:'platform-jd',douyin:'platform-douyin',xhs:'platform-xhs'};
+ const statusLabel=periodStatus==='official'?tr('金蝶已结账 · 正式数据','Kingdee 확정 · 공식 데이터'):periodStatus==='mixed'?tr('部分月份未结账 · 成本仅统计已结账月份','일부 월 미확정 · 원가는 확정 월만 반영'):tr('平台实时上传 · 暂定数据','플랫폼 실시간 업로드 · 잠정 데이터');
  const exportExcel=()=>{
-  const monthSheet=ytdMonths.map(r=>({
-   [tr('月份','월')]:r.period_start.slice(0,7),[tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),
-   [tr('退款金额','환불 금액')]:Number(r.refund_amount||0),[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),
-   [tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),[tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),
-   [tr('平台数','플랫폼 수')]:Number(r.platform_count||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
-  }));
-  const platformSheet=platformRows.filter(r=>r.period_start.slice(0,4)===year&&(!cutoff||r.period_start<=cutoff)).map(r=>({
-   [tr('月份','월')]:r.period_start.slice(0,7),[tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
-   [tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),[tr('退款金额','환불 금액')]:Number(r.refund_amount||0),
-   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),[tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),
-   [tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
-  }));
-  const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
-   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),[tr('规格','규격')]:r.spec,[tr('商品销量','상품 판매 수량')]:r.qty,
-   [tr('赠品数量','증정품 수량')]:r.gifts,[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.amount.toFixed(2))
-  }));
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),tr('月度汇总','월별 요약'));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),tr('平台月度明细','플랫폼 월별 상세'));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),tr('产品累计排名','제품 누계 순위'));
-  XLSX.writeFile(wb,'CIRACLE_'+(lang==='ko'?'온라인매출':'线上销售')+'_'+year+'_'+(cutoff?cutoff.slice(0,7):(lang==='ko'?'연간':'全年'))+'.xlsx');
+  const data=[];
+  for(const platform of platformGroups){
+   const items=displayRows.filter(r=>r.platform===platform);
+   for(const r of items)data.push({
+    [tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,[tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:r.name,[tr('规格','규격')]:r.spec,
+    [tr('销售数量','판매 수량')]:Number(r.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(r.grossSales.toFixed(2)),
+    [tr('销售成本','판매원가')]:r.officialMonths?Number(r.officialSalesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(r.giftQty.toFixed(2)),
+    [tr('赠送成本','증정 원가')]:r.officialMonths?Number(r.officialGiftCost.toFixed(2)):'—',[tr('总成本','총원가')]:r.officialMonths?Number(r.officialTotalCost.toFixed(2)):r.referenceCostEstimate!==null?Number(r.referenceCostEstimate.toFixed(2))+' ('+tr('上月参考','전월 참고')+')':'—',
+    [tr('成本率','원가율')]:r.costRate!==null?Number(r.costRate.toFixed(2))+'%':r.referenceRate!==null?Number(r.referenceRate.toFixed(2))+'% ('+tr('上月参考','전월 참고')+')':'—'
+   });
+   const subtotal=platformTotals.find(x=>x.platform===platform);
+   if(subtotal)data.push({[tr('平台','플랫폼')]:platformNames[platform]||platform,[tr('产品编码','제품 코드')]:tr('平台合计','플랫폼 합계'),[tr('销售数量','판매 수량')]:Number(subtotal.salesQty.toFixed(2)),[tr('销售收入','매출액')]:Number(subtotal.grossSales.toFixed(2)),[tr('销售成本','판매원가')]:subtotal.hasOfficialCost?Number(subtotal.officialSalesCost.toFixed(2)):'—',[tr('赠送数量','증정 수량')]:Number(subtotal.officialGiftQty.toFixed(2)),[tr('赠送成本','증정 원가')]:subtotal.hasOfficialCost?Number(subtotal.officialGiftCost.toFixed(2)):'—',[tr('总成本','총원가')]:subtotal.hasOfficialCost?Number(subtotal.officialTotalCost.toFixed(2)):subtotal.referenceCostEstimate>0?Number(subtotal.referenceCostEstimate.toFixed(2))+' ('+tr('上月参考','전월 참고')+')':'—',[tr('成本率','원가율')]:subtotal.costRate!==null?subtotal.costRate.toFixed(2)+'%':subtotal.referenceRate!==null?subtotal.referenceRate.toFixed(2)+'% ('+tr('上月参考','전월 참고')+')':'—'});
+  }
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),tr('产品月度明细','제품 월간 명세'));
+  XLSX.writeFile(wb,'CIRACLE_'+(selectedMonth||year+'-YTD')+'_销售明细.xlsx');
  };
+ const displayRate=(actual,reference)=>actual!==null?actual.toFixed(2)+'%':reference!==null?reference.toFixed(2)+'% · '+tr('上月参考','전월 참고'):'—';
  return <main className="online-view-content">
   {error&&<div className="error">{error}</div>}
+  <section className="panel query-mode-panel">
+   <label>{tr('查询内容','조회 항목')}
+    <select value={queryView} onChange={e=>{const v=e.target.value;if(v==='management'){window.location.href='/?view=management';return;}setQueryView(v);}}>
+     <option value="sales">{tr('销售明细','매출 명세')}</option>
+     <option value="roi">{tr('广告投放测算','광고 집행 시뮬레이션')}</option>
+     <option value="management">{tr('经营总览','경영 종합')}</option>
+    </select>
+   </label>
+  </section>
+  {queryView==='roi'?<AdRoiCalculator lang={lang} kingdeeProducts={kingdeeProducts} kingdeeMonths={kingdeeMonths}/>:<> 
   <section className="panel online-filter-panel">
-   <div className="panel-head"><div><h2>{tr('查询条件 / 查询期间','조회 조건 / 조회 기간')}</h2><p>{tr('按年度、月份切换；累计金额自动从当年1月汇总至所选月份','연도와 월을 선택하면 해당 연도 1월부터 선택 월까지 자동 누계됩니다.')}</p></div><span className="tag">{tr('数据实时读取','실시간 데이터')}</span></div>
+   <div className="panel-head"><div><h2>{tr('查询期间','조회 기간')}</h2><p>{tr('月中显示平台上传的暂定数据；上传当月金蝶销售利润表后，整月切换为金蝶正式数据。年累计成本仅统计已结账月份。','월중에는 플랫폼 업로드 잠정 실적을 표시하고, 해당 월 Kingdee 판매이윤표 업로드 후 그 달 전체를 공식 데이터로 전환합니다. 연간 누계 원가는 확정 완료 월만 반영합니다.')}</p></div><span className="tag">{tr('按月自动识别','월 자동 인식')}</span></div>
    <div className="finance-month-tools">
-    <label>{tr('年度','연도')}<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}{lang==='ko'?'년':'年'}</option>)}</select></label>
-    <label>{tr('截止月份','기준 월')}<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
+    <label>{tr('年度','연도')}<select value={year} onChange={e=>{setYear(e.target.value);const next=allMonthKeys.filter(x=>x.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]||'');}}>{years.map(y=><option key={y} value={y}>{y}{lang==='ko'?'년':'年'}</option>)}</select></label>
+    <label>{tr('截止月份','기준 월')}<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{yearMonths.map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select></label>
     <button className="secondary" type="button" onClick={()=>window.location.reload()}>{tr('刷新数据','데이터 새로고침')}</button>
-    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>{tr('导出 Excel','Excel 내보내기')}</button>
+    <label>{tr('平台','플랫폼')}<select value={selectedPlatform} onChange={e=>setSelectedPlatform(e.target.value)}><option value="all">{tr('全部平台','전체 플랫폼')}</option>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
+    <button type="button" onClick={exportExcel} disabled={loading||!displayRows.length}>{tr('下载产品明细','제품 명세 다운로드')}</button>
    </div>
   </section>
-  {loading?<div className="empty-panel compact">{tr('正在读取已确认的月度销售数据…','확정된 월별 매출 데이터를 불러오는 중…')}</div>:!ytdMonths.length?<div className="empty-panel">{tr('所选年度暂无月度销售数据。','선택한 연도에 월별 매출 데이터가 없습니다.')}</div>:<>
-   <div className="metrics">
-    <Metric label={tr("年度累计销售净额（含税）","연간 누계 순매출액(세금 포함)")} value={'¥'+money(ytd.net)} hint={year+(lang==='ko'?'년 1월부터':'年1月至')+(cutoff?cutoff.slice(5,7)+(lang==='ko'?'월':'月'):(lang==='ko'?'연간':'全年'))}/>
-    <Metric label={tr("年度累计商品销量","연간 누계 상품 판매 수량")} value={count(ytd.qty)} hint={tr("按销售规则统计，退款数量冲减","판매 규칙 기준 집계, 환불 수량 차감")}/>
-    <Metric label={tr("年度累计赠品数量","연간 누계 증정품 수량")} value={count(ytd.gifts)} hint={tr("赠品与付费销售分开统计","증정품과 유상 판매 별도 집계")}/>
-    <Metric label={tr("所选月份销售净额","선택 월 순매출액")} value={selected?'¥'+money(selected.net_amount):'—'} hint={selected?selected.period_start.slice(0,7):tr('当前选择全年累计','현재 연간 누계 선택')}/>
-   </div>
-   <section className="panel"><div className="panel-head"><div><h2>{year}{tr('年 月度销售趋势（含税）','년 월별 매출 추이(세금 포함)')}</h2><p>{tr('销售净额 = 商品销售额 − 退款金额；特殊处理记录包含非商品排除、结算调整及未匹配记录','순매출액 = 상품 매출액 − 환불 금액. 규칙 처리 기록에는 비상품 제외, 정산 조정 및 미매핑 기록이 포함됩니다.')}</p></div><span className="tag">{ytdMonths.length}{tr('个月','개월')}</span></div>
-    <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('平台数','플랫폼 수')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdMonths.map(r=><tr key={r.period_start} className={r.period_start===selectedMonth?'selected-row':''}><td><button className="table-link" type="button" onClick={()=>setSelectedMonth(r.period_start)}>{r.period_start.slice(0,7)}</button></td><td>¥{money(r.gross_amount)}</td><td>¥{money(r.refund_amount)}</td><td className="strong-cell">¥{money(r.net_amount)}</td><td>{count(r.sales_qty)}</td><td>{count(r.gift_qty)}</td><td>{r.platform_count}/4</td><td>{Number(r.exception_count||0)?count(r.exception_count):'—'}</td></tr>)}</tbody><tfoot><tr><th>{tr('累计','누계')}</th><th>¥{money(ytd.gross)}</th><th>¥{money(ytd.refunds)}</th><th className="strong-cell">¥{money(ytd.net)}</th><th>{count(ytd.qty)}</th><th>{count(ytd.gifts)}</th><th>{availablePlatformCount}/4</th><th>{ytd.exceptions?count(ytd.exceptions):'—'}</th></tr></tfoot></table></div>
+  {loading?<div className="empty-panel compact">{tr('正在读取销售数据…','매출 데이터를 불러오는 중…')}</div>:!selectedMonths.length?<div className="empty-panel">{tr('所选期间暂无销售数据。','선택한 기간에 매출 데이터가 없습니다.')}</div>:<>
+   <section className="panel">
+    <div className="panel-head"><div><h2>{selectedMonth?selectedMonth.slice(0,7):year+tr('年累计','년 누계')} · {tr('销售明细','판매 명세')}</h2><p>{tr('同一产品按平台和产品编码汇总。年累计成本及成本率只计算已结账月份；当月未结账时，参考上一个已结账月的同平台成本率。平台合计行按平台汇总。','동일 제품은 플랫폼 및 제품 코드별로 집계합니다. 연도 누계 원가와 원가율은 확정 완료 월만 계산하며, 당월 미확정 시 직전 확정월의 동일 플랫폼 원가율을 참고로 표시합니다. 플랫폼 합계 행을 별도 표시합니다.')}</p></div><span className="tag">{statusLabel}</span></div>
+    <div className="metrics">
+     <Metric label={tr('销售数量','판매 수량')} value={count(totals.salesQty)} hint={tr('按当前期间汇总','선택 기간 합계')}/>
+     <Metric label={tr('退款金额','환불 금액')} value={'¥'+money(refundReferenceTotal.amount)} hint={tr('平台原始数据汇总，仅供参考','플랫폼 원본 데이터 기준 참고값')}/>
+     <Metric label={tr('退款后销售收入','환불 후 순매출')} value={'¥'+money(totals.netSales)} hint={tr('销售收入减退款金额','매출액에서 환불 차감')}/>
+     <Metric label={tr('赠送数量','증정 수량')} value={count(totals.giftQty)} hint={tr('正式月份取自金蝶','확정 월은 Kingdee 기준')}/>
+     <Metric label={tr('总成本','총원가')} value={hasCostBasis?'¥'+money(totals.totalCost):'—'} hint={hasCostBasis?costBasisLabel:tr('暂无已结账月份成本','확정 완료 월 원가 없음')}/>
+     <Metric label={tr('综合成本率','종합 원가율')} value={totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'} hint={hasCostBasis?tr('总成本 ÷ 已结账月份退款后销售收入','총원가 ÷ 확정월 환불 후 순매출'):tr('未结账月份不纳入成本率','미확정 월은 원가율 계산 제외')}/>
+    </div>
+    {displayRows.length?<div className="table-wrap"><table className="sales-table online-product-table"><thead><tr>
+     <th>{tr('平台','플랫폼')}</th><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th>
+     <th>{tr('销售数量','판매 수량')}</th><th>{tr('销售收入','매출액')}</th>
+     <th>{tr('销售成本','판매원가')}</th><th>{tr('赠送数量','증정 수량')}</th><th>{tr('赠送成本','증정 원가')}</th><th>{tr('总成本','총원가')}</th><th>{tr('成本率','원가율')}</th>
+    </tr></thead><tbody>{platformGroups.map(platform=><React.Fragment key={platform}>
+     {displayRows.filter(r=>r.platform===platform).map(r=><tr key={r.platform+'|'+r.code}>
+      <td>{platformNames[r.platform]||r.platform}</td><td>{r.code}</td><td>{r.name}</td><td>{r.spec||'—'}</td>
+      <td>{count(r.salesQty)}</td><td>¥{money(r.grossSales)}</td>
+      <td>{r.officialMonths?'¥'+money(r.officialSalesCost):'—'}</td><td>{count(r.giftQty)}</td><td>{r.officialMonths?'¥'+money(r.officialGiftCost):'—'}</td><td>{r.officialMonths?'¥'+money(r.officialTotalCost):r.referenceCostEstimate!==null?'¥'+money(r.referenceCostEstimate)+' · '+tr('上月参考','전월 참고'):'—'}</td>
+      <td className="strong-cell">{displayRate(r.costRate,r.referenceRate)}</td>
+     </tr>)}
+     {(()=>{const s=platformTotals.find(x=>x.platform===platform);return s?<tr className={'platform-subtotal '+(platformColor[platform]||'')}><td>{platformNames[platform]||platform}</td><td colSpan="3">{tr('平台合计','플랫폼 합계')}</td><td>{count(s.salesQty)}</td><td>¥{money(s.grossSales)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialSalesCost):'—'}</td><td>{count(s.officialGiftQty)}</td><td>{s.hasOfficialCost?'¥'+money(s.officialGiftCost):'—'}</td><td>{s.hasOfficialCost?'¥'+money(s.officialTotalCost):s.referenceCostEstimate>0?'¥'+money(s.referenceCostEstimate)+' · '+tr('上月参考','전월 참고'):'—'}</td><td className="strong-cell">{displayRate(s.costRate,s.referenceRate)}</td></tr>:null})()}
+    </React.Fragment>)}</tbody><tfoot><tr><th colSpan="4">{tr('合计','합계')}</th><th>{count(totals.salesQty)}</th><th>¥{money(totals.grossSales)}</th><th>{hasCostBasis?'¥'+money(totals.salesCost):'—'}</th><th>{count(totals.giftQty)}</th><th>{hasCostBasis?'¥'+money(totals.giftCost):'—'}</th><th>{hasCostBasis?'¥'+money(totals.totalCost):'—'}</th><th>{totalCostRate===null?'—':totalCostRate.toFixed(2)+'%'}</th></tr></tfoot></table></div>:<div className="empty-panel compact">{tr('所选期间暂无产品明细。','선택한 기간에 제품 명세가 없습니다.')}</div>}
    </section>
-   <section className="panel"><div className="panel-head"><div><h2>{tr('平台表现','플랫폼 실적')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('含税销售净额；平台之间不重复合并金蝶销售收入','세금 포함 순매출액. 플랫폼 매출은 Kingdee 회사 매출에 중복 합산하지 않습니다.')}</p></div><span className="tag">{availablePlatformCount}/4{tr('个平台','개 플랫폼')}</span></div>
-    {ytdPlatforms.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('商品销售额','상품 매출액')}</th><th>{tr('退款金额','환불 금액')}</th><th>{tr('销售净额','순매출액')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('规则处理记录','규칙 처리 기록')}</th></tr></thead><tbody>{ytdPlatforms.map(r=><tr key={r.platform}><td>{platformNames[r.platform]||r.platform}</td><td>¥{money(r.gross)}</td><td>¥{money(r.refunds)}</td><td className="strong-cell">¥{money(r.net)}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td>{r.exceptions?count(r.exceptions):'—'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无平台明细','플랫폼 상세 데이터가 없습니다.')}</div>}
-   </section>
-   <section className="panel"><div className="panel-head"><div><h2>{tr('产品销售排名','제품 판매 순위')} / {year}{tr('年累计','년 누계')}</h2><p>{tr('截止','기준')}{cutoff?cutoff.slice(0,7):tr('全年','연간')} · {tr('按销售净额排序 · 退款冲减 · 赠品单列','순매출액 순 정렬 · 환불 차감 · 증정품 별도 표시')}</p></div><span className="tag">{tr('前30项','상위 30개')}</span></div>
-    {ranked.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('产品编码','제품 코드')}</th><th>{tr('产品名称','제품명')}</th><th>{tr('规格','규격')}</th><th>{tr('销量','판매 수량')}</th><th>{tr('赠品','증정품')}</th><th>{tr('销售净额','순매출액')}</th></tr></thead><tbody>{ranked.map(r=><tr key={r.code}><td>{r.code}</td><td>{productNameFor(r.code,r.name,lang)}</td><td>{r.spec||'—'}</td><td>{count(r.qty)}</td><td>{count(r.gifts)}</td><td className="strong-cell">¥{money(r.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">{tr('暂无产品明细','제품 상세 데이터가 없습니다.')}</div>}
-   </section>
-   <p className="online-view-note">{tr('金额均为含税口径。线上平台数据仅用于渠道运营分析，不叠加到金蝶公司销售收入。规则处理记录包括按既定规则排除的非商品订单、非商品调整及未匹配记录，不等同于错误数量；未覆盖的日期也不会自动视为零销售。','금액은 모두 세금 포함 기준입니다. 온라인 플랫폼 데이터는 채널 운영 분석용이며 Kingdee 회사 매출에 합산하지 않습니다. 규칙 처리 기록에는 기존 규칙에 따른 비상품 주문 제외, 비상품 조정 및 미매핑 기록이 포함되며 오류 건수와 동일하지 않습니다. 데이터가 없는 날짜를 자동으로 매출 0으로 처리하지 않습니다.')}</p>
+   {provisionalCount>0&&<div className="upload-note"><b>{tr('成本口径说明','원가 기준 안내')}</b><span>{selectedMonth?tr('当前月份尚未结账，表内成本率为上一个已结账月同平台/产品的参考值，不代表当月实际成本。','현재 월은 아직 마감 전입니다. 표의 원가율은 직전 확정월의 동일 플랫폼·제품 참고값이며 당월 실제 원가율이 아닙니다.'):tr('年累计销售数据包含未结账月份，但总成本和综合成本率仅按已结账月份计算；产品行及平台合计的成本率也只反映已结账月份。','연간 누계 매출에는 미확정 월이 포함되지만 총원가와 종합 원가율은 확정 완료 월만 계산합니다. 제품 및 플랫폼 합계 원가율도 확정 월 기준입니다.')}</span></div>}
+   <p className="online-view-note">{tr('原始平台文件、金蝶文件及每次上传记录均保留；正式数据按月切换，不会因后续平台文件重复上传而被覆盖。','플랫폼 및 Kingdee 원본 파일과 업로드 이력은 모두 보존합니다. 월별 공식 데이터는 이후 플랫폼 파일을 다시 업로드해도 덮어쓰이지 않습니다.')}</p>
+  </>}
   </>}
  </main>;
 }
@@ -386,6 +446,12 @@ function UploadPanel({supabase,session,membership}) {
       const overrides=buildMappingOverrides(mappings||[]);
       const result=previewPlatformImport(batch.source_platform,parsed.rows,parsed.headers,overrides);
       if(!result.ok)throw new Error(result.error||'无法解析原始文件。');
+      let existingSnapshotCount=0;
+      if(result.period_start&&result.period_end){
+        const {count,error:overlapError}=await supabase.from('daily_platform_snapshots').select('snapshot_key',{count:'exact',head:true}).eq('platform',batch.source_platform).gte('source_date',result.period_start).lte('source_date',result.period_end);
+        if(overlapError)throw overlapError;
+        existingSnapshotCount=count||0;
+      }
       let comparison=null;
       const start=result.period_start,end=result.period_end;
       if(start&&end&&start.slice(0,7)===end.slice(0,7)){
@@ -408,18 +474,46 @@ function UploadPanel({supabase,session,membership}) {
           }
         }
       }
-      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
+      setPreview({batch,headers:parsed.headers,sheetName:parsed.sheet_name,result,comparison,existingSnapshotCount,archivedPeriod:{start:batch.period_start,end:batch.period_end}});
     }catch(ex){setPreviewErr((batch.file_name||batch.batch_name)+' 分析失败: '+(ex.message||String(ex)));}
     finally{setPreviewBusy('');}
+  }
+  function downloadPreviewExcel(){
+    if(!preview?.result?.dailySnapshots?.length)return;
+    const grouped=new Map();
+    for(const day of preview.result.dailySnapshots){
+      const month=String(day.date||'').slice(0,7),platform=preview.batch.source_platform;
+      for(const item of Array.isArray(day.sales)?day.sales:[]){
+        const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+        const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+        if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+        const row=grouped.get(key);row.quantity+=Number(item.qty||0);row.salesAmount+=Number(item.amount||0);row.refundAmount+=Number(item.refund||0);if(!row.name&&item.name)row.name=item.name;
+      }
+      for(const item of Array.isArray(day.gifts)?day.gifts:[]){
+        const code=String(item.code||'').trim().toUpperCase();if(!code)continue;
+        const spec=String(item.spec||'').trim(),key=[month,platform,code,spec].join('|');
+        if(!grouped.has(key))grouped.set(key,{month,platform,code,name:item.name||'',spec,quantity:0,salesAmount:0,refundAmount:0,giftQty:0});
+        const row=grouped.get(key);row.giftQty+=Number(item.qty||0);if(!row.name&&item.name)row.name=item.name;
+      }
+    }
+    const rows=[...grouped.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.code.localeCompare(b.code)||a.spec.localeCompare(b.spec)).map(r=>({
+      '月份':r.month,'平台':platformNames[r.platform]||r.platform,'产品编码':r.code,'产品名称':r.name,'规格':r.spec,
+      '销售数量':Number(r.quantity.toFixed(4)),'销售金额（含税）':Number(r.salesAmount.toFixed(2)),
+      '退款金额':Number(r.refundAmount.toFixed(2)),'退款后销售额（含税）':Number((r.salesAmount-r.refundAmount).toFixed(2)),
+      '赠品数量':Number(r.giftQty.toFixed(4))
+    }));
+    if(!rows.length){setPreviewErr('当前文件没有可导出的已识别商品明细。');return;}
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'平台产品明细');
+    XLSX.writeFile(wb,'CIRACLE_'+preview.batch.source_platform+'_'+preview.result.period_start+'_'+preview.result.period_end+'_产品明细.xlsx');
   }
   async function commitPreview(){
     if(!preview||!canUpload||commitBusy)return;
     const {batch,result}=preview;
     if(!result.dailySnapshots?.length){setPreviewErr('没有可正式反映的有效日期数据。');return;}
-    const confirmed=window.confirm(
-      '将正式更新 '+platformNames[batch.source_platform]+' '+result.period_start+' 至 '+result.period_end+' 的日数据。\\n'+
-      '该日期范围内同平台旧快照会被替换，不会与旧批次重复相加；周报、月报、年报和产品排名将自动刷新。\\n\\n是否继续？'
-    );
+    const overwriteMessage=preview.existingSnapshotCount>0
+      ?'检测到已有 '+preview.existingSnapshotCount+' 天的 '+platformNames[batch.source_platform]+' 数据。\\n本次将覆盖 '+result.period_start+' 至 '+result.period_end+' 范围内该平台的现有数据，其他平台和日期范围不受影响。\\n\\n是否覆盖？'
+      :'该期间尚无同平台已确认数据。\\n将导入 '+platformNames[batch.source_platform]+' '+result.period_start+' 至 '+result.period_end+' 的数据。\\n\\n是否继续？';
+    const confirmed=window.confirm(overwriteMessage);
     if(!confirmed)return;
     setCommitBusy(true);setPreviewErr('');setCommitMessage('');
     try{
@@ -456,9 +550,6 @@ function UploadPanel({supabase,session,membership}) {
       const bytes=await file.arrayBuffer();
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:4}).limit(1);
-      if(dupErr) throw dupErr;
-      if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
       const parsed=await parsePlatformFile(file,platform);
       const sheetName=parsed.sheet_name;
       const fields=suggestFields(platform,parsed.headers);
@@ -468,7 +559,7 @@ function UploadPanel({supabase,session,membership}) {
       const dateExceptions=rows.map((row,index)=>({row,date:dates[index],index})).filter(x=>!x.date&&Object.values(x.row).some(v=>String(v??'').trim())).map(x=>({source_row_number:Number(x.row.__source_row)||x.index+2,reason:fields.date?'date_parse_failed':'date_column_missing',value:fields.date?String(x.row[fields.date]??'').slice(0,80):null}));
       const dateInfo={header:fields.date||'',header_found:Boolean(fields.date),dates,period_start:validDates[0]||null,period_end:validDates[validDates.length-1]||null,valid_count:validDates.length,exception_count:dateExceptions.length,exceptions:dateExceptions.slice(0,200)};
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
-      const path='raw/'+session.user.id+'/'+sha+'.v4.'+ext;
+      const path='raw/'+session.user.id+'/'+sha+'.'+crypto.randomUUID()+'.v4.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
@@ -516,7 +607,7 @@ function UploadPanel({supabase,session,membership}) {
         <label>销售平台<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="tmall">天猫（账期）</option><option value="jd">京东（结算时间）</option><option value="douyin">抖音（结算时间）</option><option value="xhs">小红书（结算时间）</option></select></label>
       </div>
       <label className="file-pick">选择 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持 XLSX、XLS、CSV，最大 50MB；读取首个工作表并自动识别平台日期'}</small></label>
-      <div className="upload-note"><b>导入保护规则</b><span>文件 SHA-256 完全相同则拒绝重复上传；统计日期自动读取天猫「账期」或其他平台「结算时间」；无法识别的日期保留为空并记录异常；原始文件及原始行永久归档。</span></div>
+      <div className="upload-note"><b>导入保护规则</b><span>同一平台及日期范围再次上传时，正式反映前会提示是否覆盖；选择“否”保留原数据，选择“是”仅替换该平台该日期范围的日快照。每次原始文件及上传批次均保留版本记录。统计日期自动读取天猫「账期」或其他平台「结算时间」。</span></div>
       <button type="submit" disabled={busy||!canUpload}>{busy?'正在上传并归档…':'上传并保存原始数据'}</button>
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
@@ -526,7 +617,7 @@ function UploadPanel({supabase,session,membership}) {
       <div className="recent-head"><div><h3>待处理原始批次</h3><small>按已完成的周报系统同一套列识别、商品映射及交易分类规则进行数据预览；此操作不会修改原始记录或确认报表。</small></div><button type="button" className="secondary" onClick={loadPending}>刷新</button></div>
       {pending.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>原始文件</th><th>平台</th><th>归档期间</th><th>行数</th><th>操作</th></tr></thead><tbody>{pending.map(batch=><tr key={batch.id}><td>{batch.file_name||batch.batch_name}</td><td>{platformNames[batch.source_platform]||batch.source_platform}</td><td>{batch.period_start||'未识别'} 至 {batch.period_end||'未识别'}</td><td>{count(batch.row_count)}</td><td><div className="row-actions"><button type="button" className="secondary" disabled={Boolean(previewBusy)||Boolean(deletingId)} onClick={()=>previewBatch(batch)}>{previewBusy===batch.id?'正在分析…':'旧系统规则预览'}</button>{canDelete&&<button type="button" className="danger-button" disabled={Boolean(deletingId)} onClick={()=>deleteUpload(batch)}>{deletingId===batch.id?'删除中…':'删除'}</button>}</div></td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有待处理的原始批次。</div>}
       {previewErr&&<div className="error">{previewErr}</div>}
-      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">数据预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有历史月报。本次正式反映后，将以当前原始文件替换对应平台和日期范围的日快照，不会重复累加旧批次。</b><p>历史月报：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}；正式反映后月报及年度累计自动重算。</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}<div className="upload-note"><b>正式反映规则</b><span>同一平台、同一自然日只保留一份数据；本次文件覆盖其实际日期范围，历史重叠批次不再重复相加。</span></div>{commitMessage&&<div className="success">{commitMessage}</div>}{canUpload&&<div className="preview-actions">{(preview.result.exceptions.length>0||preview.result.date_exception_count>0)&&<div className={preview.result.date_exception_count>0||blockingPreviewIssues.length>0?'error':'upload-note'}>{preview.result.date_exception_count>0?'存在 '+preview.result.date_exception_count+' 行日期异常，需先修正日期后才能正式反映。':'存在 '+preview.result.exceptions.length+' 条规则处理/待核查记录。未映射商品将暂不计入销售额和销量，但已识别的商品销售与赠品可以先正式反映；异常明细会保留，后续补充映射后可重新上传更新。'}</div>}<button type="button" disabled={commitBusy||!preview.result.dailySnapshots.length||blockingPreviewIssues.length>0||preview.result.date_exception_count>0} onClick={commitPreview}>{commitBusy?'正在正式反映…':'确认并更新正式报表'}</button></div>}</div>}
+      {preview&&<div className="preview-result"><div className="recent-head"><div><h3>分析预览 · {platformNames[preview.batch.source_platform]}</h3><small>{preview.batch.file_name||preview.batch.batch_name} · 工作表：{preview.sheetName} · {preview.result.period_start} 至 {preview.result.period_end}</small></div><span className="tag">数据预览</span></div><div className="metrics"><Metric label="商品销售额" value={'¥'+money(preview.result.totals.amount)} hint="原始销售金额"/><Metric label="退款金额" value={'¥'+money(preview.result.totals.refunds)} hint="按平台规则识别"/><Metric label="销售净额" value={'¥'+money(preview.result.totals.adjusted)} hint="销售额扣除退款"/><Metric label="商品数量" value={count(preview.result.totals.qty)} hint="按组件系数换算"/></div><div className="metrics secondary-metrics"><Metric label="赠品数量" value={count(preview.result.totals.gifts)} hint="单独统计，不计入商品销量"/><Metric label="其他结算调整" value={'¥'+money(preview.result.totals.adjustments)} hint="不并入商品销售"/><Metric label="有效日期行" value={count(preview.result.valid_date_rows)} hint={'日期异常 '+count(preview.result.date_exception_count)+' 行'}/><Metric label="待核查记录" value={count(preview.result.exceptions.length)} hint={Object.entries(preview.result.exception_counts).map(([k,v])=>k+' '+v).join(' · ')||'无异常'}/></div><div className="upload-note"><b>识别字段</b><span>{Object.entries(preview.result.fields).map(([k,v])=>k+'：'+(v||'未识别')).join(' ｜ ')}</span></div>{preview.comparison&&<div className="comparison-warning"><b>该期间已有历史月报。本次正式反映后，将以当前原始文件替换对应平台和日期范围的日快照，不会重复累加旧批次。</b><p>历史月报：{preview.comparison.report.id} · {preview.comparison.report.week_start} 至 {preview.comparison.report.week_end}；正式反映后月报及年度累计自动重算。</p><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>当前确认月报</th><th>本次原始文件</th><th>差异</th></tr></thead><tbody>{[['amount','商品销售额'],['refunds','退款金额'],['adjusted','销售净额'],['qty','商品数量'],['gifts','赠品数量']].map(([k,label])=><tr key={k}><td>{label}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.existing[k]):'¥'+money(preview.comparison.existing[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.result.totals[k]):'¥'+money(preview.result.totals[k])}</td><td>{k==='qty'||k==='gifts'?count(preview.comparison.difference[k]):'¥'+money(preview.comparison.difference[k])}</td></tr>)}</tbody></table></div></div>}{preview.archivedPeriod.start&&preview.result.period_start!==preview.archivedPeriod.start&&<div className="error">归档期间与原始交易日期不一致：归档 {preview.archivedPeriod.start} 至 {preview.archivedPeriod.end}；实际 {preview.result.period_start} 至 {preview.result.period_end}。请以原始交易日期为准。</div>}{preview.result.exceptions.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>类型</th><th>处理说明</th><th>原始行 / 外部编码</th></tr></thead><tbody>{preview.result.exceptions.slice(0,30).map((x,i)=><tr key={i}><td>{x.severity}</td><td>{x.reason}</td><td>{x.raw?.__source_row||x.raw?.__external_key||'-'}</td></tr>)}</tbody></table>{preview.result.exceptions.length>30&&<small>前 30 条 / 共 {preview.result.exceptions.length} 条</small>}</div>:<div className="success">没有发现待核查记录。</div>}<div className="upload-note"><b>正式反映规则</b><span>同一平台、同一自然日只保留一份数据；本次文件覆盖其实际日期范围，历史重叠批次不再重复相加。</span></div>{commitMessage&&<div className="success">{commitMessage}</div>}{canUpload&&<div className="preview-actions"><button type="button" className="secondary" disabled={!preview.result.dailySnapshots.length} onClick={downloadPreviewExcel}>下载本次上传期间产品明细 Excel</button>{(preview.result.exceptions.length>0||preview.result.date_exception_count>0)&&<div className={preview.result.date_exception_count>0||blockingPreviewIssues.length>0?'error':'upload-note'}>{preview.result.date_exception_count>0?'存在 '+preview.result.date_exception_count+' 行日期异常，需先修正日期后才能正式反映。':'存在 '+preview.result.exceptions.length+' 条规则处理/待核查记录。未映射商品将暂不计入销售额和销量，但已识别的商品销售与赠品可以先正式反映；异常明细会保留，后续补充映射后可重新上传更新。'}</div>}<button type="button" disabled={commitBusy||!preview.result.dailySnapshots.length||blockingPreviewIssues.length>0||preview.result.date_exception_count>0} onClick={commitPreview}>{commitBusy?'正在正式反映…':'确认并更新正式报表'}</button></div>}</div>}
     </section>
   </section>;
 }
@@ -1309,6 +1400,146 @@ function UploadHistory({supabase}) {
  const [rows,setRows]=useState([]); const [error,setError]=useState('');
  useEffect(()=>{supabase.from('import_batches').select('id,batch_name,source_platform,period_start,period_end,status,row_count,accepted_count,rejected_count,created_at,validation_report').order('created_at',{ascending:false}).limit(30).then(({data,error})=>{if(error)setError(error.message);else setRows(data||[]);});},[]);
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
+}
+
+
+
+function AdRoiCalculator({lang,kingdeeProducts,kingdeeMonths}) {
+ const ko=lang==='ko';
+ const tr=(zh,kr)=>ko?kr:zh;
+ const [platform,setPlatform]=useState('tmall');
+ const [selectedMonth,setSelectedMonth]=useState('');
+ const [monthlyInputs,setMonthlyInputs]=useState(()=>{
+  try{return JSON.parse(window.localStorage.getItem('ciracle-monthly-ad-management-v1')||'{}');}catch{return {};}
+ });
+ const [planning,setPlanning]=useState(()=>{
+  try{return JSON.parse(window.localStorage.getItem('ciracle-monthly-ad-planning-v1')||'{}');}catch{return {};}
+ });
+ useEffect(()=>{try{window.localStorage.setItem('ciracle-monthly-ad-management-v1',JSON.stringify(monthlyInputs));}catch{}},[monthlyInputs]);
+ useEffect(()=>{try{window.localStorage.setItem('ciracle-monthly-ad-planning-v1',JSON.stringify(planning));}catch{}},[planning]);
+ const monthOptions=[...new Set((kingdeeMonths||[]).map(r=>r.month_start).filter(Boolean))].sort();
+ useEffect(()=>{if(!selectedMonth&&monthOptions.length)setSelectedMonth(monthOptions[monthOptions.length-1]);},[selectedMonth,monthOptions.join('|')]);
+ const activeMonth=monthOptions.includes(selectedMonth)?selectedMonth:(monthOptions[monthOptions.length-1]||'');
+ const monthIndex=monthOptions.indexOf(activeMonth);
+ const previousMonth=monthIndex>0?monthOptions[monthIndex-1]:'';
+ const getMonthData=(month)=>{
+  const rows=(kingdeeProducts||[]).filter(r=>r.platform===platform&&r.month_start===month);
+  return {
+   qty:rows.reduce((s,r)=>s+Number(r.sales_qty||0),0),
+   revenue:rows.reduce((s,r)=>s+Number(r.sales_revenue||0),0),
+   productCost:rows.reduce((s,r)=>s+Number(r.sales_cost||0),0)
+  };
+ };
+ const current=getMonthData(activeMonth);
+ const previous=getMonthData(previousMonth);
+ const key=activeMonth+'|'+platform;
+ const cfg=monthlyInputs[key]||{};
+ const planKey=activeMonth+'|'+platform;
+ const plan=planning[planKey]||{};
+ const val=(name)=>Number(cfg[name]||0);
+ const update=(name,value)=>setMonthlyInputs(prev=>({...prev,[key]:{...(prev[key]||{}),[name]:value}}));
+ const updatePlan=(name,value)=>setPlanning(prev=>({...prev,[planKey]:{...(prev[planKey]||{}),[name]:value}}));
+ const expenses=[
+  ['platformFee',tr('平台扣点及佣金','플랫폼 수수료 및 커미션')],
+  ['logistics',tr('物流及配送费用','물류 및 배송비')],
+  ['packaging',tr('包装及赠品成本','포장 및 증정 원가')],
+  ['paymentFee',tr('支付手续费','결제 수수료')],
+  ['creatorFee',tr('达人佣金','达人 커미션')],
+  ['refundLoss',tr('退款及退货损失','환불 및 반품 손실')],
+  ['otherCost',tr('其他平台经营费用','기타 플랫폼 운영비')]
+ ];
+ const extraCost=expenses.reduce((s,[k])=>s+val(k),0);
+ const totalCost=current.productCost+extraCost;
+ const beforeAd=current.revenue-totalCost;
+ const adSpend=val('adSpend');
+ const afterAd=beforeAd-adSpend;
+ const margin=current.revenue>0?afterAd/current.revenue:null;
+ const roas=adSpend>0?current.revenue/adSpend:null;
+ const adRate=current.revenue>0?adSpend/current.revenue:null;
+ const actualCpc=val('clicks')>0?adSpend/val('clicks'):null;
+ const actualCvr=val('clicks')>0?val('orders')/val('clicks')*100:null;
+ const aov=val('orders')>0?current.revenue/val('orders'):null;
+ const targetMargin=val('targetMargin')/100;
+ const maxAdBudget=Math.max(0,beforeAd-current.revenue*targetMargin);
+ const allowableCpc=val('clicks')>0?maxAdBudget/val('clicks'):null;
+ const targetRevenue=Number(plan.targetRevenue||0);
+ const targetCvr=Number(plan.targetCvr||val('targetCvr')||0);
+ const targetAov=Number(plan.targetAov||aov||0);
+ const nonAdCostRate=current.revenue>0?totalCost/current.revenue:null;
+ const projectedNonAdCost=nonAdCostRate===null?null:targetRevenue*nonAdCostRate;
+ const plannedAdBudget=targetRevenue>0&&projectedNonAdCost!==null?Math.max(0,targetRevenue-projectedNonAdCost-targetRevenue*targetMargin):null;
+ const expectedOrders=targetAov>0?targetRevenue/targetAov:null;
+ const expectedClicks=expectedOrders!==null&&targetCvr>0?expectedOrders/(targetCvr/100):null;
+ const plannedCpc=plannedAdBudget!==null&&expectedClicks>0?plannedAdBudget/expectedClicks:null;
+ const pct=(v)=>v===null||!Number.isFinite(v)?'—':(v*100).toFixed(1)+'%';
+ const moneyValue=(v)=>v===null||!Number.isFinite(v)?'—':'¥'+money(v);
+ const delta=(a,b)=>b>0?((a-b)/b*100):null;
+ const input=(name,label,suffix='¥',hint='')=><label className="roi-field" key={name}><span>{label}</span><div><input type="number" min="0" step="0.01" value={cfg[name]??''} onChange={e=>update(name,e.target.value)}/><small>{suffix}</small></div>{hint&&<small>{hint}</small>}</label>;
+ const planInput=(name,label,suffix='¥')=><label className="roi-field" key={name}><span>{label}</span><div><input type="number" min="0" step="0.01" value={plan[name]??''} onChange={e=>updatePlan(name,e.target.value)}/><small>{suffix}</small></div></label>;
+ return <div className="roi-calculator">
+  <section className="panel">
+   <div className="panel-head"><div><h2>{tr('广告投放经营分析','광고 집행 경영 분석')}</h2><p>{tr('按平台及已结账月份分析实际收入、产品成本、经营费用和广告投入；不使用广告平台归因销售额。','플랫폼별 확정월의 실제 매출·제품원가·운영비·광고비를 분석합니다. 광고 플랫폼 귀속매출은 사용하지 않습니다.')}</p></div><span className="tag">{tr('平台月度损益','플랫폼 월간 손익')}</span></div>
+   <div className="roi-select-grid">
+    <label>{tr('平台','플랫폼')}<select value={platform} onChange={e=>setPlatform(e.target.value)}>{['tmall','jd','douyin','xhs'].map(p=><option key={p} value={p}>{platformNames[p]}</option>)}</select></label>
+    <label>{tr('已结账月份','확정 월')}<select value={activeMonth} onChange={e=>setSelectedMonth(e.target.value)}>{monthOptions.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+    <div className="roi-cost-source"><span>{tr('数据口径','데이터 기준')}</span><b>{tr('金蝶月度实际','金蝶 월간 실적')}</b><small>{tr('只显示已导入的结账月份','업로드된 확정월만 표시')}</small></div>
+   </div>
+   {!activeMonth&&<div className="empty-panel compact">{tr('暂无已结账的金蝶平台数据。','확정된 金蝶 플랫폼 데이터가 없습니다.')}</div>}
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('平台销售收入','플랫폼 매출')} value={moneyValue(current.revenue)} hint={tr('金蝶销售利润表 · 不含税','金蝶 판매이윤표 · 부가세 제외')}/>
+    <Metric label={tr('产品销售成本','제품 판매원가')} value={moneyValue(current.productCost)} hint={tr('金蝶销售利润表','金蝶 판매이윤표')}/>
+    <Metric label={tr('销售数量','판매 수량')} value={count(current.qty)} hint={tr('所选平台及月份','선택 플랫폼 및 월')}/>
+   </div>
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('月度经营费用录入','월간 운영비 입력')}</h3><p>{tr('金蝶销售收入及产品成本自动读取；以下平台费用按该平台该月实际发生额填写，不再拆分单笔订单。','金蝶 매출과 제품원가는 자동 조회합니다. 아래 플랫폼 비용은 해당 월 실제 발생액을 입력하며 단건 주문으로 나누지 않습니다.')}</p></div></div>
+   <div className="roi-fields">
+    {expenses.map(([k,label])=>input(k,label,'¥'))}
+    {input('adSpend',tr('实际广告费','실제 광고비'),'¥')}
+   </div>
+   <div className="upload-note"><b>{tr('数据说明','데이터 안내')}</b><span>{tr('产品成本来自金蝶；平台扣点、物流、包装赠品、支付手续费、达人佣金、退款退货损失及其他费用目前按月手动录入。请按不含税口径录入，避免重复计入金蝶费用科目。','제품원가는 金蝶 기준입니다. 플랫폼 수수료·물류·포장/증정·결제 수수료·达人 커미션·환불/반품 손실·기타 비용은 현재 월별 수동 입력입니다. 부가세 제외 기준으로 입력하고 金蝶 비용 계정과 중복 계상하지 않도록 합니다.')}</span></div>
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('上月经营结果','전월 경영 실적')}</h3><p>{tr('以所选月份的实际数据评价广告投入后的经营结果。','선택 월 실제 데이터로 광고 집행 후 경영성과를 평가합니다.')}</p></div></div>
+   <div className="expense-grid">
+    <div><span>{tr('平台总成本（不含广告）','플랫폼 총비용(광고비 제외)')}</span><b>{moneyValue(totalCost)}</b><small>{tr('产品成本 + 其他经营费用','제품원가 + 기타 운영비')}</small></div>
+    <div><span>{tr('广告前贡献利润','광고 전 공헌이익')}</span><b>{moneyValue(beforeAd)}</b><small>{pct(current.revenue>0?beforeAd/current.revenue:null)}</small></div>
+    <div><span>{tr('广告后经营利润','광고 후 영업이익')}</span><b>{moneyValue(afterAd)}</b><small>{tr('广告前贡献利润 − 广告费','광고 전 공헌이익 − 광고비')}</small></div>
+    <div><span>{tr('广告后经营利润率','광고 후 영업이익률')}</span><b>{pct(margin)}</b><small>{tr('广告后经营利润 ÷ 平台销售收入','광고 후 영업이익 ÷ 플랫폼 매출')}</small></div>
+   </div>
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('广告 ROAS','광고 ROAS')} value={roas===null?'—':roas.toFixed(2)+'x'} hint={tr('平台销售收入 ÷ 实际广告费','플랫폼 매출 ÷ 실제 광고비')}/>
+    <Metric label={tr('广告费率','광고비율')} value={pct(adRate)} hint={tr('实际广告费 ÷ 平台销售收入','실제 광고비 ÷ 플랫폼 매출')}/>
+    <Metric label={tr('实际 CPC','실제 CPC')} value={moneyValue(actualCpc)} hint={tr('实际广告费 ÷ 点击量','실제 광고비 ÷ 클릭수')}/>
+    <Metric label={tr('广告转化率','광고 전환율')} value={actualCvr===null?'—':actualCvr.toFixed(2)+'%'} hint={tr('广告订单数 ÷ 点击量','광고 주문수 ÷ 클릭수')}/>
+   </div>
+   <div className="roi-fields" style={{marginTop:14}}>
+    {input('clicks',tr('广告点击量','광고 클릭수'),'次')}
+    {input('orders',tr('广告成交订单数','광고 전환 주문수'),'单')}
+    {input('targetMargin',tr('目标广告后净利率','목표 광고 후 순이익률'),'%')}
+   </div>
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('目标 ROAS（参考）','목표 ROAS(참고)')} value={maxAdBudget>0&&current.revenue>0?(current.revenue/maxAdBudget).toFixed(2)+'x':'—'} hint={tr('按目标利润率反算可用广告预算','목표 이익률 기준 허용 광고예산 역산')}/>
+    <Metric label={tr('可承受广告预算','허용 광고예산')} value={moneyValue(maxAdBudget)} hint={tr('广告前贡献利润 − 目标利润','광고 전 공헌이익 − 목표이익')}/>
+    <Metric label={tr('可承受 CPC','허용 CPC')} value={moneyValue(allowableCpc)} hint={tr('可承受广告预算 ÷ 点击量','허용 광고예산 ÷ 클릭수')}/>
+   </div>
+   {previousMonth&&<div className="upload-note"><b>{tr('环比参考','전월 대비 참고')}</b><span>{previousMonth} → {activeMonth} · {tr('销售收入','매출')} {pct(delta(current.revenue,previous.revenue)===null?null:delta(current.revenue,previous.revenue)/100)} · {tr('产品成本','제품원가')} {previous.productCost>0?((current.productCost-previous.productCost)/previous.productCost*100).toFixed(1)+'%':'—'}</span></div>}
+  </section>
+  <section className="panel">
+   <div className="panel-head"><div><h3>{tr('本月改善及下月投放计划','당월 개선 및 익월 광고 계획')}</h3><p>{tr('根据已结账月份的成本结构和目标利润率，反算下月广告预算及 CPC 上限。','확정월 비용 구조와 목표 이익률을 기준으로 익월 광고예산 및 CPC 상한을 역산합니다.')}</p></div></div>
+   <div className="roi-fields">
+    {planInput('targetRevenue',tr('下月目标销售收入','익월 목표 매출'),'¥')}
+    {planInput('targetAov',tr('预计客单价','예상 객단가'),'¥/单')}
+    {planInput('targetCvr',tr('预计广告转化率','예상 광고 전환율'),'%')}
+   </div>
+   <div className="roi-results" style={{marginTop:14}}>
+    <Metric label={tr('下月计划广告预算','익월 계획 광고예산')} value={moneyValue(plannedAdBudget)} hint={tr('目标收入 − 预计非广告成本 − 目标利润','목표 매출 − 예상 광고 외 비용 − 목표이익')}/>
+    <Metric label={tr('预计点击量','예상 클릭수')} value={expectedClicks===null?'—':count(Math.round(expectedClicks))} hint={tr('目标收入 ÷ 客单价 ÷ 转化率','목표 매출 ÷ 객단가 ÷ 전환율')}/>
+    <Metric label={tr('下月 CPC 上限','익월 CPC 상한')} value={moneyValue(plannedCpc)} hint={tr('计划广告预算 ÷ 预计点击量','계획 광고예산 ÷ 예상 클릭수')}/>
+   </div>
+   <div className="upload-note"><b>{tr('执行建议','실행 기준')}</b><span>{tr('优先检查广告费率上升但销售收入未同步增长的平台；降低低转化流量的出价，将预算向利润率和转化效率更稳定的渠道倾斜。以上为计算指标，不自动生成主观经营结论。','광고비율은 상승하지만 매출이 동반 증가하지 않은 플랫폼을 우선 점검합니다. 전환이 낮은 트래픽의 입찰가를 낮추고 수익률과 전환 효율이 안정적인 채널로 예산을 조정합니다. 이는 계산 지표이며 주관적 경영평가를 자동 생성하지 않습니다.')}</span></div>
+  </section>
+ </div>;
 }
 
 function Brand(){return <div className="brand"><img className="brand-logo" src="/ciracle-logo.svg" alt="Ciracle 稀拉克儿"/></div>}

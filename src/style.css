@@ -43,3 +43,35 @@
 .access-summary{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;color:#777;font-size:11px}.access-id{display:block;color:#aaa;font-size:9px;margin-top:4px}.access-event{display:inline-block;padding:5px 8px;border-radius:5px;background:#f4f2f3;color:#666;font-size:10px}.access-event.login{background:#edf7f0;color:#267448}.access-event.visit{background:#f0f4fb;color:#41618d}.access-event.logout{background:#f7f1ed;color:#8b6242}.access-agent{max-width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px!important}.access-table{min-width:760px}
 @media(max-width:1000px){.executive-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:1fr}.expense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.dashboard-filters{width:100%}.dashboard-filters select{flex:1;min-width:0}.dashboard-period{flex-direction:column}.executive-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.executive-kpis .metric{padding:13px}.executive-kpis .metric strong{font-size:18px}.bar-chart{height:200px}.expense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Platform subtotal rows: distinct, restrained brand-tinted bands */
+.online-product-table .platform-subtotal td{font-weight:700;border-top:2px solid #ded9dc;border-bottom:1px solid #ded9dc;color:#383238;padding-top:11px;padding-bottom:11px}
+.online-product-table .platform-subtotal.platform-tmall td{background:#fff1f2}
+.online-product-table .platform-subtotal.platform-jd td{background:#eef5ff}
+.online-product-table .platform-subtotal.platform-douyin td{background:#f1f1f3}
+.online-product-table .platform-subtotal.platform-xhs td{background:#fff7e8}
+.online-product-table .platform-subtotal .strong-cell{color:#a91e30}
+
+
+/* Query selector and ROI simulation */
+.query-mode-panel{display:flex;align-items:center;justify-content:flex-end;padding:13px 18px;margin-top:0;margin-bottom:14px}
+.query-mode-panel label{display:flex;align-items:center;gap:12px;color:#777;font-size:11px}
+.query-mode-panel select,.roi-select-grid select{min-width:210px;padding:10px 12px;border:1px solid #e7e5e7;border-radius:7px;background:#fff;color:#444;font:inherit;font-size:12px}
+.roi-calculator .panel{margin-top:14px}
+.roi-select-grid{display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:13px;align-items:end}
+.roi-select-grid>label{display:flex;flex-direction:column;gap:7px;font-size:11px;color:#666}
+.roi-cost-source{display:flex;flex-direction:column;gap:5px;padding:11px 13px;border:1px solid #efedef;border-radius:7px;background:#fcfbfc}
+.roi-cost-source span,.roi-cost-source small{font-size:10px;color:#999}
+.roi-cost-source b{font-size:19px;color:#a91e30}
+.roi-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.roi-field{display:flex;flex-direction:column;gap:7px;color:#666;font-size:11px}
+.roi-field>div{display:flex;align-items:center;gap:8px}
+.roi-field input{width:100%;min-width:0;padding:10px;border:1px solid #e7e5e7;border-radius:7px;background:#fff;color:#444;font:inherit;font-size:12px}
+.roi-field input[readonly]{background:#f7f5f6;color:#777}
+.roi-field small{flex-shrink:0;color:#999;font-size:10px;white-space:nowrap}
+.roi-actions{display:flex;align-items:center;gap:12px;margin-top:16px}
+.roi-actions>span{font-size:10px;color:#999}
+.roi-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.roi-results .metric strong{font-size:22px}
+@media(max-width:800px){.roi-select-grid{grid-template-columns:1fr 1fr}.roi-cost-source{grid-column:1/-1}.roi-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.roi-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.query-mode-panel{justify-content:stretch}.query-mode-panel label{width:100%;justify-content:space-between}.query-mode-panel select{min-width:0;flex:1;max-width:65%}.roi-select-grid,.roi-fields,.roi-results{grid-template-columns:1fr}.roi-cost-source{grid-column:auto}.roi-actions{align-items:flex-start;flex-direction:column}}
