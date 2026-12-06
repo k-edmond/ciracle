@@ -143,6 +143,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
 
   const currentContentRow = contents.find(x => x.month_start === month);
   const currentContent = currentContentRow?.content || {};
+  const currentContentVersion = currentContentRow?.updated_at || currentContentRow?.month_start || month;
   const priorMonth = previousMonth(month);
   const priorContent = contents.find(x => x.month_start === priorMonth)?.content || {};
   const currentSales = overview.sales.filter(x => x.month === safeMonth(month));
@@ -334,7 +335,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     setDiscussionDraft(currentContent.discussion || '');
     setDecisionDraft(currentContent.decisions || '');
     setActionDraft(currentContent.actions || '');
-  }, [month, contents]);
+  }, [month, currentContentVersion]);
 
   const saveMeetingNotes = () => saveContent({ issues: issueDraft, discussion: discussionDraft, decisions: decisionDraft, actions: actionDraft });
   const expenseChange = changeRate(currentExpenses.total, priorExpenses.total);
