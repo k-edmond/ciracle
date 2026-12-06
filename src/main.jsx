@@ -921,7 +921,7 @@ function ExecutiveDashboard({supabase,lang}) {
   let alive=true;
   async function load(){
    setLoading(true);setError('');
-   const {data,error:queryError}=await supabase.rpc('get_weekly_meeting_sales_data');
+   const {data,error:queryError}=await supabase.rpc('get_management_overview_data');
    if(!alive)return;
    if(queryError){setError(queryError.message);setLoading(false);return;}
    const salesRows=(data?.sales||[]).map(x=>({...x,date:x.sale_date,month:String(x.sale_date||'').slice(0,7)}));
@@ -1066,7 +1066,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const [meeting,setMeeting]=useState(empty),[meetingLoading,setMeetingLoading]=useState(true);
  const [saving,setSaving]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  const canEdit=['admin','editor'].includes(membership?.role);
- useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_management_overview_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
+ useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
  useEffect(()=>{let alive=true;(async()=>{setMeetingLoading(true);setMessage('');setError('');const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();if(!alive)return;if(error){setError(error.message);setMeeting(empty);}else setMeeting({...empty,...(data?.content||{}),onlineCosts:{...empty.onlineCosts,...(data?.content?.onlineCosts||{})}});setMeetingLoading(false);})();return()=>{alive=false;};},[supabase,weekStart]);
  const rows=salesRows.filter(x=>x.sale_date>=weekStart&&x.sale_date<=weekEnd);
  const sum=(list,key)=>list.reduce((n,x)=>n+Number(x[key]||0),0);
