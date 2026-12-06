@@ -161,7 +161,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const e = content?.expensesExcel;
     if (!e) return { total: null, detail: [], source: tr('Excel 비용자료 없음', '엑셀 비용자료 없음'), ready: false };
     const detail = [
-      ['物流费用', e.logistics], ['营销费用', e.marketing], ['个人报销费用', e.reimbursement],
+      ['物流费用', e.logistics], ['营销费用（不含税）', e.marketing == null ? null : Number(e.marketing) / 1.06], ['个人报销费用', e.reimbursement],
       ['检测及备案', e.testingFiling], ['工资及保险', e.payrollInsurance], ['其他', e.other]
     ].filter(x => x[1] !== null && x[1] !== undefined).map(x => ({ label: x[0], amount: Number(x[1] || 0) }));
     return { total: detail.reduce((n, x) => n + x.amount, 0), detail, source: 'Excel 原表', ready: true };
@@ -367,7 +367,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('广告投入 · 不含税', '광고투입 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表；2026年12月起采用科目余额表本期发生额。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 엑셀 원본, 2026년 12월부터 科目余额表 당기 발생액. 경상 잔액은 관리 참고치.')}</div>
+      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年12月起采用科目余额表本期发生额。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 엑셀 원본 중 광고비는 6% 세금 제외 환산, 2026년 12월부터 科目余额表 당기 발생액. 경상 잔액은 관리 참고치.')}</div>
       {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
         <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
         <div className="mm-expense-breakdown-content">
