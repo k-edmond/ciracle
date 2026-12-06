@@ -20,6 +20,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    env:
+      # These are browser-side Supabase values (URL + publishable key), not service-role credentials.
+      VITE_SUPABASE_URL: https://uqmwebooxckmnytfdyrq.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_J7xkRaCeSVLKRSLBrZk8wQ_221KLlBU
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,21 +33,10 @@ jobs:
         with:
           node-version: 20
 
-      - name: Check Supabase configuration
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        run: |
-          test -n "$VITE_SUPABASE_URL" || (echo "::error::Add VITE_SUPABASE_URL in GitHub Actions repository secrets." && exit 1)
-          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || (echo "::error::Add VITE_SUPABASE_PUBLISHABLE_KEY in GitHub Actions repository secrets." && exit 1)
-
       - name: Install dependencies
         run: npm install
 
       - name: Build site
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build -- --base=./
 
       - name: Configure GitHub Pages
