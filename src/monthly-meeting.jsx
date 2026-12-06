@@ -20,6 +20,11 @@ const previousMonth = month => {
   d.setMonth(d.getMonth() - 1);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
 };
+const monthEnd = month => {
+  const d = new Date(month + 'T00:00:00');
+  d.setMonth(d.getMonth() + 1, 0);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
 const changeRate = (current, previous) => current == null || previous == null || Number(previous) === 0 ? null : (Number(current) - Number(previous)) / Math.abs(Number(previous)) * 100;
 const safeMonth = value => String(value || '').slice(0, 7);
 
@@ -69,7 +74,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       const results = await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start'),
-        supabase.from('weekly_batches').select('id,week_start,week_end,period_type,status').eq('period_type', 'monthly').eq('status', 'confirmed').order('week_start')
+        supabase.from('weekly_batches').select('id,week_start,week_end,period_type,status').in('period_type', ['monthly', 'auto']).eq('status', 'confirmed').order('week_start')
       ]);
       if (!alive) return;
       const failed = results.find(x => x.error);
@@ -112,7 +117,12 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     async function loadPlatformLines() {
       setPlatformLoading(true);
       const prior = previousMonth(month);
-      const ids = batches.filter(b => b.week_start === month || b.week_start === prior).map(b => b.id);
+      const pick = key => {
+        const candidates = batches.filter(b => b.week_start === key && (b.period_type === 'monthly' || (b.period_type === 'auto' && b.week_end === monthEnd(key))));
+        return candidates.find(b => b.period_type === 'monthly') || candidates[0] || null;
+      };
+      const chosenBatches = [pick(month), pick(prior)].filter(Boolean);
+      const ids = chosenBatches.map(b => b.id);
       if (!ids.length) {
         setPlatformLines([]);
         setPlatformLoading(false);
@@ -123,7 +133,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         .in('batch_id', ids);
       if (!alive) return;
       if (queryError) setError(queryError.message);
-      const batchMonth = new Map(batches.filter(b => ids.includes(b.id)).map(b => [b.id, b.week_start]));
+      const batchMonth = new Map(chosenBatches.map(b => [b.id, b.week_start]));
       setPlatformLines((data || []).map(x => ({ ...x, month_start: batchMonth.get(x.batch_id), quantity: Number(x.quantity || 0), adjusted_amount: Number(x.adjusted_amount || 0) })));
       setPlatformLoading(false);
     }
