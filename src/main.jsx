@@ -1353,7 +1353,7 @@ function UploadHistory({supabase}) {
  return <section className="panel"><div className="panel-head"><div><h2>导入版本记录</h2><p>所有原始导入批次均保留，不覆盖历史记录</p></div></div>{error?<div className="error">{error}</div>:<UploadRows rows={rows.map(r=>({...r,file_name:r.batch_name,source_platform:r.source_platform,reporting_period_start:r.period_start,reporting_period_end:r.period_end,uploaded_at:r.created_at}))}/>}</section>;
 }
 
-function Brand(){return <div className="brand"><img className="brand-logo" src="/ciracle-logo.svg" alt="Ciracle 稀拉克儿"/></div>}
+function Brand(){return <div className="brand"><img className="brand-logo" src={`${import.meta.env.BASE_URL}ciracle-logo.svg`} alt="Ciracle 稀拉克儿"/></div>}
 function Metric({label,value,hint}){return <article className="metric"><span>{label}</span><strong>{value}</strong><small>{hint}</small></article>}
 
 createRoot(document.getElementById('root')).render(<App/>);
