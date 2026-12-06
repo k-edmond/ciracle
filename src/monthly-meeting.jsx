@@ -94,13 +94,10 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   }, [supabase]);
 
   const months = useMemo(() => {
-    const all = new Set([
-      ...overview.sales.map(x => x.month),
-      ...overview.profit.map(x => x.month),
-      ...contents.map(x => safeMonth(x.month_start)),
-      ...batches.map(x => safeMonth(x.week_start))
-    ]);
-    return [...all].filter(Boolean).sort().map(x => x + '-01');
+    const now = new Date();
+    const currentMonthKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    const all = new Set([...overview.sales.map(x => x.month), ...overview.profit.map(x => x.month)]);
+    return [...all].filter(x => x && x < currentMonthKey).sort().map(x => x + '-01');
   }, [overview, contents, batches]);
 
   useEffect(() => {
@@ -134,7 +131,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     return () => { alive = false; };
   }, [supabase, batches, month]);
 
-  const currentContent = contents.find(x => x.month_start === month)?.content || {};
+  const currentContentRow = contents.find(x => x.month_start === month);
+  const currentContent = currentContentRow?.content || {};
   const priorMonth = previousMonth(month);
   const priorContent = contents.find(x => x.month_start === priorMonth)?.content || {};
   const currentSales = overview.sales.filter(x => x.month === safeMonth(month));
@@ -530,7 +528,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <label>{tr('执行事项 / 负责人 / 期限', '후속 실행 / 담당자 / 기한')}<textarea value={actionDraft} onChange={e => setActionDraft(e.target.value)} placeholder={tr('事项｜负责人｜完成期限｜进度', '업무｜담당자｜완료기한｜진행상태')} disabled={!canEdit} /></label>
       </div>
       <div className="mm-save-row">
-        {currentContent.updated_at && <small>{tr('最近更新', '최근 수정')} · {new Date(currentContent.updated_at).toLocaleString(ko ? 'ko-KR' : 'zh-CN')}</small>}
+        {currentContentRow?.updated_at && <small>{tr('最近更新', '최근 수정')} · {new Date(currentContentRow.updated_at).toLocaleString(ko ? 'ko-KR' : 'zh-CN')}</small>}
         {canEdit && <button className="mm-primary-btn" onClick={saveMeetingNotes} disabled={saving}>{saving ? tr('保存中…', '저장 중…') : tr('保存会议记录', '회의 기록 저장')}</button>}
       </div>
     </Panel>
