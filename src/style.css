@@ -128,3 +128,20 @@
 .mm-expense-item small{grid-column:2;color:#989ea7;text-align:right;font-size:9px}
 .mm-expense-pie{height:150px;min-width:0}
 @media(max-width:680px){.mm-expense-breakdown-content{grid-template-columns:1fr}.mm-expense-list{grid-template-columns:1fr 1fr}.mm-expense-pie{height:130px}}
+
+/* Monthly executive performance overview */
+.mm-executive-chart{margin:2px 0 16px;padding:17px 18px 10px;background:#fff;border:1px solid #e9ebef;border-radius:12px}
+.mm-executive-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.mm-executive-chart-head b{display:block;color:#252a32;font-size:15px;font-weight:800}
+.mm-executive-chart-head small{display:block;color:#9298a2;font-size:10px;margin-top:4px}
+.mm-executive-chart-head strong{color:#b3263a;background:#fff5f6;border:1px solid #f1d9dd;border-radius:7px;padding:7px 11px;font-size:12px;white-space:nowrap}
+.mm-chart-executive{height:350px}
+.mm-ytd-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:0 0 14px}
+.mm-ytd-summary>div{background:#fafafb;border:1px solid #eceef1;border-radius:9px;padding:12px 13px;min-width:0}
+.mm-ytd-summary small{display:block;color:#858b95;font-size:10px;margin-bottom:7px}
+.mm-ytd-summary b{display:block;color:#252a32;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm-executive-table{margin-bottom:20px}
+.mm-executive-table .mm-table{min-width:900px}
+.mm-executive-table .mm-table td,.mm-executive-table .mm-table th{padding:11px 10px}
+@media(max-width:900px){.mm-ytd-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.mm-chart-executive{height:300px}}
+@media(max-width:560px){.mm-executive-chart{padding:12px 8px 8px}.mm-executive-chart-head b{font-size:13px}.mm-chart-executive{height:280px}.mm-ytd-summary b{font-size:14px}}
