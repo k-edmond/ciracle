@@ -186,14 +186,16 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const priorCostRate = priorRevenue && priorProfit.length ? priorCogs / priorRevenue * 100 : null;
   const grossRate = revenue && grossProfit !== null ? grossProfit / revenue * 100 : null;
   const targetInclVat = currentContent.targetSalesInclVat == null ? null : Number(currentContent.targetSalesInclVat);
-  const targetExVat = targetInclVat === null ? null : targetInclVat / 1.13;
+  const targetExVat = currentContent.targetSalesExVat != null ? Number(currentContent.targetSalesExVat) : targetInclVat === null ? null : targetInclVat / 1.13;
   const targetAchievement = targetExVat && revenue ? revenue / targetExVat * 100 : null;
   const marketing = currentContent.marketingInclVat || {};
+  const marketingNet = currentContent.marketingExVat || {};
   const adTotalInclVat = marketing.total == null ? null : Number(marketing.total);
-  const adTotalExVat = adTotalInclVat === null ? null : adTotalInclVat / 1.06;
+  const adTotalExVat = marketingNet.total != null ? Number(marketingNet.total) : adTotalInclVat === null ? null : adTotalInclVat / 1.06;
   const adRatio = adTotalExVat !== null && revenue ? adTotalExVat / revenue * 100 : null;
   const priorMarketing = priorContent.marketingInclVat || {};
-  const priorAd = priorMarketing.total == null ? null : Number(priorMarketing.total) / 1.06;
+  const priorMarketingNet = priorContent.marketingExVat || {};
+  const priorAd = priorMarketingNet.total != null ? Number(priorMarketingNet.total) : priorMarketing.total == null ? null : Number(priorMarketing.total) / 1.06;
   const priorAdRatio = priorAd !== null && priorRevenue ? priorAd / priorRevenue * 100 : null;
 
   const currentPlatformLines = platformLines.filter(x => x.month_start === month);
@@ -235,9 +237,12 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       return n + (unit === null || unit === undefined ? 0 : Number(x.quantity || 0) * unit);
     }, 0);
     const covered = list.filter(x => costs.get(String(x.product_code || '').trim().toUpperCase())?.unitCost !== null && costs.get(String(x.product_code || '').trim().toUpperCase())?.unitCost !== undefined).length;
-    const adKey = p.key === 'douyin' ? 'qianchuan' : p.key;
+    const adKey = p.key === 'douyin' ? 'douyin' : p.key === 'xhs' ? 'xhs' : p.key;
     const adIncl = content?.marketingInclVat?.[adKey];
-    const adEx = adIncl == null ? null : Number(adIncl) / 1.06;
+    const adNet = content?.marketingExVat?.[adKey];
+    const legacyKey = p.key === 'douyin' ? 'qianchuan' : p.key === 'xhs' ? 'offsite' : p.key;
+    const legacyIncl = content?.marketingInclVat?.[legacyKey];
+    const adEx = adNet != null ? Number(adNet) : (adIncl ?? legacyIncl) == null ? null : Number(adIncl ?? legacyIncl) / 1.06;
     return {
       ...p, sales: salesExVat, qty, cogs: list.length && covered === list.length ? knownCost : null,
       margin: list.length && covered === list.length && salesExVat ? (salesExVat - knownCost) / salesExVat * 100 : null,
