@@ -370,13 +370,28 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
       </div>
       <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表；2026年12月起采用科目余额表本期发生额。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 엑셀 원본, 2026년 12월부터 科目余额表 당기 발생액. 경상 잔액은 관리 참고치.')}</div>
+      {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
+        <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
+        <div className="mm-expense-breakdown-content">
+          <div className="mm-expense-list">{currentExpenses.detail.map((item, i) => <div className="mm-expense-item" key={item.label}>
+            <span><i style={{ background: ['#b3263a','#7f8794','#c5a06b','#8c9f8a','#8e7c9f','#7c9db1'][i % 6] }} />{item.label}</span>
+            <b>{MONEY(item.amount)}</b>
+            <small>{currentExpenses.total ? (item.amount / currentExpenses.total * 100).toFixed(1) + '%' : '—'}</small>
+          </div>)}</div>
+          <div className="mm-expense-pie"><ResponsiveContainer width="100%" height="100%">
+            <PieChart><Pie data={currentExpenses.detail} dataKey="amount" nameKey="label" innerRadius="57%" outerRadius="82%" paddingAngle={2}>
+              {currentExpenses.detail.map((item, i) => <Cell key={item.label} fill={['#b3263a','#7f8794','#c5a06b','#8c9f8a','#8e7c9f','#7c9db1'][i % 6]} />)}
+            </Pie><Tooltip formatter={v => MONEY(v)} /></PieChart>
+          </ResponsiveContainer></div>
+        </div>
+      </div>}
     </Panel>
 
     <Panel title={tr('02 · 平台经营分析', '02 · 플랫폼별 경영분석')} sub={tr('平台销售额按13%税率折算不含税；平台产品成本按金蝶同产品单位成本分摊。', '플랫폼 매출은 13% 세율로 부가세 제외 환산, 플랫폼 원가는 金蝶 동일 제품 단위원가로 배분.')}>
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
-            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投入', '광고투입')}</th><th>{tr('广告占比', '광고비율')}</th><th>{tr('毛利率', '매출총이익률')}</th>
+            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投入', '광고투입')}</th><th>{tr('广告环比', '광고비 전월비')}</th><th>{tr('广告占比', '광고비율')}</th><th>{tr('毛利率', '매출총이익률')}</th>
           </tr></thead>
           <tbody>{platformRows.map(row => {
             const prior = priorPlatformRows.find(x => x.key === row.key);
@@ -388,6 +403,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <td>{row.cogs === null ? '—' : MONEY(row.cogs)}</td>
               <td>{pct(changeRate(row.cogs, prior?.cogs))}</td>
               <td>{row.ad === null ? '—' : MONEY(row.ad)}</td>
+              <td><span className={'mm-change ' + (adChange > 0 ? 'up' : adChange < 0 ? 'down' : 'flat')}>{pct(adChange)}</span></td>
               <td>{row.adRatio === null ? '—' : row.adRatio.toFixed(1) + '%'}</td>
               <td>{row.margin === null ? '—' : row.margin.toFixed(1) + '%'}</td>
             </tr>;
