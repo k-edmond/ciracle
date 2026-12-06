@@ -317,7 +317,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const monthlyExecutiveWithYtd = monthlyExecutiveData.map(row => {
     if (row.target != null) cumulativeTarget += row.target;
     if (row.actual != null) cumulativeActual += row.actual;
-    return { ...row, cumulativeTarget, cumulativeActual, cumulativeAchievement: cumulativeTarget > 0 && row.actual != null ? cumulativeActual / cumulativeTarget * 100 : null };
+    return { ...row, cumulativeTarget, cumulativeActual, cumulativeAchievement: row.monthStart <= month && cumulativeTarget > 0 && row.actual != null ? cumulativeActual / cumulativeTarget * 100 : null };
   });
   const selectedYtd = monthlyExecutiveWithYtd.filter(row => row.monthStart <= month);
   const ytdTarget = selectedYtd.reduce((n, row) => n + Number(row.target || 0), 0);
