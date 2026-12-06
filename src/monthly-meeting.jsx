@@ -20,7 +20,7 @@ const previousMonth = month => {
   d.setMonth(d.getMonth() - 1);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
 };
-const changeRate = (current, previous) => Number(previous) === 0 ? null : (Number(current) - Number(previous)) / Math.abs(Number(previous)) * 100;
+const changeRate = (current, previous) => current == null || previous == null || Number(previous) === 0 ? null : (Number(current) - Number(previous)) / Math.abs(Number(previous)) * 100;
 const safeMonth = value => String(value || '').slice(0, 7);
 
 function Kpi({ label, value, hint, change, tone }) {
@@ -145,8 +145,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const priorRevenue = sum(priorSales, 'amount');
   const cogs = sum(currentProfit, 'cost');
   const priorCogs = sum(priorProfit, 'cost');
-  const grossProfit = currentProfit.length ? sum(currentProfit, 'gross') : null;
-  const priorGrossProfit = priorProfit.length ? sum(priorProfit, 'gross') : null;
+  const grossProfit = currentProfit.length ? (sum(currentProfit, 'gross') || sum(currentProfit, 'revenue') - cogs) : null;
+  const priorGrossProfit = priorProfit.length ? (sum(priorProfit, 'gross') || sum(priorProfit, 'revenue') - priorCogs) : null;
 
   const getExpenses = (content, monthStart) => {
     if (monthStart >= '2026-12-01') {
@@ -230,8 +230,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const adIncl = content?.marketingInclVat?.[adKey];
     const adEx = adIncl == null ? null : Number(adIncl) / 1.06;
     return {
-      ...p, sales: salesExVat, qty, cogs: covered ? knownCost : null,
-      margin: covered && salesExVat ? (salesExVat - knownCost) / salesExVat * 100 : null,
+      ...p, sales: salesExVat, qty, cogs: list.length && covered === list.length ? knownCost : null,
+      margin: list.length && covered === list.length && salesExVat ? (salesExVat - knownCost) / salesExVat * 100 : null,
       ad: adEx, adRatio: adEx !== null && salesExVat ? adEx / salesExVat * 100 : null,
       coverage: list.length ? covered / list.length * 100 : null
     };
@@ -365,6 +365,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('经营费用', '경영비용')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={currentExpenses.source} change={expenseChange} />
         <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
         <Kpi label={tr('经营费用率', '경영비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('经营费用 ÷ 销售收入', '경영비용 ÷ 매출')} />
+        <Kpi label={tr('目标达成率', '목표 달성률')} value={targetAchievement === null ? '—' : targetAchievement.toFixed(1) + '%'} hint={tr('不含税目标口径', '부가세 제외 목표 기준')} />
+        <Kpi label={tr('广告投入 · 不含税', '광고투입 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
+        <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
       </div>
       <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表；2026年12月起采用科目余额表本期发生额。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 엑셀 원본, 2026년 12월부터 科目余额表 당기 발생액. 경상 잔액은 관리 참고치.')}</div>
     </Panel>
