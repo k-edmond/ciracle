@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis,
+  ResponsiveContainer, BarChart, Bar, ComposedChart, LineChart, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell
 } from 'recharts';
 
@@ -300,6 +300,32 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const cost = p.reduce((n, x) => n + Number(x.cost || 0), 0);
     return { month: (i + 1) + '月', costRate: s && p.length ? cost / s * 100 : null };
   });
+  const monthlyExecutiveData = Array.from({ length: 12 }, (_, i) => {
+    const m = '2026-' + String(i + 1).padStart(2, '0');
+    const content = contents.find(x => safeMonth(x.month_start) === m)?.content || {};
+    const targetGross = content.targetSalesInclVat == null ? null : Number(content.targetSalesInclVat);
+    const target = content.targetSalesExVat != null ? Number(content.targetSalesExVat) : targetGross == null ? null : targetGross / 1.13;
+    const salesRows = overview.sales.filter(x => x.month === m);
+    const profitRows = overview.profit.filter(x => x.month === m);
+    const actual = salesRows.length ? sum(salesRows, 'amount') : null;
+    const cost = profitRows.length ? sum(profitRows, 'cost') : null;
+    const expense = getExpenses(content, m);
+    const attainment = target != null && target > 0 && actual != null ? actual / target * 100 : null;
+    return { month: (i + 1) + '月', monthStart: m + '-01', target, actual, cogs: cost, expenses: expense.ready ? expense.total : null, attainment };
+  });
+  let cumulativeTarget = 0, cumulativeActual = 0;
+  const monthlyExecutiveWithYtd = monthlyExecutiveData.map(row => {
+    if (row.target != null) cumulativeTarget += row.target;
+    if (row.actual != null) cumulativeActual += row.actual;
+    return { ...row, cumulativeTarget, cumulativeActual, cumulativeAchievement: cumulativeTarget > 0 && row.actual != null ? cumulativeActual / cumulativeTarget * 100 : null };
+  });
+  const selectedYtd = monthlyExecutiveWithYtd.filter(row => row.monthStart <= month);
+  const ytdTarget = selectedYtd.reduce((n, row) => n + Number(row.target || 0), 0);
+  const ytdActual = selectedYtd.reduce((n, row) => n + Number(row.actual || 0), 0);
+  const ytdCogs = selectedYtd.reduce((n, row) => n + Number(row.cogs || 0), 0);
+  const ytdExpenses = selectedYtd.reduce((n, row) => n + Number(row.expenses || 0), 0);
+  const ytdAchievement = ytdTarget > 0 ? ytdActual / ytdTarget * 100 : null;
+
   const selectedTrend = Array.from({ length: 12 }, (_, i) => {
     const m = '2026-' + String(i + 1).padStart(2, '0');
     const s = overview.sales.filter(x => x.month === m && String(x.code || '').trim().toUpperCase() === selected?.code);
@@ -371,7 +397,45 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     {message && <div className="success">{message}</div>}
     <div className="mm-source-note">{tr('公司销售与产品成本：金蝶销售明细及销售利润表；平台数据：已确认月度平台批次；目标及广告：会议 Excel 原表。', '회사 매출·제품원가: 金蝶 판매명세 및 판매이윤표 · 플랫폼: 확정 월간 플랫폼 자료 · 목표·광고비: 회의 엑셀 원본')}</div>
 
-    <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 金蝶销售收入及产品成本', '회사 기준 · 金蝶 매출 및 제품원가')}>
+    <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
+      <div className="mm-executive-chart">
+        <div className="mm-executive-chart-head">
+          <div><b>{tr('月度经营指标总览', '월별 경영실적 추이')}</b><small>{tr('金额均为不含税口径；累计达成率按所选月份截止计算', '금액은 부가세 제외 기준이며 누계 달성률은 선택 월까지 계산')}</small></div>
+          <strong>{selectedMonthLabel}</strong>
+        </div>
+        <div className="mm-chart-box mm-chart-executive">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={monthlyExecutiveWithYtd}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="month" />
+              <YAxis yAxisId="money" tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
+              <YAxis yAxisId="rate" orientation="right" unit="%" domain={[0, 'auto']} />
+              <Tooltip formatter={(v, name) => name.includes('率') || name.includes('달성') ? Number(v).toFixed(1) + '%' : MONEY(v)} />
+              <Legend />
+              <Bar yAxisId="money" dataKey="target" name={tr('目标销售额', '월 매출목표')} fill="#d8dce2" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Bar yAxisId="money" dataKey="actual" name={tr('实际销售额', '실제매출')} fill="#b3263a" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Bar yAxisId="money" dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#8b96a5" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Bar yAxisId="money" dataKey="expenses" name={tr('经营费用', '경영비용·지출')} fill="#c5a06b" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Line yAxisId="rate" type="monotone" dataKey="cumulativeAchievement" name={tr('累计达成率', '누계 달성률')} stroke="#26364a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+      <div className="mm-ytd-summary">
+        <div><small>{tr('累计目标', '누계 목표')}</small><b>{MONEY(ytdTarget)}</b></div>
+        <div><small>{tr('累计实际', '누계 실제')}</small><b>{MONEY(ytdActual)}</b></div>
+        <div><small>{tr('累计产品成本', '누계 제품원가')}</small><b>{MONEY(ytdCogs)}</b></div>
+        <div><small>{tr('累计经营费用', '누계 경영비용·지출')}</small><b>{MONEY(ytdExpenses)}</b></div>
+        <div><small>{tr('累计目标达成率', '누계 목표 달성률')}</small><b>{ytdAchievement == null ? '—' : ytdAchievement.toFixed(1) + '%'}</b></div>
+      </div>
+      <div className="mm-table-wrap mm-executive-table">
+        <table className="mm-table">
+          <thead><tr><th>{tr('月份', '월')}</th><th>{tr('目标', '목표')}</th><th>{tr('实际', '실제')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('经营费用 / 支出', '경영비용·지출')}</th><th>{tr('当月达成率', '당월 달성률')}</th><th>{tr('累计达成率', '누계 달성률')}</th></tr></thead>
+          <tbody>{monthlyExecutiveWithYtd.map(row => <tr key={row.monthStart} className={row.monthStart === month ? 'selected' : ''}>
+            <td><b>{row.month}</b></td><td>{row.target == null ? '—' : MONEY(row.target)}</td><td>{row.actual == null ? '—' : MONEY(row.actual)}</td><td>{row.cogs == null ? '—' : MONEY(row.cogs)}</td><td>{row.expenses == null ? '—' : MONEY(row.expenses)}</td><td>{row.attainment == null ? '—' : row.attainment.toFixed(1) + '%'}</td><td>{row.monthStart <= month && row.cumulativeAchievement != null ? row.cumulativeAchievement.toFixed(1) + '%' : '—'}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
       <div className="mm-kpi-grid">
         <Kpi label={tr('销售收入 · 不含税', '매출액 · 부가세 제외')} value={MONEY(revenue)} hint={tr('金蝶销售明细', '金蝶 판매명세')} change={changeRate(revenue, priorRevenue)} />
         <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint={tr('金蝶销售利润表', '金蝶 판매이윤표')} change={changeRate(cogs, priorCogs)} />
