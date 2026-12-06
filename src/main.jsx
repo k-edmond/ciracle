@@ -1063,7 +1063,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const today=shanghaiToday(), monthStart=today.slice(0,7)+'-01';
  const weekStart=(()=>{const d=new Date(today+'T00:00:00Z');const day=d.getUTCDay()||7;d.setUTCDate(d.getUTCDate()-day+1);return d.toISOString().slice(0,10);})();
  const weekEnd=(()=>{const d=new Date(weekStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+6);return d.toISOString().slice(0,10);})();
- const empty={onlineAds:{tmall:'',jd:'',xhs:'',douyin:''},thisWeekPlan:'',priority:'',xiaoxue:'',nancy:'',staffTasks:''};
+ const empty={onlineAds:{tmall:'',jd:'',xhs:'',douyin:''},thisWeekPlan:'',priority:'',xiaoxue:'',staffTasks:''};
  const [salesRows,setSalesRows]=useState([]),[salesLoading,setSalesLoading]=useState(true),[salesError,setSalesError]=useState('');
  const [meeting,setMeeting]=useState(empty),[meetingLoading,setMeetingLoading]=useState(true);
  const [saving,setSaving]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
@@ -1110,7 +1110,6 @@ function WeeklyReport({supabase,session,membership,lang}) {
    <div style={{gridColumn:'1 / -1'}}><label style={{display:'block',fontWeight:700,marginBottom:7}}>{tr('本周主要工作','금주 주요업무')}</label>{textArea('thisWeekPlan',tr('按产品供应、市场渠道、品牌与数据、运营管理分类填写…','제품·생산, 마케팅·채널, 브랜드·데이터, 운영관리 순으로 정리하세요…'),9)}</div>
    <div style={{borderLeft:'4px solid #c51f35',padding:'12px 14px',background:'#fff8f8',borderRadius:8}}><label style={{display:'block',fontWeight:700,marginBottom:7,color:'#a7192d'}}>{tr('本周重点与待决策事项','금주 중점 및 의사결정 사항')}</label>{textArea('priority',tr('填写本周必须优先推进、需要协调或作出决策的事项…','이번 주 우선 추진하거나 조율·결정이 필요한 사항…'),5)}</div>
    <div><label style={{display:'block',fontWeight:700,marginBottom:7}}>小雪 · 供应链跟进</label>{textArea('xiaoxue',tr('供应商排产、工厂生产、总部出库、出口、订舱、到货及进口资料…','부자재 업체 생산, 공장 일정, 본사 출고·수출·선적·도착 및 통관자료…'),6)}</div>
-   <div><label style={{display:'block',fontWeight:650,marginBottom:7}}>Nancy</label>{textArea('nancy',tr('填写Nancy本周负责事项…','Nancy 담당 금주 업무…'),4)}</div>
    <div><label style={{display:'block',fontWeight:650,marginBottom:7}}>{tr('其他负责人 · 小木等','기타 담당자 · 小木 등')}</label>{textArea('staffTasks',tr('按负责人填写固定周期任务、交付内容与截止时间…','담당자별 정기 업무, 결과물 및 마감일을 입력하세요…'),5)}</div>
   </div>}{canEdit&&<div style={{display:'flex',alignItems:'center',gap:12,marginTop:16,flexWrap:'wrap'}}><button onClick={save} disabled={saving||meetingLoading}>{saving?tr('保存中…','저장 중…'):tr('保存本周会议内容','이번 주 회의 내용 저장')}</button>{message&&<span style={{color:'#287a4b',fontSize:13}}>{message}</span>}</div>}</section>
   <section className="panel"><div className="panel-head"><div><h2>{tr(today.slice(5,7)+'月重要日程',Number(today.slice(5,7))+'월 중요 일정')}</h2><p>{tr('管理员登记日期、事项与说明，保存后全体员工共享查看','관리자가 날짜·일정·설명을 등록하면 전 직원에게 공유됩니다.')}</p></div><span className="tag">{today.slice(0,7)}</span></div>
