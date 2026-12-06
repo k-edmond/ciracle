@@ -387,7 +387,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             <small>{currentExpenses.total ? (item.amount / currentExpenses.total * 100).toFixed(1) + '%' : '—'}</small>
           </div>)}</div>
           <div className="mm-expense-pie"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={currentExpenses.detail} dataKey="amount" nameKey="label" innerRadius="57%" outerRadius="82%" paddingAngle={2}>
+            <PieChart><Pie data={currentExpenses.detail} dataKey="amount" nameKey="label" innerRadius="57%" outerRadius="82%" paddingAngle={2} isAnimationActive={false}>
               {currentExpenses.detail.map((item, i) => <Cell key={item.label} fill={['#b3263a','#7f8794','#c5a06b','#8c9f8a','#8e7c9f','#7c9db1'][i % 6]} />)}
             </Pie><Tooltip formatter={v => MONEY(v)} /></PieChart>
           </ResponsiveContainer></div>
@@ -428,8 +428,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             <YAxis tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
             <Tooltip formatter={v => MONEY(v)} />
             <Legend />
-            <Bar dataKey="sales" name={tr('销售额', '매출액')} fill="#b3263a" radius={[4,4,0,0]} />
-            <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} />
+            <Bar dataKey="sales" name={tr('销售额', '매출액')} fill="#b3263a" radius={[4,4,0,0]} isAnimationActive={false} />
+            <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -445,8 +445,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <YAxis tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
               <Tooltip formatter={v => MONEY(v)} />
               <Legend />
-              <Bar dataKey="target" name={tr('目标销售额', '목표매출')} fill="#cbd0d8" radius={[4,4,0,0]} />
-              <Bar dataKey="actual" name={tr('实际销售额', '실제매출')} fill="#b3263a" radius={[4,4,0,0]} />
+              <Bar dataKey="target" name={tr('目标销售额', '목표매출')} fill="#cbd0d8" radius={[4,4,0,0]} isAnimationActive={false} />
+              <Bar dataKey="actual" name={tr('实际销售额', '실제매출')} fill="#b3263a" radius={[4,4,0,0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -460,7 +460,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <XAxis dataKey="month" />
               <YAxis unit="%" />
               <Tooltip formatter={v => v == null ? '—' : Number(v).toFixed(1) + '%'} />
-              <Line type="monotone" dataKey="costRate" name={tr('产品成本率', '제품 원가율')} stroke="#b3263a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} />
+              <Line type="monotone" dataKey="costRate" name={tr('产品成本率', '제품 원가율')} stroke="#b3263a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -513,8 +513,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
                 <YAxis yAxisId="right" orientation="right" unit="%" />
                 <Tooltip />
                 <Legend />
-                <Line yAxisId="left" type="monotone" dataKey="sales" name={tr('销售额', '매출액')} stroke="#b3263a" strokeWidth={2} />
-                <Line yAxisId="right" type="monotone" dataKey="margin" name={tr('毛利率', '이익률')} stroke="#667085" strokeWidth={2} />
+                <Line yAxisId="left" type="monotone" dataKey="sales" name={tr('销售额', '매출액')} stroke="#b3263a" strokeWidth={2} isAnimationActive={false} />
+                <Line yAxisId="right" type="monotone" dataKey="margin" name={tr('毛利率', '이익률')} stroke="#667085" strokeWidth={2} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
