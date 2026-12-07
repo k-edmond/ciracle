@@ -145,3 +145,15 @@
 .mm-executive-table .mm-table td,.mm-executive-table .mm-table th{padding:11px 10px}
 @media(max-width:900px){.mm-ytd-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.mm-chart-executive{height:300px}}
 @media(max-width:560px){.mm-executive-chart{padding:12px 8px 8px}.mm-executive-chart-head b{font-size:13px}.mm-chart-executive{height:280px}.mm-ytd-summary b{font-size:14px}}
+
+
+/* Product mapping editor */
+.mapping-edit-list{display:grid;gap:9px;margin:10px 0 14px}
+.mapping-edit-row{display:grid;grid-template-columns:minmax(190px,2fr) minmax(110px,.8fr) minmax(85px,.55fr) minmax(110px,.7fr) auto;gap:8px;align-items:end;padding:10px;background:#fafafb;border:1px solid #eceef1;border-radius:8px}
+.mapping-edit-row select,.mapping-edit-row input{width:100%;min-width:0;border:1px solid #dfe2e7;border-radius:6px;padding:8px 9px;background:#fff;color:#303640;font-size:12px}
+.mapping-edit-row label{display:grid;gap:5px;font-size:10px;color:#737b87}
+.mapping-edit-row button{white-space:nowrap}
+button.danger{background:#a92d3d;border-color:#a92d3d;color:#fff}
+button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
+@media(max-width:900px){.mapping-edit-row{grid-template-columns:repeat(2,minmax(0,1fr))}.mapping-edit-row button{justify-self:start}}
+@media(max-width:560px){.mapping-edit-row{grid-template-columns:1fr}.mapping-edit-row select,.mapping-edit-row input{font-size:13px}}
