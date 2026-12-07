@@ -483,9 +483,7 @@ function UploadPanel({supabase,session,membership}) {
       const bytes=await file.arrayBuffer();
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       const sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-      const {data:dup,error:dupErr}=await supabase.from('source_files').select('id,file_name').contains('metadata',{sha256:sha,parser_version:4}).limit(1);
-      if(dupErr) throw dupErr;
-      if(dup?.length){throw new Error('检测到完全相同的文件已上传（'+dup[0].file_name+'），为避免重复统计，本次未重复保存。');}
+      // 相同文件允许重新上传；正式确认时由 commit_platform_daily_snapshots 按平台+日期范围原子替换旧快照。
       const parsed=await parsePlatformFile(file,platform);
       const sheetName=parsed.sheet_name;
       const fields=suggestFields(platform,parsed.headers);
@@ -495,7 +493,7 @@ function UploadPanel({supabase,session,membership}) {
       const dateExceptions=rows.map((row,index)=>({row,date:dates[index],index})).filter(x=>!x.date&&Object.values(x.row).some(v=>String(v??'').trim())).map(x=>({source_row_number:Number(x.row.__source_row)||x.index+2,reason:fields.date?'date_parse_failed':'date_column_missing',value:fields.date?String(x.row[fields.date]??'').slice(0,80):null}));
       const dateInfo={header:fields.date||'',header_found:Boolean(fields.date),dates,period_start:validDates[0]||null,period_end:validDates[validDates.length-1]||null,valid_count:validDates.length,exception_count:dateExceptions.length,exceptions:dateExceptions.slice(0,200)};
       const clean=rows.map((r)=>Object.fromEntries(Object.entries(r).map(([k,v])=>[String(k).replace(/^\uFEFF/,'').trim(),v instanceof Date?v.toISOString():v])));
-      const path='raw/'+session.user.id+'/'+sha+'.v4.'+ext;
+      const path='raw/'+session.user.id+'/'+crypto.randomUUID()+'.'+sha+'.v4.'+ext;
       const {error:storageErr}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(storageErr) throw storageErr;
       const {data:source,error:sourceErr}=await supabase.from('source_files').insert({
@@ -564,7 +562,7 @@ function UploadPanel({supabase,session,membership}) {
         <label>销售平台<select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="tmall">天猫（账期）</option><option value="jd">京东（结算时间）</option><option value="douyin">抖音（结算时间）</option><option value="xhs">小红书（结算时间）</option></select></label>
       </div>
       <label className="file-pick">选择 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持 XLSX、XLS、CSV，最大 50MB；读取首个工作表并自动识别平台日期'}</small></label>
-      <div className="upload-note"><b>导入保护规则</b><span>文件 SHA-256 完全相同则拒绝重复上传；统计日期自动读取天猫「账期」或其他平台「结算时间」；无法识别的日期保留为空并记录异常；原始文件及原始行永久归档。</span></div>
+      <div className="upload-note"><b>数据覆盖规则</b><span>允许重复上传（包括内容完全相同的文件）。同一平台再次导入相同日期范围并在下方确认后，将按「平台＋日期」替换旧日快照，不与旧数据重复累加；统计日期自动读取天猫「账期」或其他平台「结算时间」，无法识别的日期记录为异常。</span></div>
       <button type="submit" disabled={busy||!canUpload}>{busy?'正在上传并归档…':'上传并保存原始数据'}</button>
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
