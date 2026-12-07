@@ -219,7 +219,7 @@ function OnlineViewer({supabase,lang,setLang}) {
    const [m,p,g]=await Promise.all([
     supabase.from('v_sales_period_total').select('period_start,period_end,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,platform_count,exception_count').eq('period_type','monthly').order('period_start',{ascending:true}).limit(240),
     supabase.from('v_sales_monthly_platform').select('period_start,platform,sales_qty,gross_amount,refund_amount,net_amount,gift_qty,exception_count').order('period_start',{ascending:true}).limit(1200),
-    supabase.from('v_sales_monthly_product').select('month_start,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000)
+    supabase.from('v_sales_monthly_product').select('month_start,platform,product_code,product_name,spec,quantity,gross_amount,refund_amount,gift_qty').order('month_start',{ascending:true}).limit(10000)
    ]);
    if(!alive)return;
    const failed=m.error||p.error||g.error;
@@ -274,14 +274,38 @@ function OnlineViewer({supabase,lang,setLang}) {
    [tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.net_amount||0),[tr('商品销量','상품 판매 수량')]:Number(r.sales_qty||0),
    [tr('赠品数量','증정품 수량')]:Number(r.gift_qty||0),[tr('规则处理记录','규칙 처리 기록')]:Number(r.exception_count||0)
   }));
-  const productSheet=Object.values(productMap).sort((a,b)=>b.amount-a.amount).map(r=>({
-   [tr('产品编码','제품 코드')]:r.code,[tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),[tr('规格','규격')]:r.spec,[tr('商品销量','상품 판매 수량')]:r.qty,
-   [tr('赠品数量','증정품 수량')]:r.gifts,[tr('销售净额（含税）','순매출액(세금 포함)')]:Number(r.amount.toFixed(2))
-  }));
+  const detailMap={};
+  for(const r of productRows.filter(x=>x.month_start.slice(0,4)===year&&(!cutoff||x.month_start<=cutoff))){
+   const platform=r.platform||'unknown';
+   const code=String(r.product_code||'').trim().toUpperCase();
+   if(!code)continue;
+   const key=platform+'|'+code;
+   if(!detailMap[key])detailMap[key]={platform,code,name:r.product_name||'',spec:r.spec||'',qty:0,gifts:0,gross:0,refund:0};
+   const x=detailMap[key];
+   x.qty+=Number(r.quantity||0);x.gifts+=Number(r.gift_qty||0);
+   x.gross+=Number(r.gross_amount||0);x.refund+=Number(r.refund_amount||0);
+  }
+  const detailRows=Object.values(detailMap).map(r=>({
+   [tr('平台','플랫폼')]:platformNames[r.platform]||r.platform,
+   [tr('产品编码','제품 코드')]:r.code,
+   [tr('产品名称','제품명')]:productNameFor(r.code,r.name,lang),
+   [tr('规格','규격')]:r.spec,
+   [tr('商品销量','상품 판매 수량')]:r.qty,
+   [tr('赠品数量','증정품 수량')]:r.gifts,
+   [tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross.toFixed(2)),
+   [tr('退款金额','환불 금액')]:Number(r.refund.toFixed(2)),
+   [tr('销售净额（含税）','순매출액(세금 포함)')]:Number((r.gross-r.refund).toFixed(2))
+  })).sort((a,b)=>String(a[tr('平台','플랫폼')]).localeCompare(String(b[tr('平台','플랫폼')]))||Number(b[tr('销售净额（含税）','순매출액(세금 포함)')])-Number(a[tr('销售净额（含税）','순매출액(세금 포함)')]));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(monthSheet),tr('月度汇总','월별 요약'));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(platformSheet),tr('平台月度明细','플랫폼 월별 상세'));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(productSheet),tr('产品累计排名','제품 누계 순위'));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(detailRows),tr('平台产品明细','플랫폼 제품 명세'));
+  const platformSheetNames={tmall:tr('天猫产品','티몰 제품'),jd:tr('京东产品','징둥 제품'),xhs:tr('小红书产品','샤오홍슈 제품'),douyin:tr('抖音产品','더우인 제품')};
+  for(const platform of ['tmall','jd','xhs','douyin']){
+   const rows=detailRows.filter(r=>r[tr('平台','플랫폼')]===platformNames[platform]);
+   if(rows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),platformSheetNames[platform]);
+  }
   XLSX.writeFile(wb,'CIRACLE_'+(lang==='ko'?'온라인매출':'线上销售')+'_'+year+'_'+(cutoff?cutoff.slice(0,7):(lang==='ko'?'연간':'全年'))+'.xlsx');
  };
  return <main className="online-view-content">
@@ -292,7 +316,7 @@ function OnlineViewer({supabase,lang,setLang}) {
     <label>{tr('年度','연도')}<select value={year} onChange={e=>{setYear(e.target.value);const next=months.filter(x=>x.period_start.slice(0,4)===e.target.value);setSelectedMonth(next[next.length-1]?.period_start||'');}}>{years.map(y=><option key={y} value={y}>{y}{lang==='ko'?'년':'年'}</option>)}</select></label>
     <label>{tr('截止月份','기준 월')}<select value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}><option value="">{tr('全年累计','연간 누계')}</option>{yearMonths.map(x=><option key={x.period_start} value={x.period_start}>{x.period_start.slice(0,7)}</option>)}</select></label>
     <button className="secondary" type="button" onClick={()=>window.location.reload()}>{tr('刷新数据','데이터 새로고침')}</button>
-    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>{tr('导出 Excel','Excel 내보내기')}</button>
+    <button type="button" onClick={exportExcel} disabled={loading||!ytdMonths.length}>{tr('导出完整明细 Excel','전체 명세 Excel 다운로드')}</button>
    </div>
   </section>
   {loading?<div className="empty-panel compact">{tr('正在读取已确认的月度销售数据…','확정된 월별 매출 데이터를 불러오는 중…')}</div>:!ytdMonths.length?<div className="empty-panel">{tr('所选年度暂无月度销售数据。','선택한 연도에 월별 매출 데이터가 없습니다.')}</div>:<>
