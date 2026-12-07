@@ -163,7 +163,7 @@ export function previewPlatformImport(platform, rows, headers, mappingOverrides 
       if (current) {
         const oldWeight = Math.max(0, current.qty), newWeight = Math.max(0, line.qty), weight = oldWeight + newWeight;
         current.unitPrice = weight ? (current.unitPrice * oldWeight + line.unitPrice * newWeight) / weight : 0;
-        current.qty += line.qty; current.amount += line.amount; current.refund += line.refund;
+        current.qty += line.qty; current.grossQty = Number(current.grossQty || 0) + Number(line.grossQty || 0); current.amount += line.amount; current.refund += line.refund;
       } else sales.set(key, { ...line });
     }
     for (const line of day.gifts) {
