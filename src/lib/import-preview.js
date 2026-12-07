@@ -90,7 +90,7 @@ export async function parsePlatformFile(file, platform) {
 }
 
 export function buildMappingOverrides(rows = []) {
-  const overrides = {};
+  const overrides = { tmall: {}, jd: {}, douyin: {}, xhs: {} };
   for (const row of rows) {
     const platform = String(row.platform || '');
     const externalKey = String(row.external_key || '');
