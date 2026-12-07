@@ -1,4 +1,4 @@
-// Source: 4个平台对应商品编码2026(2).xlsx — 88 external keys, 203 mapped components, 1 non-product exclusion.
+// Source: 4个平台对应商品编码2026(2).xlsx — 101 external keys, 231 mapped components, 1 non-product exclusion.
 export const mappingRows = `
 tmall|sku|4216536249769|C-69:1:1;F-31:1:0
 tmall|sku|4915619764294|C-69:3:1;F-31:2:0
@@ -88,4 +88,17 @@ jd|itemNo|10063193074569|C-69:10:1;F-31:4:0
 jd|itemNo|10066756932330|C-77:5:1;F-31:3:0
 jd|itemNo|10138060577992|C-69:3:0.555555555555556;C-64:1:0.444444444444444;F-31:2:0
 jd|itemNo|10029459250036|F-65:1:0;C-101:1:0.5;C-59:1:0.5;F-31:3:0
+tmall|itemId|736104298668|C-80:1:0
+tmall|sku|5071998712601|C-80:1:1;F-31:1:0
+tmall|sku|5085704205798|C-80:2:1
+tmall|sku|5085704205799|C-80:3:1;F-31:2:0
+tmall|sku|5899547431812|C-69:5:1;C-80:1:1;F-31:3:0;F-65:1:0
+tmall|sku|6105464327995|C-80:1:1;F-31:1:0
+tmall|sku|6325615375477|C-101:1:0.5;C-59:1:0.5;F-31:3:0
+jd|itemNo|10117394265047|C-13-1:2:1
+jd|itemNo|10238193891597|C-101:1:0.5;C-59:1:0.5;F-31:3:0
+douyin|productId|3636146443145853867|C-80:1:1;F-31:2:0
+douyin|productId|3759659284187709656|C-102:1:1
+douyin|productId|3773775241755623628|C-77:5:1;F-31:3:0
+xhs|specId|673ab70f34179e0001ac5605|C-69:1:0.27;C-80:1:0.73;F-31:2:0
 `
