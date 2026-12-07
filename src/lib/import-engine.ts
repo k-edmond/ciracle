@@ -11,12 +11,12 @@ const clean=(v:unknown)=>String(v??'').replace(/\u00a0/g,' ').trim()
 const normalizeProductCode=(v:unknown)=>clean(v).toUpperCase()
 const number=(v:unknown)=>{let x=clean(v).replace(/[¥￥,，\s]/g,'');const paren=/^[（(].*[）)]$/.test(x);x=x.replace(/[()（）]/g,'');const n=Number(x);return Number.isFinite(n)?(paren?-Math.abs(n):n):0}
 const digits=(v:unknown)=>clean(v).replace(/\D/g,'')
-const add=(map:Map<string,any>,code:string,qty:number,amount:number,refund:number,raw:RawRecord)=>{const canonicalCode=normalizeProductCode(code),p=PRODUCTS[canonicalCode];if(!p)return;const key=canonicalCode+'|'+p.spec;const x=map.get(key)||{code:canonicalCode,name:p.name,spec:p.spec,qty:0,amount:0,refund:0,grossQty:0,raw};if(qty>0&&amount>0)x.grossQty+=qty;x.qty+=qty;x.amount+=amount;x.refund+=refund;map.set(key,x)}
+const add=(map:Map<string,any>,code:string,qty:number,amount:number,refund:number,raw:RawRecord)=>{const canonicalCode=normalizeProductCode(code),p=PRODUCTS[canonicalCode];if(!p)return;const key=canonicalCode+'|'+p.spec;const x=map.get(key)||{code:canonicalCode,name:p.name,spec:p.spec,qty:0,amount:0,refund:0,grossQty:0,refundQty:0,grossAmount:0,refundAmount:0,netQty:0,netAmount:0,raw};if(qty>0)x.grossQty+=qty;if(qty<0)x.refundQty+=qty;x.qty+=qty;x.amount+=amount;x.refund+=refund;x.grossAmount+=amount;x.refundAmount+=refund;x.netQty=x.qty;x.netAmount=x.amount-x.refund;map.set(key,x)}
 const aliases:Record<PlatformId,Record<string,string[]>>={
 tmall:{date:['账期','打款时间','确认收货时间','统计日期','结算日期','日期','订单完成时间'],sku:['SKU','SKU编码','商品SKU','商家SKU','SKU信息','规格编码'],itemId:['商品ID','宝贝ID','商品编号'],qty:['商品数量','购买数量','拍下数量','成交数量','数量'],amount:['订单实际金额','实际金额','实付金额','商品实付金额','支付金额','货款收入'],refund:['退款金额','退款成功金额','售后退款金额'],name:['商品标题','商品名称','宝贝标题']},
 jd:{date:['结算时间','结算日期','账单日期','日期'],itemNo:['商品编号','商品编码','SKU编码','商家编码'],qty:['商品数量','数量','商品件数','成交数量'],income:['收入金额合计','收入金额','结算金额合计','结算金额','商品金额'],type:['结算项目','项目类型','业务类型','收支类型'],name:['商品名称','商品标题']},
 douyin:{date:['结算时间','结算日期','账单日期','日期'],productId:['商品ID','商品id','商品编号','产品ID'],qty:['商品数量','数量','结算数量'],income:['收入合计','收入金额合计','商品收入'],settlement:['结算金额'],type:['结算单类型','结算类型','订单状态','结算状态'],name:['商品名称','商品标题']},
-xhs:{date:['结算时间','结算日期','账单日期','日期'],specId:['规格ID','规格id','商品规格ID','SKU ID'],qty:['商品数量','数量','结算数量'],income:['商品实付','商品实付金额','实付金额','收入金额'],refund:['商品实退','商品实退金额','退款金额'],type:['交易类型','结算类型','账单类型','业务类型','订单类型'],name:['商品名称','商品标题']}
+xhs:{date:['结算时间','结算日期','账单日期','日期'],specId:['规格ID','规格id','商品规格ID','SKU ID'],qty:['商品数量','数量','结算数量'],income:['商品实付/实退','商品实付','商品实付金额','实付金额','收入金额'],refund:['商品实退','商品实退金额','退款金额'],type:['交易类型','结算类型','账单类型','业务类型','订单类型'],name:['商品名称','商品标题']}
 }
 export function suggestFields(platform:PlatformId,headers:string[]):FieldMap{
  const out:FieldMap={}
