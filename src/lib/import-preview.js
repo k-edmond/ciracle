@@ -161,9 +161,16 @@ export function previewPlatformImport(platform, rows, headers, mappingOverrides 
       const key = line.code + '|' + line.spec;
       const current = sales.get(key);
       if (current) {
-        const oldWeight = Math.max(0, current.qty), newWeight = Math.max(0, line.qty), weight = oldWeight + newWeight;
-        current.unitPrice = weight ? (current.unitPrice * oldWeight + line.unitPrice * newWeight) / weight : 0;
-        current.qty += line.qty; current.grossQty = Number(current.grossQty || 0) + Number(line.grossQty || 0); current.amount += line.amount; current.refund += line.refund;
+        current.qty += Number(line.qty || 0);
+        current.grossQty = Number(current.grossQty || 0) + Number(line.grossQty || 0);
+        current.refundQty = Number(current.refundQty || 0) + Number(line.refundQty || 0);
+        current.amount += Number(line.amount || 0);
+        current.refund += Number(line.refund || 0);
+        current.grossAmount = Number(current.grossAmount ?? current.amount) + Number(line.grossAmount ?? line.amount ?? 0);
+        current.refundAmount = Number(current.refundAmount ?? current.refund) + Number(line.refundAmount ?? line.refund ?? 0);
+        current.netQty = current.qty;
+        current.netAmount = current.amount - current.refund;
+        current.unitPrice = current.grossQty ? current.grossAmount / current.grossQty : 0;
       } else sales.set(key, { ...line });
     }
     for (const line of day.gifts) {
