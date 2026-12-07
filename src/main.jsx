@@ -1219,7 +1219,7 @@ function MappingManager({supabase,membership}) {
   }
   function beginEdit(row){
     const parts=Array.isArray(row.mapping_json)?row.mapping_json:[];
-    setDraft(parts.map(x=>({code:String(x.code||''),kind:x.kind||'sales',factor:Number(x.factor??1),share:Number(x.share??0)})));
+    setDraft(parts.map(x=>({code:x.kind==='exclude'?'':String(x.code||''),kind:x.kind||'sales',factor:Number(x.factor??1),share:Number(x.share??0)})));
     setEditing(row.platform+'|'+row.external_key);setError('');setMessage('');
   }
   function partEditor(parts,setter){
@@ -1243,7 +1243,7 @@ function MappingManager({supabase,membership}) {
     if(draft.some(x=>x.kind!=='exclude'&&(!x.code||!PRODUCTS[x.code]))){setError('请选择有效的 Ciracle 产品。');return;}
     if(draft.some(x=>!Number.isFinite(Number(x.factor))||Number(x.factor)<0||!Number.isFinite(Number(x.share))||Number(x.share)<0)){setError('数量和销售分配比例不能为负数。');return;}
     const lookup=row.external_key.split(':')[0],externalCode=row.external_key.slice(row.external_key.indexOf(':')+1);
-    const mapping=draft.map(x=>({code:x.kind==='exclude'?'':x.code,kind:x.kind,factor:Number(x.factor),share:x.kind==='sales'?Number(x.share):0,lookup,platform:row.platform,externalCode}));
+    const mapping=draft.map(x=>({code:x.kind==='exclude'?'__EXCLUDE__':x.code,kind:x.kind,factor:Number(x.factor),share:x.kind==='sales'?Number(x.share):0,lookup,platform:row.platform,externalCode}));
     const {error}=await supabase.from('platform_mappings').update({mapping_json:mapping,updated_at:new Date().toISOString()}).eq('platform',row.platform).eq('external_key',row.external_key);
     if(error)setError(error.message);else{setMessage('매핑을 저장했습니다. 이후 새 업로드 미리보기부터 적용됩니다.');setEditing('');await load();}
   }
