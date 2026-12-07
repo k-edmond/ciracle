@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { parseOfficialFinanceWorkbook } from './lib/finance-account-parser.js';
 import { parseManagementFinanceWorkbook } from './lib/finance-management-parser.js';
 import { suggestFields } from './lib/import-engine.ts';
+import { PRODUCTS } from './data/platform-mappings';
 import { buildMappingOverrides, dateKey, parsePlatformFile, previewPlatformImport } from './lib/import-preview.js';
 import MonthlyMeetingReport from './monthly-meeting.jsx';
 import './style.css';
@@ -1198,150 +1199,90 @@ function ManagementExtra({page}) {
 
 function MappingManager({supabase,membership}) {
   const [rows,setRows]=useState([]),[platform,setPlatform]=useState('all'),[search,setSearch]=useState('');
-  const [editing,setEditing]=useState(''),[draft,setDraft]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
-  const [newPlatform,setNewPlatform]=useState('tmall'),[newExternal,setNewExternal]=useState(''),[newCode,setNewCode]=useState('');
-  const [newKind,setNewKind]=useState('sales'),[newFactor,setNewFactor]=useState('1'),[newShare,setNewShare]=useState('1');
-  const [mappingFile,setMappingFile]=useState(null),[importPreview,setImportPreview]=useState(null),[importBusy,setImportBusy]=useState(false);
+  const [editing,setEditing]=useState(''),[draft,setDraft]=useState([]),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [newPlatform,setNewPlatform]=useState('tmall'),[newExternal,setNewExternal]=useState('');
+  const [newParts,setNewParts]=useState([{code:'C-69',kind:'sales',factor:1,share:1}]);
   const canEdit=['admin','editor'].includes(membership?.role);
-  const platformMeta={
-    tmall:{sheet:'天猫对应编码',key:'sku',prefix:'sku:',fallback:'itemId'},
-    xhs:{sheet:'小红书对应编码',key:'规格ID',prefix:'specId:'},
-    douyin:{sheet:'抖音对应编码',key:'商品ID',prefix:'productId:'},
-    jd:{sheet:'京东对应编码',key:'商品编码',prefix:'itemNo:'}
-  };
+  const productOptions=Object.keys(PRODUCTS).sort();
+  const platformMeta={tmall:'sku',jd:'itemNo',douyin:'productId',xhs:'specId'};
   async function load(){
     const {data,error}=await supabase.from('platform_mappings').select('platform,external_key,mapping_json,updated_at').order('platform').order('external_key').limit(5000);
     if(error)setError(error.message);else{setRows(data||[]);setError('');}
   }
   useEffect(()=>{load();},[]);
   const visible=rows.filter(r=>(platform==='all'||r.platform===platform)&&((r.external_key+' '+JSON.stringify(r.mapping_json||[])).toLowerCase().includes(search.toLowerCase())));
-  function makeExternalKey(p,value){
+  function externalKey(p,value){
     const v=String(value||'').trim();
     if(!v)return '';
     if(/^(sku|itemId|itemNo|productId|specId):/i.test(v))return v;
-    return (p==='tmall'?(v.toLowerCase().startsWith('set-')?'sku:':'sku:'):platformMeta[p].prefix)+v;
+    return platformMeta[p]+':'+v;
   }
-  function parseMappingWorkbook(file){
-    return file.arrayBuffer().then(buffer=>{
-      const wb=XLSX.read(buffer,{type:'array',cellDates:true});
-      const sheetMap=[
-        {platform:'tmall',name:'天猫对应编码',keyHeaders:['SKU','商品ID'],codeHeaders:['稀拉克儿编码'],qtyHeaders:['数量'],shareHeaders:['比例']},
-        {platform:'xhs',name:'小红书对应编码',keyHeaders:['规格ID','规格id'],codeHeaders:['稀拉克儿编码'],qtyHeaders:['数量'],shareHeaders:['比例']},
-        {platform:'douyin',name:'抖音对应编码',keyHeaders:['商品ID'],codeHeaders:['稀拉克儿编码'],qtyHeaders:['数量'],shareHeaders:['比例']},
-        {platform:'jd',name:'京东对应编码',keyHeaders:['商品编码'],codeHeaders:['稀拉克儿编码'],qtyHeaders:['数量'],shareHeaders:['百分比','比例']}
-      ];
-      const grouped=new Map(),issues=[];
-      const clean=v=>String(v??'').trim();
-      const headerIndex=(matrix,headers)=>matrix.findIndex(row=>headers.some(h=>row.some(c=>clean(c).replace(/\s/g,'').toLowerCase()===h.replace(/\s/g,'').toLowerCase())));
-      for(const cfg of sheetMap){
-        const sheetName=wb.SheetNames.find(n=>n===cfg.name);
-        if(!sheetName){issues.push(cfg.name+' 工作表不存在');continue;}
-        const matrix=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,raw:true,defval:''});
-        const hi=headerIndex(matrix,[...cfg.keyHeaders,...cfg.codeHeaders]);
-        if(hi<0){issues.push(cfg.name+' 未找到表头');continue;}
-        const headers=(matrix[hi]||[]).map(clean);
-        const findCol=names=>headers.findIndex(h=>names.some(n=>h.replace(/\s/g,'').toLowerCase()===n.replace(/\s/g,'').toLowerCase()));
-        const keyCols=cfg.keyHeaders.map(h=>findCol([h])).filter(i=>i>=0);
-        const codeCol=findCol(cfg.codeHeaders),qtyCol=findCol(cfg.qtyHeaders),shareCol=findCol(cfg.shareHeaders);
-        if(codeCol<0){issues.push(cfg.name+' 缺少稀拉克儿编码列');continue;}
-        let currentKey='';
-        for(let ri=hi+1;ri<matrix.length;ri++){
-          const row=matrix[ri]||[];
-          const vals=keyCols.map(i=>clean(row[i])).filter(Boolean);
-          if(vals.length){
-            const raw=vals[0];
-            const isTmallSku=cfg.platform==='tmall'&&keyCols.length>1&&keyCols[0]>=0&&clean(row[keyCols[0]]);
-            const useSku=cfg.platform==='tmall'&&Boolean(isTmallSku);
-            const key=(useSku?'sku:':cfg.platform==='tmall'?'itemId:':platformMeta[cfg.platform].prefix)+raw;
-            currentKey=key;
-          }
-          const code=clean(row[codeCol]).toUpperCase();
-          if(!code)continue;
-          if(!currentKey){issues.push(cfg.name+' 第 '+(ri+1)+' 行没有可关联的平台编码');continue;}
-          const factorRaw=qtyCol>=0?clean(row[qtyCol]):'1';
-          const shareRaw=shareCol>=0?clean(row[shareCol]):'1';
-          const factor=Number(factorRaw||1),share=Number(shareRaw||0);
-          if(!Number.isFinite(factor)||factor<0||!Number.isFinite(share)||share<0){issues.push(cfg.name+' 第 '+(ri+1)+' 行数量/比例无效');continue;}
-          const kind=share>0?'sales':'gift';
-          const item={code,kind,factor,share:kind==='sales'?share:0,lookup:currentKey.split(':')[0],platform:cfg.platform,externalCode:currentKey.slice(currentKey.indexOf(':')+1)};
-          if(!grouped.has(cfg.platform+'|'+currentKey))grouped.set(cfg.platform+'|'+currentKey,{platform:cfg.platform,external_key:currentKey,mapping_json:[]});
-          grouped.get(cfg.platform+'|'+currentKey).mapping_json.push(item);
-        }
-      }
-      return {rows:[...grouped.values()],issues,sheetCount:sheetMap.length};
-    });
+  function beginEdit(row){
+    const parts=Array.isArray(row.mapping_json)?row.mapping_json:[];
+    setDraft(parts.map(x=>({code:String(x.code||''),kind:x.kind||'sales',factor:Number(x.factor??1),share:Number(x.share??0)})));
+    setEditing(row.platform+'|'+row.external_key);setError('');setMessage('');
   }
-  async function previewMappingFile(file){
-    setError('');setMessage('');setImportPreview(null);
-    if(!file)return;
-    try{
-      const parsed=await parseMappingWorkbook(file);
-      if(!parsed.rows.length)throw new Error('没有识别到任何有效映射。请确认四个平台工作表和列名。');
-      const existing=new Set(rows.map(r=>r.platform+'|'+r.external_key));
-      const fresh=parsed.rows.filter(r=>!existing.has(r.platform+'|'+r.external_key));
-      const duplicates=parsed.rows.length-fresh.length;
-      setImportPreview({...parsed,newRows:fresh,duplicateCount:duplicates,fileName:file.name});
-    }catch(ex){setError('映射文件读取失败：'+(ex.message||String(ex)));}
-  }
-  async function importMappingFile(){
-    if(!importPreview||!canEdit||importBusy)return;
-    setImportBusy(true);setError('');setMessage('');
-    try{
-      const records=importPreview.newRows;
-      for(let i=0;i<records.length;i+=200){
-        const {error}=await supabase.from('platform_mappings').upsert(records.slice(i,i+200),{onConflict:'platform,external_key',ignoreDuplicates:true});
-        if(error)throw error;
-      }
-      setMessage('映射文件导入完成：新增 '+records.length+' 个外部编码键，已存在并跳过 '+importPreview.duplicateCount+' 个；未覆盖现有规则。'+(importPreview.issues.length?' 另有 '+importPreview.issues.length+' 条工作表/行问题，请检查预览。':''));
-      setImportPreview(null);setMappingFile(null);await load();
-    }catch(ex){setError('导入失败：'+(ex.message||String(ex)));}
-    finally{setImportBusy(false);}
-  }
-  async function addManual(e){
-    e.preventDefault();setError('');setMessage('');
-    const externalKey=makeExternalKey(newPlatform,newExternal),code=newCode.trim().toUpperCase(),factor=Number(newFactor),share=Number(newShare);
-    if(!externalKey||!code){setError('请填写平台外部编码和 Ciracle 产品编码。');return;}
-    if(!Number.isFinite(factor)||factor<0||!Number.isFinite(share)||share<0){setError('数量系数和分配比例必须是大于或等于 0 的数字。');return;}
-    const exists=rows.some(r=>r.platform===newPlatform&&r.external_key===externalKey);
-    if(exists){setError('该平台编码已存在。请在下方找到对应记录并编辑，避免覆盖现有映射。');return;}
-    const item={code,kind:newKind,factor,share:newKind==='sales'?share:0,lookup:externalKey.split(':')[0],platform:newPlatform,externalCode:externalKey.slice(externalKey.indexOf(':')+1)};
-    const {error}=await supabase.from('platform_mappings').insert({platform:newPlatform,external_key:externalKey,mapping_json:[item],updated_at:new Date().toISOString()});
-    if(error)setError(error.message);else{setMessage('新编码映射已添加；下次预览时生效。');setNewExternal('');setNewCode('');setNewFactor('1');setNewShare('1');await load();}
+  function partEditor(parts,setter){
+    return <div className="mapping-edit-list">{parts.map((part,index)=><div className="mapping-edit-row" key={index}>
+      <select aria-label="产品" value={part.code} disabled={part.kind==='exclude'} onChange={e=>setter(prev=>prev.map((x,i)=>i===index?{...x,code:e.target.value}:x))}>
+        <option value="">选择产品</option>{productOptions.map(code=><option key={code} value={code}>{code} · {PRODUCTS[code].name}（{PRODUCTS[code].spec}）</option>)}
+      </select>
+      <select aria-label="类型" value={part.kind} onChange={e=>setter(prev=>prev.map((x,i)=>i===index?{...x,kind:e.target.value,share:e.target.value==='sales'?(x.share||1):0}:x))}>
+        <option value="sales">销售商品</option><option value="gift">赠品</option><option value="exclude">非商品排除</option>
+      </select>
+      <label>数量<input type="number" min="0" step="1" value={part.factor} onChange={e=>setter(prev=>prev.map((x,i)=>i===index?{...x,factor:Number(e.target.value)}:x))}/></label>
+      <label>销售分配 %<input type="number" min="0" step="0.01" value={Number(part.share||0)*100} disabled={part.kind!=='sales'} onChange={e=>setter(prev=>prev.map((x,i)=>i===index?{...x,share:Number(e.target.value)/100}:x))}/></label>
+      <button type="button" className="danger secondary" onClick={()=>setter(prev=>prev.filter((_,i)=>i!==index))}>移除</button>
+    </div>)}
+    <button type="button" className="secondary" onClick={()=>setter(prev=>[...prev,{code:'C-69',kind:'sales',factor:1,share:1}])}>＋ 添加产品 / 赠品</button>
+    </div>;
   }
   async function save(row){
-    let value;try{value=JSON.parse(draft);}catch{setError('JSON 格式错误');return;}
-    if(!Array.isArray(value)){setError('映射规则必须是数组');return;}
-    for(const x of value){if(!x.code||!['sales','gift','exclude'].includes(x.kind)||!Number.isFinite(Number(x.factor))){setError('每条规则需有 code、kind 和数字 factor');return;}}
-    const {error}=await supabase.from('platform_mappings').update({mapping_json:value,updated_at:new Date().toISOString()}).eq('platform',row.platform).eq('external_key',row.external_key);
-    if(error)setError(error.message);else{setMessage('映射规则已保存；下一次预览将使用新规则。');setEditing('');await load();}
+    setError('');setMessage('');
+    if(!draft.length){setError('至少保留一条产品规则；若要删除整条映射，请使用删除按钮。');return;}
+    if(draft.some(x=>x.kind!=='exclude'&&(!x.code||!PRODUCTS[x.code]))){setError('请选择有效的 Ciracle 产品。');return;}
+    if(draft.some(x=>!Number.isFinite(Number(x.factor))||Number(x.factor)<0||!Number.isFinite(Number(x.share))||Number(x.share)<0)){setError('数量和销售分配比例不能为负数。');return;}
+    const lookup=row.external_key.split(':')[0],externalCode=row.external_key.slice(row.external_key.indexOf(':')+1);
+    const mapping=draft.map(x=>({code:x.kind==='exclude'?'':x.code,kind:x.kind,factor:Number(x.factor),share:x.kind==='sales'?Number(x.share):0,lookup,platform:row.platform,externalCode}));
+    const {error}=await supabase.from('platform_mappings').update({mapping_json:mapping,updated_at:new Date().toISOString()}).eq('platform',row.platform).eq('external_key',row.external_key);
+    if(error)setError(error.message);else{setMessage('매핑을 저장했습니다. 이후 새 업로드 미리보기부터 적용됩니다.');setEditing('');await load();}
   }
+  async function addMapping(e){
+    e.preventDefault();setError('');setMessage('');
+    const key=externalKey(newPlatform,newExternal);
+    if(!key){setError('플랫폼 상품 코드를 입력하세요.');return;}
+    if(rows.some(r=>r.platform===newPlatform&&r.external_key===key)){setError('이미 등록된 외부 코드입니다. 아래 목록에서 수정하세요.');return;}
+    if(!newParts.length||newParts.some(x=>x.kind!=='exclude'&&(!x.code||!PRODUCTS[x.code]))){setError('제품을 선택하거나 비상품 제외 규칙을 설정하세요.');return;}
+    const lookup=key.split(':')[0],externalCode=key.slice(key.indexOf(':')+1);
+    const mapping=newParts.map(x=>({code:x.kind==='exclude'?'':x.code,kind:x.kind,factor:Number(x.factor),share:x.kind==='sales'?Number(x.share):0,lookup,platform:newPlatform,externalCode}));
+    const {error}=await supabase.from('platform_mappings').insert({platform:newPlatform,external_key:key,mapping_json:mapping,updated_at:new Date().toISOString()});
+    if(error)setError(error.message);else{setMessage('새 매핑을 추가했습니다.');setNewExternal('');setNewParts([{code:'C-69',kind:'sales',factor:1,share:1}]);await load();}
+  }
+  async function removeMapping(row){
+    if(!canEdit)return;
+    if(!window.confirm('삭제할까요? '+platformNames[row.platform]+' · '+row.external_key+' 매핑 전체가 삭제됩니다.'))return;
+    const {error}=await supabase.from('platform_mappings').delete().eq('platform',row.platform).eq('external_key',row.external_key);
+    if(error)setError(error.message);else{setMessage('매핑을 삭제했습니다. 기존 확정 매출 데이터는 변경되지 않습니다.');setEditing('');await load();}
+  }
+  const describePart=x=>x.kind==='exclude'?'비상품 제외':(x.kind==='gift'?'증정':'판매')+' · '+(x.code||'—')+' × '+(x.factor??1)+(x.kind==='sales'?' · 매출배분 '+(Number(x.share||0)*100).toFixed(2)+'%':'');
   return <section className="panel">
-    <div className="panel-head"><div><h2>产品编码映射</h2><p>管理四个平台外部商品编码与 Ciracle 内部产品编码的对应关系。</p></div><span className="tag">{rows.length} 条规则</span></div>
+    <div className="panel-head"><div><h2>产品编码映射</h2><p>플랫폼 상품코드에 CIRACLE 제품을 선택하고 수량을 지정합니다. JSON/코드 직접 편집은 사용하지 않습니다.</p></div><span className="tag">{rows.length} 条规则</span></div>
     <div className="metrics mapping-stats">{['tmall','jd','douyin','xhs'].map(p=><Metric key={p} label={platformNames[p]} value={count(rows.filter(r=>r.platform===p).length)} hint="已登记外部编码键"/>)}</div>
     {canEdit&&<div className="panel mapping-maintenance">
-      <div className="panel-head"><div><h3>手动新增编码</h3><p>适用于新增商品、SKU、规格ID或京东商品编号；已存在的编码不会被覆盖。</p></div></div>
-      <form className="upload-form" onSubmit={addManual}>
+      <div className="panel-head"><div><h3>新增商品映射</h3><p>选择平台、输入平台商品编码，再选择对应的销售产品或赠品及数量。</p></div></div>
+      <form className="upload-form" onSubmit={addMapping}>
         <div className="upload-grid">
           <label>平台<select value={newPlatform} onChange={e=>setNewPlatform(e.target.value)}><option value="tmall">天猫</option><option value="jd">京东</option><option value="douyin">抖音</option><option value="xhs">小红书</option></select></label>
-          <label>平台商品编码<input value={newExternal} onChange={e=>setNewExternal(e.target.value)} placeholder={newPlatform==='tmall'?'SKU 或商品ID':newPlatform==='jd'?'商品编码':newPlatform==='xhs'?'规格ID':'商品ID'} /></label>
-          <label>Ciracle 产品编码<input value={newCode} onChange={e=>setNewCode(e.target.value)} placeholder="例如 C-105 / F-31"/></label>
-          <label>映射类型<select value={newKind} onChange={e=>setNewKind(e.target.value)}><option value="sales">销售商品</option><option value="gift">赠品</option><option value="exclude">非商品排除</option></select></label>
-          <label>数量系数<input type="number" min="0" step="0.01" value={newFactor} onChange={e=>setNewFactor(e.target.value)}/></label>
-          <label>销售分配比例<input type="number" min="0" step="0.000001" value={newShare} onChange={e=>setNewShare(e.target.value)} disabled={newKind!=='sales'}/></label>
+          <label>平台商品编码<input value={newExternal} onChange={e=>setNewExternal(e.target.value)} placeholder={newPlatform==='tmall'?'SKU / 商品ID':newPlatform==='jd'?'商品编号':newPlatform==='xhs'?'规格ID':'商品ID'} required/></label>
         </div>
-        <button type="submit">新增编码映射</button>
+        {partEditor(newParts,setNewParts)}
+        <button type="submit">保存新增映射</button>
       </form>
-      <div className="divider-line"></div>
-      <div className="panel-head"><div><h3>Excel 批量新增</h3><p>上传包含四个平台工作表的商品编码对应表。只新增数据库中不存在的外部编码，不覆盖已有映射。</p></div></div>
-      <div className="upload-form">
-        <label className="file-pick">选择映射 Excel 文件<input type="file" accept=".xlsx,.xls" onChange={e=>{const file=e.target.files?.[0]||null;setMappingFile(file);previewMappingFile(file);}}/><small>{mappingFile?mappingFile.name:'支持四个平台对应编码工作表：天猫对应编码、小红书对应编码、抖音对应编码、京东对应编码'}</small></label>
-        {importPreview&&<div className="upload-note"><b>导入预览</b><span>识别到 {importPreview.rows.length} 个外部编码键；可新增 {importPreview.newRows.length} 个；已存在并跳过 {importPreview.duplicateCount} 个。{importPreview.issues.length>0?'问题：'+importPreview.issues.slice(0,8).join('；'):''}</span><button type="button" onClick={importMappingFile} disabled={importBusy||!importPreview.newRows.length}>{importBusy?'正在导入…':'确认新增映射'}</button></div>}
-      </div>
     </div>}
     <div className="mapping-toolbar"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索外部商品编码或内部产品代码"/><select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="all">全部平台</option><option value="tmall">天猫</option><option value="jd">京东</option><option value="douyin">抖音</option><option value="xhs">小红书</option></select><button className="secondary" onClick={load}>刷新</button></div>
     {message&&<div className="success">{message}</div>}{error&&<div className="error">{error}</div>}
-    {visible.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>外部编码键</th><th>映射规则</th><th>操作</th></tr></thead><tbody>{visible.map(r=>{const k=r.platform+'|'+r.external_key;const parts=Array.isArray(r.mapping_json)?r.mapping_json:[];return <tr key={k}><td>{platformNames[r.platform]||r.platform}</td><td><code>{r.external_key}</code></td><td>{editing===k?<textarea className="mapping-editor" value={draft} onChange={e=>setDraft(e.target.value)}/>:<div className="mapping-parts">{parts.map((x,i)=><span key={i} className={x.kind==='gift'?'gift-chip':x.kind==='exclude'?'exclude-chip':'sales-chip'}>{x.kind==='gift'?'赠品':x.kind==='exclude'?'排除':'销售'} · {String(x.code||'').toUpperCase()} × {x.factor??1}{x.kind==='sales'?' · 分配 '+(Number(x.share||0)*100).toFixed(2)+'%':''}</span>)}</div>}</td><td>{editing===k?<><button onClick={()=>save(r)}>保存</button><button className="secondary" onClick={()=>setEditing('')}>取消</button></>:<button className="secondary" disabled={!canEdit} onClick={()=>{setEditing(k);setDraft(JSON.stringify(parts,null,2));}}>编辑</button>}</td></tr>})}</tbody></table></div>:<div className="empty-panel compact">没有符合条件的映射规则</div>}
-    <div className="upload-note"><b>规则口径</b><span>销售按 code、factor、share 分配；赠品单独计数；exclude 排除。产品代码忽略英文大小写。新增或修改只影响后续预览和新批次，不会自动改写已确认月报。</span></div>
+    {visible.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>外部编码键</th><th>映射产品与数量</th><th>操作</th></tr></thead><tbody>{visible.map(row=>{const k=row.platform+'|'+row.external_key,parts=Array.isArray(row.mapping_json)?row.mapping_json:[];return <tr key={k}><td>{platformNames[row.platform]||row.platform}</td><td><code>{row.external_key}</code></td><td>{editing===k?partEditor(draft,setDraft):<div className="mapping-parts">{parts.map((x,i)=><span key={i} className={x.kind==='gift'?'gift-chip':x.kind==='exclude'?'exclude-chip':'sales-chip'}>{describePart(x)}</span>)}</div>}</td><td>{editing===k?<><button type="button" onClick={()=>save(row)}>保存</button><button type="button" className="secondary" onClick={()=>setEditing('')}>取消</button></>:<><button type="button" className="secondary" disabled={!canEdit} onClick={()=>beginEdit(row)}>编辑</button><button type="button" className="danger" disabled={!canEdit} onClick={()=>removeMapping(row)}>删除</button></>}</td></tr>})}</tbody></table></div>:<div className="empty-panel compact">没有符合条件的映射规则</div>}
+    <div className="upload-note"><b>规则口径</b><span>销售商品按分配比例拆分金额，赠品只计数量，非商品排除；删除或修改映射不会自动改写历史已确认数据。</span></div>
     {!canEdit&&<small>当前账户无法修改映射。</small>}
   </section>;
 }
