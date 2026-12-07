@@ -65,5 +65,5 @@ export function processPlatform(platform:PlatformId,rows:RawRecord[],fields:Fiel
   for(const c of mapping.sales){const q=qty*c.factor,a=amount*c.share,r=refund*c.share;add(sales,c.code,q,a,r,tracedRaw)}
   for(const c of mapping.gifts){const code=normalizeProductCode(c.code),p=PRODUCTS[code];if(!p)continue;const key2=code+'|'+p.spec,x=gifts.get(key2)||{code,name:p.name,spec:p.spec,qty:0,raw:tracedRaw};x.qty+=qty*c.factor;gifts.set(key2,x)}
  }
- return {platform,sales:[...sales.values()].map(r=>{const {grossQty,...line}=r;return {...line,unitPrice:grossQty?r.amount/grossQty:(r.qty<0?r.refund/Math.abs(r.qty):0)}}),gifts:[...gifts.values()],exceptions,adjustments}
+ return {platform,sales:[...sales.values()].map(r=>({...r,unitPrice:r.grossQty?r.amount/r.grossQty:(r.qty<0?r.refund/Math.abs(r.qty):0)})),gifts:[...gifts.values()],exceptions,adjustments}
 }
