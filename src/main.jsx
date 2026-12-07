@@ -354,6 +354,7 @@ function UploadPanel({supabase,session,membership}) {
   const [commitBusy,setCommitBusy]=useState(false);
   const [commitMessage,setCommitMessage]=useState('');
   const [deletingId,setDeletingId]=useState('');
+  const [kingdeeExport,setKingdeeExport]=useState(null);
   const canUpload=['admin','editor'].includes(membership?.role);
   const canDelete=membership?.role==='admin';
   const blockingPreviewIssues=preview?(preview.result.exceptions||[]).filter(x=>['error','critical'].includes(String(x.severity||'').toLowerCase())):[];
@@ -527,7 +528,30 @@ function UploadPanel({supabase,session,membership}) {
         }
       }
       await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
-      setMessage('上传成功：已保存 '+clean.length.toLocaleString('zh-CN')+' 行原始数据。日期字段「'+dateInfo.header+'」有效 '+dateInfo.valid_count+' 行，异常 '+dateInfo.exception_count+' 行；统计期间 '+(dateInfo.period_start||'无有效日期')+' 至 '+(dateInfo.period_end||'无有效日期')+'。该批次尚未进入销售报表。');
+      const {data:mappingRows,error:mappingError}=await supabase.from('platform_mappings').select('platform,external_key,mapping_json').limit(5000);
+      if(mappingError)throw mappingError;
+      const previewResult=previewPlatformImport(platform,parsed.rows,parsed.headers,buildMappingOverrides(mappingRows||[]));
+      if(!previewResult.ok)throw new Error('原始数据已归档，但金蝶明细生成失败：'+(previewResult.error||'字段识别失败')+'。请在待处理批次中检查。');
+      const vatRate=0.13;
+      const salesRows=(previewResult.sales||[]).map(x=>{
+        const gross=Number(x.amount||0),net=gross/(1+vatRate),tax=gross-net,qty=Number(x.qty||0);
+        return {'商品编码':x.code,'商品名称':x.name,'规格型号':x.spec,'数量':qty,'不含税单价':qty?Number((net/qty).toFixed(6)):0,'不含税金额':Number(net.toFixed(2)),'税率':0.13,'税额':Number(tax.toFixed(2)),'价税合计':Number(gross.toFixed(2))};
+      });
+      const giftRows=(previewResult.gifts||[]).map(x=>({'商品编码':x.code,'商品名称':x.name,'规格型号':x.spec,'赠品数量':Number(x.qty||0)}));
+      const refundRows=(previewResult.sales||[]).filter(x=>Number(x.refund||0)!==0).map(x=>{
+        const gross=Number(x.refund||0),net=gross/(1+vatRate);
+        return {'商品编码':x.code,'商品名称':x.name,'规格型号':x.spec,'退款不含税金额':Number(net.toFixed(2)),'退款税额':Number((gross-net).toFixed(2)),'退款价税合计':Number(gross.toFixed(2))};
+      });
+      const exceptionRows=(previewResult.exceptions||[]).map(x=>({'异常类型':x.severity,'原因':x.reason,'原始外部编码':x.raw?.__external_key||'','原始行号':x.raw?.__source_row||'','原始商品名称':x.raw?.商品名称||x.raw?.商品标题||''}));
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(salesRows),'金蝶销售明细');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(giftRows),'赠品明细');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(refundRows),'退款参考');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(exceptionRows),'异常记录');
+      const exportBlob=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const exportUrl=URL.createObjectURL(exportBlob);
+      setKingdeeExport({url:exportUrl,name:'CIRACLE_金蝶销售明细_'+platform+'_'+(dateInfo.period_start||'')+'_'+(dateInfo.period_end||'')+'.xlsx',salesCount:salesRows.length,giftCount:giftRows.length,exceptionCount:exceptionRows.length,periodStart:dateInfo.period_start,periodEnd:dateInfo.period_end});
+      setMessage('上传成功：已归档 '+clean.length.toLocaleString('zh-CN')+' 行原始数据，并生成13%增值税口径的金蝶产品明细。销售产品 '+salesRows.length+' 项，赠品 '+giftRows.length+' 项，异常 '+exceptionRows.length+' 项。该批次尚未进入销售报表，需在下方预览确认后正式反映。');
       setFile(null);
       e.target.reset();
       await loadRecent();
@@ -546,6 +570,7 @@ function UploadPanel({supabase,session,membership}) {
       <button type="submit" disabled={busy||!canUpload}>{busy?'正在上传并归档…':'上传并保存原始数据'}</button>
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
+    {kingdeeExport&&<div className="success kingdee-export-ready"><b>金蝶导入明细已生成（增值税率 13%）</b><span>{kingdeeExport.periodStart} 至 {kingdeeExport.periodEnd} · 销售产品 {kingdeeExport.salesCount} 项 · 赠品 {kingdeeExport.giftCount} 项 · 异常 {kingdeeExport.exceptionCount} 项</span><a className="download-link" href={kingdeeExport.url} download={kingdeeExport.name}>下载金蝶销售明细 Excel</a></div>}
     <div className="recent-head"><h3>最近上传记录</h3><button type="button" className="secondary" onClick={loadRecent}>刷新</button></div>
     {recent.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>状态</th><th>上传时间</th><th>操作</th></tr></thead><tbody>{recent.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{platformNames[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{r.status}{r.batch_status?' / '+r.batch_status:''}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td><td>{canDelete&&r.batch_id&&['pending','failed'].includes(r.batch_status)?<button type="button" className="danger-button" disabled={Boolean(deletingId)} onClick={()=>deleteUpload(r)}>{deletingId===r.batch_id?'删除中…':'删除'}</button>:<span className="muted">{r.batch_status==='committed'?'已正式反映，不可删除':'—'}</span>}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无上传记录</div>}
     <section className="pending-review">
