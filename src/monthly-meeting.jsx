@@ -361,6 +361,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const [discussionDraft, setDiscussionDraft] = useState('');
   const [decisionDraft, setDecisionDraft] = useState('');
   const [actionDraft, setActionDraft] = useState('');
+  const [activeNoteSection, setActiveNoteSection] = useState('issues');
   useEffect(() => {
     setIssueDraft(currentContent.issues || '');
     setDiscussionDraft(currentContent.discussion || '');
@@ -601,11 +602,33 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
 
     <Panel title={tr('07 · 主要问题、讨论与决策', '07 · 주요 문제점·토론 및 의사결정')} sub={tr('会议前整理问题，会议中记录讨论，会议后留下决定与执行事项。', '회의 전 문제를 정리하고, 회의 중 토론, 회의 후 결정 및 실행사항을 기록.')}>
-      <div className="mm-notes-grid">
-        <label>{tr('主要问题', '주요 문제점')}<textarea value={issueDraft} onChange={e => setIssueDraft(e.target.value)} placeholder={tr('例如：销售目标未达成、成本率上升、平台投放效率变化…', '예: 매출목표 미달, 원가율 상승, 플랫폼 광고 효율 변화…')} disabled={!canEdit} /></label>
-        <label>{tr('会议讨论事项', '회의 토론사항')}<textarea value={discussionDraft} onChange={e => setDiscussionDraft(e.target.value)} placeholder={tr('记录韩国总部与中国法人需要共同讨论的事项…', '한국 본사와 중국 법인이 함께 논의할 사항을 기록하세요.')} disabled={!canEdit} /></label>
-        <label>{tr('最终决策', '최종 결정사항')}<textarea value={decisionDraft} onChange={e => setDecisionDraft(e.target.value)} placeholder={tr('记录已确认的决定；未决定事项请明确标记待定。', '확정된 결정사항을 기록하고, 미결정 사항은 보류로 표시하세요.')} disabled={!canEdit} /></label>
-        <label>{tr('执行事项 / 负责人 / 期限', '후속 실행 / 담당자 / 기한')}<textarea value={actionDraft} onChange={e => setActionDraft(e.target.value)} placeholder={tr('事项｜负责人｜完成期限｜进度', '업무｜담당자｜완료기한｜진행상태')} disabled={!canEdit} /></label>
+      <div className="mm-agenda-layout">
+        <div className="mm-agenda-cards">
+          {[
+            { key: 'issues', no: '01', title: tr('核心问题', '핵심 문제점'), hint: tr('需要解决的经营问题', '해결이 필요한 경영 이슈'), value: issueDraft, set: setIssueDraft },
+            { key: 'discussion', no: '02', title: tr('会议讨论', '회의 토론사항'), hint: tr('韩国总部与中国法人共同讨论', '한국 본사와 중국 법인의 협의'), value: discussionDraft, set: setDiscussionDraft },
+            { key: 'decisions', no: '03', title: tr('最终决策', '최종 결정사항'), hint: tr('已确认的决定与待定事项', '확정 결정 및 보류 사항'), value: decisionDraft, set: setDecisionDraft },
+            { key: 'actions', no: '04', title: tr('后续执行', '후속 실행사항'), hint: tr('负责人、期限与进度', '담당자 · 기한 · 진행상태'), value: actionDraft, set: setActionDraft }
+          ].map(item => (
+            <button type="button" key={item.key} className={'mm-agenda-card' + (activeNoteSection === item.key ? ' active' : '')} onClick={() => setActiveNoteSection(item.key)}>
+              <span className="mm-agenda-card-no">{item.no}</span>
+              <span className="mm-agenda-card-copy"><b>{item.title}</b><small>{item.hint}</small><em>{item.value?.trim() ? item.value.trim().replace(/\\s+/g, ' ').slice(0, 76) : tr('尚未填写', '아직 작성되지 않았습니다')}</em></span>
+              <span className="mm-agenda-card-arrow">›</span>
+            </button>
+          ))}
+        </div>
+        <div className="mm-agenda-editor">
+          {(() => {
+            const fields = {
+              issues: { title: tr('核心问题', '핵심 문제점'), value: issueDraft, set: setIssueDraft, placeholder: tr('整理本月需要解决的经营问题、风险及原因…', '이번 달 해결해야 할 경영 문제와 리스크, 원인을 정리하세요…') },
+              discussion: { title: tr('会议讨论', '회의 토론사항'), value: discussionDraft, set: setDiscussionDraft, placeholder: tr('记录韩国总部与中国法人需要共同讨论、确认的事项…', '한국 본사와 중국 법인이 함께 논의하고 확인할 사항을 기록하세요…') },
+              decisions: { title: tr('最终决策', '최종 결정사항'), value: decisionDraft, set: setDecisionDraft, placeholder: tr('记录已确认的决定；未决定事项请明确标记待定。', '확정된 결정사항을 기록하고, 미결정 사항은 보류로 표시하세요.') },
+              actions: { title: tr('后续执行', '후속 실행사항'), value: actionDraft, set: setActionDraft, placeholder: tr('事项｜负责人｜完成期限｜进度', '업무｜담당자｜완료기한｜진행상태') }
+            };
+            const field = fields[activeNoteSection] || fields.issues;
+            return <label className="mm-agenda-field"><span><b>{field.title}</b><small>{tr('详细内容', '상세 내용')}</small></span><textarea value={field.value} onChange={e => field.set(e.target.value)} placeholder={field.placeholder} disabled={!canEdit} /></label>;
+          })()}
+        </div>
       </div>
       <div className="mm-save-row">
         {currentContentRow?.updated_at && <small>{tr('最近更新', '최근 수정')} · {new Date(currentContentRow.updated_at).toLocaleString(ko ? 'ko-KR' : 'zh-CN')}</small>}
