@@ -977,7 +977,7 @@ function KoreaAccountProvisioner({ supabase }) {
     <label style={{ display: 'block', marginBottom: 8 }}>두 계정에 적용할 초기 비밀번호</label>
     <input type="password" value={initialPassword} onChange={e => setInitialPassword(e.target.value)} autoComplete="new-password" placeholder="초기 비밀번호 입력 (10자 이상)" style={{ width: '100%', maxWidth: 420 }} />
     <p style={{ color: '#667085', fontSize: 13 }}>비밀번호는 전송 후 화면 상태에서 지우며 브라우저에 저장하지 않습니다. 기존 계정이 있으면 해당 비밀번호로 재설정됩니다.</p>
-    <button type="button" disabled={busy || initialPassword.length < 10} onClick={createAccounts}>{busy ? '계정 설정 중…' : '두 계정 생성 / 비밀번호 적용'}</button>
+    <button type="button" disabled={busy || Boolean(result) || initialPassword.length < 10} onClick={createAccounts}>{busy ? '계정 설정 중…' : '두 계정 생성 / 비밀번호 적용'}</button>
     {error && <p className="error">{error}</p>}{result && <p style={{ color: '#18794e', fontWeight: 600 }}>{result}</p>}
   </section>;
 }
