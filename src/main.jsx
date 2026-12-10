@@ -1177,7 +1177,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const firstWeekday=new Date(Number(today.slice(0,4)),Number(today.slice(5,7))-1,1).getDay();
  const calendarCells=[...Array(firstWeekday).fill(null),...Array.from({length:daysInMonth},(_,i)=>i+1)];
  const eventsByDate=events.reduce((a,x)=>{(a[x.event_date]??=[]).push(x);return a;},{});
- const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} placeholder={placeholder} rows={rows} disabled={!canEdit} style={{width:'100%',boxSizing:'border-box',resize:'vertical',padding:12,border:'1px solid #e5e7eb',borderRadius:8,font:'inherit',background:canEdit?'#fff':'#fafafa'}}/>;
+ const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} onInput={e=>{e.currentTarget.style.height='auto';e.currentTarget.style.height=e.currentTarget.scrollHeight+'px';}} placeholder={placeholder} rows={rows} disabled={!canEdit} style={{width:'100%',minWidth:0,boxSizing:'border-box',resize:'none',overflow:'hidden',overflowWrap:'anywhere',padding:'9px 11px',border:'1px solid #e5e7eb',borderRadius:8,fontSize:14,fontFamily:'inherit',lineHeight:1.5,background:canEdit?'#fff':'#fafafa'}}/>;
  return <div className="management-dashboard">
   <div className="section-head"><div><h2>{tr('周例会 · 月度累计与工作安排','주간회의 · 월 누계 및 업무 관리')}</h2><p>{tr('金蝶原始销售明细按本月1日至最新已导入日期累计；线上平台收入单独列示，不重复加总。','金蝶 로데이터 기준 당월 1일부터 최신 업로드일까지 누계 · 온라인 매출은 별도 표시하며 중복 합산하지 않습니다.')}</p></div><span className="tag">{today.slice(0,7)} · {monthStart} ~ {lastSaleDate}</span></div>
   {!salesLoading&&<div className="upload-note" style={{marginBottom:14}}><b>{tr('数据更新范围','데이터 반영 범위')}</b><span>{tr('本月已导入','당월 반영')} {coveredDays} {tr('个销售日期，最新销售日期：','개 판매일 · 최신 판매일: ')}{lastSaleDate}。{tr('仅统计已上传的实际日期，不估算未上传日期。','업로드된 실제 날짜만 집계하며 미업로드 날짜는 추정하지 않습니다.')}</span></div>}
@@ -1193,8 +1193,8 @@ function WeeklyReport({supabase,session,membership,lang}) {
   </>}
   <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('管理层先看整体工作与决策，再查看各负责人交付事项','전체 업무와 의사결정 사항을 먼저 확인한 뒤 담당자별 실행 내용을 확인')}</p></div><span className="tag">{tr('本周','금주')} · {weekStart} ~ {weekEnd}</span></div>
    {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
-    <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.15fr) minmax(0,0.85fr)',gap:12,alignItems:'stretch'}}>
-     <div style={{padding:'12px 14px',border:'1px solid #e5e7eb',borderRadius:9,background:'#fff'}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,360px),1fr))',gap:12,alignItems:'start'}}>
+     <div style={{padding:'10px 12px',minWidth:0,border:'1px solid #e5e7eb',borderRadius:9,background:'#fff'}}>
       <label style={{display:'block',fontWeight:750,marginBottom:7}}>{tr('本周主要工作','금주 주요업무')}</label>
       {textArea('thisWeekPlan',tr('按产品供应、市场渠道、品牌与数据、运营管理分类填写…','제품·생산, 마케팅·채널, 브랜드·데이터, 운영관리 순으로 정리…'),5)}
      </div>
@@ -1205,8 +1205,8 @@ function WeeklyReport({supabase,session,membership,lang}) {
     </div>
     <div style={{marginTop:14}}>
      <div style={{fontWeight:750,fontSize:14,marginBottom:9}}>{tr('责任人工作安排','담당자별 업무')}</div>
-     <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:12}}>
-      <div style={{padding:'11px 12px',border:'1px solid #e5e7eb',borderRadius:9}}>
+     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,220px),1fr))',gap:12}}>
+      <div style={{padding:'10px 11px',minWidth:0,border:'1px solid #e5e7eb',borderRadius:9}}>
        <label style={{display:'block',fontWeight:700,marginBottom:7}}>赵冬雪</label>
        {textArea('xiaoxue',tr('供应链、供应商排产、工厂生产、出货及进口跟进…','공급망, 협력사 생산계획, 공장 생산, 출고 및 수입 진행사항…'),4)}
       </div>
