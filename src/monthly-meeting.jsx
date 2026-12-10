@@ -74,7 +74,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       const results = await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start'),
-        supabase.from('weekly_batches').select('id,week_start,week_end,period_type,status').in('period_type', ['monthly', 'auto']).eq('status', 'confirmed').order('week_start')
+        supabase.rpc('get_korea_meeting_batches')
       ]);
       if (!alive) return;
       const failed = results.find(x => x.error);
@@ -128,9 +128,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         setPlatformLoading(false);
         return;
       }
-      const { data, error: queryError } = await supabase.from('sales_lines')
-        .select('batch_id,platform,product_code,product_name,spec,quantity,source_amount,refund_amount,adjusted_amount')
-        .in('batch_id', ids);
+      const { data, error: queryError } = await supabase.rpc('get_korea_meeting_sales_lines', { p_batch_ids: ids });
       if (!alive) return;
       if (queryError) setError(queryError.message);
       const batchMonth = new Map(chosenBatches.map(b => [b.id, b.week_start]));
