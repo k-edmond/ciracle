@@ -758,24 +758,22 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
 }
 
 function calculateManagementPnl(rows) {
- const active=(rows||[]).filter(x=>['raw_data','official_statement'].includes(x.source_type)&&x.record_status!=='excluded'&&x.record_status!=='superseded');
+ const active=(rows||[]).filter(x=>['raw_data','official_statement','manual_statement'].includes(x.source_type)&&x.record_status!=='excluded'&&x.record_status!=='superseded');
  const docType=x=>String(x.source_row_ref||'').split('|')[1]||'';
  const rawRows=active.filter(x=>x.source_type==='raw_data');
  const docs=new Set(rawRows.map(docType));
- const sumRaw=(category,basis,types)=>{
-  return rawRows.filter(x=>x.category===category&&x.amount_basis===basis&&(!types||types.includes(docType(x)))).reduce((n,x)=>n+Number(x.amount||0),0);
- };
- const sumAccount=(category)=>{
-  return active.filter(x=>x.source_type==='official_statement'&&x.category===category&&x.amount_basis==='official_ex_vat'&&String(x.source_row_ref||'').endsWith('|period_total')).reduce((n,x)=>n+Number(x.amount||0),0);
- };
+ const sumRaw=(category,basis,types)=>rawRows.filter(x=>x.category===category&&x.amount_basis===basis&&(!types||types.includes(docType(x)))).reduce((n,x)=>n+Number(x.amount||0),0);
+ const sumAccount=(category)=>active.filter(x=>x.source_type==='official_statement'&&x.category===category&&x.amount_basis==='official_ex_vat'&&String(x.source_row_ref||'').endsWith('|period_total')).reduce((n,x)=>n+Number(x.amount||0),0);
  const revenue=sumRaw('revenue','ex_vat',['sales_detail']);
  const cogs=sumRaw('product_cost','ex_vat',['profit_statement']);
- const salesExpense=sumAccount('sales_expense_total');
- const adminExpense=sumAccount('admin_expense_total');
- const financeCost=sumAccount('finance_cost_total');
- const expenseBreakdown={sales_expense_total:salesExpense,admin_expense_total:adminExpense};
- const operatingExpenses=salesExpense+adminExpense;
- const incomeTax=null;
+ const manualCategories=['logistics','marketing','reimbursement','testing_filing','payroll_insurance','other'];
+ const manualRows=active.filter(x=>x.source_type==='manual_statement'&&manualCategories.includes(x.category));
+ const manualExpenseMode=manualRows.length>0;
+ const manualExpenseTotal=manualRows.reduce((n,x)=>n+Number(x.amount||0),0);
+ const salesExpense=manualExpenseMode?0:sumAccount('sales_expense_total');
+ const adminExpense=manualExpenseMode?0:sumAccount('admin_expense_total');
+ const financeCost=manualExpenseMode?null:sumAccount('finance_cost_total');
+ const operatingExpenses=manualExpenseMode?manualExpenseTotal:salesExpense+adminExpense;
  const salesVat=sumRaw('sales_vat','tax',['sales_detail']);
  const hasRevenue=docs.has('sales_detail')&&rawRows.some(x=>x.category==='revenue'&&docType(x)==='sales_detail');
  const hasCogs=docs.has('profit_statement')&&rawRows.some(x=>x.category==='product_cost'&&docType(x)==='profit_statement');
@@ -783,18 +781,17 @@ function calculateManagementPnl(rows) {
  const hasSalesExpense=officialParentRows.some(x=>x.category==='sales_expense_total');
  const hasAdminExpense=officialParentRows.some(x=>x.category==='admin_expense_total');
  const hasFinanceCost=officialParentRows.some(x=>x.category==='finance_cost_total');
- const hasExpenses=hasSalesExpense&&hasAdminExpense&&hasFinanceCost;
+ const hasExpenses=manualExpenseMode||(hasSalesExpense&&hasAdminExpense&&hasFinanceCost);
  const missing=[];
  if(!hasRevenue) missing.push('金蝶销售明细表');
- if(!hasCogs) missing.push('金蝶销售利润表');
- if(!hasSalesExpense||!hasAdminExpense||!hasFinanceCost) missing.push('财务报表-科目余额表（销售费用、管理费用、财务费用本期发生额）');
+ if(!hasCogs) missing.push('金蝶销售利润表（产品成本）');
+ if(!hasExpenses) missing.push('费用明细或科目余额表');
  const complete=hasRevenue&&hasCogs&&hasExpenses;
  const grossProfit=hasRevenue&&hasCogs?revenue-cogs:null;
- const operatingProfitBeforeFinance=complete?revenue-cogs-operatingExpenses:null;
- const operatingProfit=operatingProfitBeforeFinance;
- const profitBeforeTax=complete?operatingProfit-financeCost:null;
+ const operatingProfit=complete?revenue-cogs-operatingExpenses:null;
+ const profitBeforeTax=complete&&!manualExpenseMode&&financeCost!==null?operatingProfit-financeCost:null;
  const netProfit=null;
- return {revenue,cogs,expenseBreakdown,operatingExpenses,salesExpense,adminExpense,financeCost,incomeTax,salesVat,grossProfit,operatingProfitBeforeFinance,operatingProfit,profitBeforeTax,netProfit,complete,missing,months:[...new Set(active.map(x=>x.month_start))].sort(),docs:[...docs]};
+ return {revenue,cogs,expenseBreakdown:{sales_expense_total:salesExpense,admin_expense_total:adminExpense},operatingExpenses,salesExpense,adminExpense,financeCost,manualExpenseMode,manualExpenseTotal,incomeTax:null,salesVat,grossProfit,operatingProfitBeforeFinance:operatingProfit,operatingProfit,profitBeforeTax,netProfit,complete,missing,months:[...new Set(active.map(x=>x.month_start))].sort(),docs:[...docs]};
 }
 
 function FinanceDashboard({supabase,session,membership}) {
@@ -881,7 +878,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const manualExpenseTotal=manualExpenseRows.reduce((n,x)=>n+Number(x.amount||0),0);
  const yearManualExpenseTotal=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='manual_statement'&&manualExpenseCategories.includes(x.category)&&x.record_status!=='excluded'&&x.record_status!=='superseded').reduce((n,x)=>n+Number(x.amount||0),0);
  const yearManualExpenseByCategory=manualExpenseCategories.map(category=>({category,label:categoryNames[category]||category,total:items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='manual_statement'&&x.category===category&&x.record_status!=='excluded'&&x.record_status!=='superseded').reduce((n,x)=>n+Number(x.amount||0),0)})).filter(x=>x.total!==0||items.some(r=>String(r.month_start||'').startsWith(String(month||'').slice(0,4))&&r.source_type==='manual_statement'&&r.category===x.category&&r.record_status!=='excluded'&&r.record_status!=='superseded'));
- const yearRows=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='raw_data'&&x.record_status!=='excluded'&&x.record_status!=='superseded');
+ const yearRows=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&['raw_data','official_statement','manual_statement'].includes(x.source_type)&&x.record_status!=='excluded'&&x.record_status!=='superseded');
  const yearMonthKeys=[...new Set(yearRows.map(x=>x.month_start))].sort();
  const yearPnlRows=yearMonthKeys.map(key=>calculateManagementPnl(yearRows.filter(x=>x.month_start===key)));
  const completeYearPnl=yearPnlRows.filter(x=>x.complete);
@@ -916,7 +913,7 @@ function FinanceDashboard({supabase,session,membership}) {
 
  ];
  return <div className="finance-dashboard">
-  <div className="section-head"><div><h2>月度财务与利润管理</h2><p>销售收入与产品成本采用金蝶明细；销售、管理、财务费用采用科目余额表本期发生额。缺失资料不按零处理。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
+  <div className="section-head"><div><h2>月度财务与利润管理</h2><p>销售收入与产品成本采用金蝶明细；费用优先采用用户提供的手动月度汇总；未提供的费用不按零推定。</p></div><div className="finance-month-tools"><select value={month} onChange={e=>setMonth(e.target.value)}><option value="">选择月份</option>{[...new Set([...items.map(x=>x.month_start),...checks.map(x=>x.month_start),...monthly.map(x=>x.month_start),...sources.map(x=>x.reporting_period_start?.slice(0,7)+'-01')].filter(x=>x&&x!=='undefined-01'))].sort().reverse().map(x=><option key={x} value={x}>{x.slice(0,7)}</option>)}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
   <FinanceRawUpload supabase={supabase} session={session} canEdit={canEdit} onUploaded={load}/>
   {loading?<div className="empty-panel compact">正在读取财务数据…</div>:!month?<div className="empty-panel">尚无月度财务数据。先建立统一报表结构，后续上传文件后自动显示。</div>:<>
@@ -926,17 +923,15 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="经营利润率" value={margin===null?'—':margin.toFixed(2)+'%'} hint="经营利润 ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>销售收入和产品成本采用金蝶内部明细；销售、管理及财务费用采用科目余额表本期发生额。平台广告费可另行手动记录作渠道分析，不重复计入损益。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>销售收入和产品成本采用金蝶内部明细；销售、管理及财务费用优先采用用户补录的月度费用表；没有人工费用表时才采用科目余额表本期发生额。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
      <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售明细表</td></tr>
      <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
      <tr><td>销售毛利</td><td>{monthPnl.grossProfit===null?'—':'¥'+money(monthPnl.grossProfit)}</td><td>销售收入－产品销售成本</td></tr>
-     <tr><td>销售费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.salesExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
-     <tr><td>管理费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.adminExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
-     <tr><td>已补录费用明细小计</td><td className="strong-cell">{manualExpenseRows.length?'¥'+money(manualExpenseTotal):'—'}</td><td>人工补录费用分类合计；独立展示，不与销售/管理费用总额重复相加。产品成本待修正后再确认最终损益。</td></tr>
-     <tr><td>经营利润（未扣财务费用）</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>销售收入－产品成本－销售费用－管理费用</td></tr>
-     <tr><td>财务费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.financeCost):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
-     <tr><td>税前利润</td><td>{monthPnl.profitBeforeTax===null?'待资料完整':'¥'+money(monthPnl.profitBeforeTax)}</td><td>经营利润－财务费用</td></tr>
+     {monthPnl.manualExpenseMode?<tr><td>人工补录费用合计</td><td className="strong-cell">{'¥'+money(monthPnl.manualExpenseTotal)}</td><td>按用户提供的物流、营销、报销、检测备案、工资保险及其他费用合计；不再叠加科目余额表子科目。</td></tr>:<><tr><td>销售费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.salesExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr><tr><td>管理费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.adminExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr></>}
+     <tr><td>经营利润（管理口径）</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>销售收入－产品成本－{monthPnl.manualExpenseMode?'人工补录费用合计':'销售费用－管理费用'}</td></tr>
+     <tr><td>财务费用</td><td>{monthPnl.financeCost===null?'未单独提供':'¥'+money(monthPnl.financeCost)}</td><td>{monthPnl.manualExpenseMode?'人工费用表未单独列示财务费用，不擅自按0处理。':'科目余额表：本期发生额（借方－贷方）'}</td></tr>
+     <tr><td>税前利润</td><td>{monthPnl.profitBeforeTax===null?'待财务费用确认':'¥'+money(monthPnl.profitBeforeTax)}</td><td>经营利润－财务费用</td></tr>
      <tr><td>所得税 / 净利润</td><td>待税额数据</td><td>当前费用口径未单独导入所得税，不自动推算净利润</td></tr>
      <tr><td>销项增值税（参考）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.salesVat):'—'}</td><td>不计入经营费用</td></tr>
     </tbody></table></div>
