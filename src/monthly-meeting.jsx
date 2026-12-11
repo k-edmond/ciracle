@@ -154,22 +154,19 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const targetInclVat = currentContent.targetSalesInclVat == null ? null : Number(currentContent.targetSalesInclVat);
   const targetExVat = currentContent.targetSalesExVat != null ? Number(currentContent.targetSalesExVat) : targetInclVat === null ? null : targetInclVat / 1.13;
   const targetAchievement = targetExVat && revenue ? revenue / targetExVat * 100 : null;
-  const marketing = currentContent.marketingInclVat || {};
-  const marketingNet = currentContent.marketingExVat || {};
-  const adTotalInclVat = marketing.total == null ? null : Number(marketing.total);
-  const adTotalExVat = marketingNet.total != null ? Number(marketingNet.total) : adTotalInclVat === null ? null : adTotalInclVat / 1.06;
-  const adRatio = adTotalExVat !== null && revenue ? adTotalExVat / revenue * 100 : null;
-  const priorMarketing = priorContent.marketingInclVat || {};
-  const priorMarketingNet = priorContent.marketingExVat || {};
-  const priorAd = priorMarketingNet.total != null ? Number(priorMarketingNet.total) : priorMarketing.total == null ? null : Number(priorMarketing.total) / 1.06;
-  const priorAdRatio = priorAd !== null && priorRevenue ? priorAd / priorRevenue * 100 : null;
-
   const marketingItems = overview.expenses.filter(x =>
     x.category === 'marketing' &&
     String(x.source_row_ref || '').startsWith('manual_input|') &&
     String(x.source_row_ref || '').endsWith('|detail') &&
     !['excluded', 'superseded'].includes(x.record_status)
   );
+  const monthlyAdTotal = targetMonth => {
+    const rows = marketingItems.filter(x => safeMonth(x.month_start) === safeMonth(targetMonth));
+    return rows.length ? sum(rows, 'amount') : null;
+  };
+  const adTotalExVat = monthlyAdTotal(month);
+  const adRatio = adTotalExVat !== null && revenue ? adTotalExVat / revenue * 100 : null;
+  const priorAd = monthlyAdTotal(priorMonth);
   const aggregatePlatforms = (rows, targetMonth) => PLATFORMS.map(p => {
     const list = rows.filter(x => String(x.customer || '').includes(p.label));
     const sales = sum(list, 'revenue');
