@@ -802,7 +802,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const [month,setMonth]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[reprocessing,setReprocessing]=useState('');
  const canEdit=['admin','editor'].includes(membership?.role);
  const categoryNames={revenue:'销售收入',product_cost:'产品成本',logistics:'物流费用',marketing:'营销费用',sales_service:'销售服务费',other_sales:'样品及其他销售费用',reimbursement:'报销费用',testing_filing:'检测及备案',payroll_insurance:'工资与社保',other:'其他费用',sales_expense_total:'销售费用合计',admin_expense_total:'管理费用合计',finance_cost_total:'财务费用合计',tax:'税费',sales_vat:'销项增值税（不作为费用扣减）',tax_surcharge:'税金及附加',income_tax:'所得税',tax_liability:'应交税费余额（非损益）',finance_cost:'财务费用',internal_check_revenue:'销售利润表收入核对值',inventory_balance:'库存余额（资产存量）',adjustment:'调整项',official_check_product_cost:'财务报表核对·产品成本',official_check_tax:'财务报表核对·税金及附加',official_check_sales_expense_total:'财务报表核对·销售费用合计',official_check_admin_expense_total:'财务报表核对·管理费用合计',official_check_finance_cost_total:'财务报表核对·财务费用合计',official_check_operating_profit:'财务报表核对·营业利润',official_check_profit_before_tax:'财务报表核对·利润总额',official_check_income_tax:'财务报表核对·所得税',official_check_net_profit:'财务报表核对·净利润'};
- const sourceNames={raw_data:'内部原始数据',manual_statement:'历史手动数据',official_statement:'财务报表数据',derived:'系统计算'};
+ const sourceNames={raw_data:'内部原始数据',manual_statement:'人工补录数据',official_statement:'财务报表数据',derived:'系统计算'};
  const statusNames={unreviewed:'待核对',reconciled:'已核对',superseded:'已被新版替代',excluded:'已排除'};
  const checkNames={pending:'待核对',matched:'一致',raw_selected:'采用原始数据',manual_selected:'采用手动值',needs_review:'需复核'};
  async function load(){
@@ -876,6 +876,10 @@ function FinanceDashboard({supabase,session,membership}) {
  const monthChecks=checks.filter(x=>x.month_start===month);
  const monthSummary=monthly.find(x=>x.month_start===month);
  const monthPnl=calculateManagementPnl(monthItems);
+ const manualExpenseCategories=['logistics','marketing','reimbursement','testing_filing','payroll_insurance','other'];
+ const manualExpenseRows=monthItems.filter(x=>x.source_type==='manual_statement'&&manualExpenseCategories.includes(x.category));
+ const manualExpenseTotal=manualExpenseRows.reduce((n,x)=>n+Number(x.amount||0),0);
+ const yearManualExpenseTotal=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='manual_statement'&&manualExpenseCategories.includes(x.category)&&x.record_status!=='excluded'&&x.record_status!=='superseded').reduce((n,x)=>n+Number(x.amount||0),0);
  const yearRows=items.filter(x=>String(x.month_start||'').startsWith(String(month||'').slice(0,4))&&x.source_type==='raw_data'&&x.record_status!=='excluded'&&x.record_status!=='superseded');
  const yearMonthKeys=[...new Set(yearRows.map(x=>x.month_start))].sort();
  const yearPnlRows=yearMonthKeys.map(key=>calculateManagementPnl(yearRows.filter(x=>x.month_start===key)));
@@ -928,6 +932,7 @@ function FinanceDashboard({supabase,session,membership}) {
      <tr><td>销售毛利</td><td>{monthPnl.grossProfit===null?'—':'¥'+money(monthPnl.grossProfit)}</td><td>销售收入－产品销售成本</td></tr>
      <tr><td>销售费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.salesExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
      <tr><td>管理费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.adminExpense):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
+     <tr><td>已补录费用明细小计</td><td className="strong-cell">{manualExpenseRows.length?'¥'+money(manualExpenseTotal):'—'}</td><td>人工补录费用分类合计；独立展示，不与销售/管理费用总额重复相加。产品成本待修正后再确认最终损益。</td></tr>
      <tr><td>经营利润（未扣财务费用）</td><td className="strong-cell">{monthPnl.operatingProfit===null?'待资料完整':'¥'+money(monthPnl.operatingProfit)}</td><td>销售收入－产品成本－销售费用－管理费用</td></tr>
      <tr><td>财务费用</td><td>{monthPnl.complete?'¥'+money(monthPnl.financeCost):'—'}</td><td>科目余额表：本期发生额（借方－贷方）</td></tr>
      <tr><td>税前利润</td><td>{monthPnl.profitBeforeTax===null?'待资料完整':'¥'+money(monthPnl.profitBeforeTax)}</td><td>经营利润－财务费用</td></tr>
@@ -935,7 +940,7 @@ function FinanceDashboard({supabase,session,membership}) {
      <tr><td>销项增值税（参考）</td><td>{monthPnl.docs.includes('sales_detail')?'¥'+money(monthPnl.salesVat):'—'}</td><td>不计入经营费用</td></tr>
     </tbody></table></div>
     {!monthPnl.complete&&<div className="upload-note"><b>本月暂不确认经营利润</b><span>尚缺：{monthPnl.missing.join('、')}。含税、未税口径不明的金额不会自动混入不含税损益。</span></div>}
-    <div className="finance-ytd"><b>{String(month||'').slice(0,4)} 年累计（仅累计资料完整月份）</b><span>已完整计算 {completeYearPnl.length} / {yearMonthKeys.length} 个月</span><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>年累计金额</th></tr></thead><tbody><tr><td>销售收入</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.revenue):'—'}</td></tr><tr><td>产品成本</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.cogs):'—'}</td></tr><tr><td>经营费用</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingExpenses):'—'}</td></tr><tr><td>经营利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingProfit):'—'}</td></tr><tr><td>税前利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.profitBeforeTax):'—'}</td></tr></tbody></table></div></div>
+    <div className="finance-ytd"><b>{String(month||'').slice(0,4)} 年累计（仅累计资料完整月份）</b><span>已完整计算 {completeYearPnl.length} / {yearMonthKeys.length} 个月</span><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>年累计金额</th></tr></thead><tbody><tr><td>销售收入</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.revenue):'—'}</td></tr><tr><td>产品成本</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.cogs):'—'}</td></tr><tr><td>经营费用</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingExpenses):'—'}</td></tr><tr><td>经营利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingProfit):'—'}</td></tr><tr><td>税前利润</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.profitBeforeTax):'—'}</td></tr><tr><td>人工补录费用明细累计（独立列示）</td><td>{yearManualExpenseTotal?'¥'+money(yearManualExpenseTotal):'—'}</td></tr></tbody></table></div></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{month.slice(0,7)} · 费用与收入分类</h2><p>损益计算只采用科目余额表中销售费用、管理费用、财务费用的本期发生额；子科目仅供查看，不重复计入。</p></div><span className="tag">{monthItems.length} 条记录</span></div>
     {Object.keys(totals).length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>项目</th><th>内部原始数据</th><th>历史手动数据</th><th>财务报表客观凭证</th><th>系统计算</th><th>口径</th><th>未核对</th></tr></thead><tbody>{Object.entries(totals).sort((a,b)=>(Object.keys(categoryNames).indexOf(a[0])-Object.keys(categoryNames).indexOf(b[0]))).map(([key,g])=><tr key={key}><td>{categoryNames[key]||key}</td><td>{g.rawCount?Object.entries(g.rawBreakdown).map(([k,v])=><div key={k}>{k.replace('|',' · ')}: ¥{money(v)}</div>):'—'}</td><td>{g.manualCount?'¥'+money(g.manual):'—'}</td><td>{g.officialCount?'¥'+money(g.official):'—'}</td><td>{g.derived?'¥'+money(g.derived):'—'}</td><td>{basisText(g)}</td><td>{g.unreviewed?count(g.unreviewed):'0'}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚无财务明细记录。</div>}
