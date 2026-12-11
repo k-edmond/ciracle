@@ -55,13 +55,10 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const canEdit = ['admin', 'editor'].includes(membership?.role);
   const [overview, setOverview] = useState({ sales: [], profit: [], expenses: [] });
   const [contents, setContents] = useState([]);
-  const [batches, setBatches] = useState([]);
-  const [platformLines, setPlatformLines] = useState([]);
   const [month, setMonth] = useState('2026-10-01');
   const [selectedProduct, setSelectedProduct] = useState('');
   const [productMetric, setProductMetric] = useState('margin');
   const [loading, setLoading] = useState(true);
-  const [platformLoading, setPlatformLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -73,8 +70,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       setError('');
       const results = await Promise.all([
         supabase.rpc('get_management_overview_data'),
-        supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start'),
-        supabase.rpc('get_korea_meeting_batches')
+        supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start')
       ]);
       if (!alive) return;
       const failed = results.find(x => x.error);
@@ -91,7 +87,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       });
       const nextContents = (results[1].data || []).map(x => ({ month_start: x.month_start, content: x.content || {}, updated_at: x.updated_at }));
       setContents(nextContents);
-      setBatches(results[2].data || []);
       setLoading(false);
     }
     load();
@@ -103,7 +98,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const currentMonthKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
     const all = new Set([...overview.sales.map(x => x.month), ...overview.profit.map(x => x.month)]);
     return [...all].filter(x => x && x < currentMonthKey).sort().map(x => x + '-01');
-  }, [overview, contents, batches]);
+  }, [overview, contents]);
 
   useEffect(() => {
     if (months.length && !months.includes(month)) {
@@ -111,33 +106,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       setMonth(complete[complete.length - 1] || months[months.length - 1]);
     }
   }, [months, month, contents]);
-
-  useEffect(() => {
-    let alive = true;
-    async function loadPlatformLines() {
-      setPlatformLoading(true);
-      const prior = previousMonth(month);
-      const pick = key => {
-        const candidates = batches.filter(b => b.week_start === key && (b.period_type === 'monthly' || (b.period_type === 'auto' && b.week_end === monthEnd(key))));
-        return candidates.find(b => b.period_type === 'monthly') || candidates[0] || null;
-      };
-      const chosenBatches = [pick(month), pick(prior)].filter(Boolean);
-      const ids = chosenBatches.map(b => b.id);
-      if (!ids.length) {
-        setPlatformLines([]);
-        setPlatformLoading(false);
-        return;
-      }
-      const { data, error: queryError } = await supabase.rpc('get_korea_meeting_sales_lines', { p_batch_ids: ids });
-      if (!alive) return;
-      if (queryError) setError(queryError.message);
-      const batchMonth = new Map(chosenBatches.map(b => [b.id, b.week_start]));
-      setPlatformLines((data || []).map(x => ({ ...x, month_start: batchMonth.get(x.batch_id), quantity: Number(x.quantity || 0), adjusted_amount: Number(x.adjusted_amount || 0) })));
-      setPlatformLoading(false);
-    }
-    if (month) loadPlatformLines();
-    return () => { alive = false; };
-  }, [supabase, batches, month]);
 
   const currentContentRow = contents.find(x => x.month_start === month);
   const currentContent = currentContentRow?.content || {};
@@ -196,60 +164,31 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const priorAd = priorMarketingNet.total != null ? Number(priorMarketingNet.total) : priorMarketing.total == null ? null : Number(priorMarketing.total) / 1.06;
   const priorAdRatio = priorAd !== null && priorRevenue ? priorAd / priorRevenue * 100 : null;
 
-  const currentPlatformLines = platformLines.filter(x => x.month_start === month);
-  const priorPlatformLines = platformLines.filter(x => x.month_start === priorMonth);
-  const unitCostMap = useMemo(() => {
-    const map = new Map();
-    for (const row of currentProfit) {
-      if (!row.code) continue;
-      const key = String(row.code).trim().toUpperCase();
-      const p = map.get(key) || { qty: 0, cost: 0 };
-      p.qty += Number(row.qty || 0);
-      p.cost += Number(row.cost || 0);
-      map.set(key, p);
-    }
-    for (const p of map.values()) p.unitCost = p.qty ? p.cost / p.qty : null;
-    return map;
-  }, [currentProfit]);
-  const priorUnitCostMap = useMemo(() => {
-    const map = new Map();
-    for (const row of priorProfit) {
-      if (!row.code) continue;
-      const key = String(row.code).trim().toUpperCase();
-      const p = map.get(key) || { qty: 0, cost: 0 };
-      p.qty += Number(row.qty || 0);
-      p.cost += Number(row.cost || 0);
-      map.set(key, p);
-    }
-    for (const p of map.values()) p.unitCost = p.qty ? p.cost / p.qty : null;
-    return map;
-  }, [priorProfit]);
-
-  const aggregatePlatforms = (rows, costs, content) => PLATFORMS.map(p => {
-    const list = rows.filter(x => x.platform === p.key);
-    const raw = sum(list, 'adjusted_amount');
-    const salesExVat = raw / 1.13;
-    const qty = sum(list, 'quantity');
-    const knownCost = list.reduce((n, x) => {
-      const unit = costs.get(String(x.product_code || '').trim().toUpperCase())?.unitCost;
-      return n + (unit === null || unit === undefined ? 0 : Number(x.quantity || 0) * unit);
-    }, 0);
-    const covered = list.filter(x => costs.get(String(x.product_code || '').trim().toUpperCase())?.unitCost !== null && costs.get(String(x.product_code || '').trim().toUpperCase())?.unitCost !== undefined).length;
-    const adKey = p.key === 'douyin' ? 'douyin' : p.key === 'xhs' ? 'xhs' : p.key;
-    const adIncl = content?.marketingInclVat?.[adKey];
-    const adNet = content?.marketingExVat?.[adKey];
-    const legacyKey = p.key === 'douyin' ? 'qianchuan' : p.key === 'xhs' ? 'offsite' : p.key;
-    const legacyIncl = content?.marketingInclVat?.[legacyKey];
-    const adEx = adNet != null ? Number(adNet) : (adIncl ?? legacyIncl) == null ? null : Number(adIncl ?? legacyIncl) / 1.06;
+  const marketingItems = overview.expenses.filter(x =>
+    x.category === 'marketing' &&
+    String(x.source_row_ref || '').startsWith('manual_input|') &&
+    String(x.source_row_ref || '').endsWith('|detail') &&
+    !['excluded', 'superseded'].includes(x.record_status)
+  );
+  const aggregatePlatforms = (rows, targetMonth) => PLATFORMS.map(p => {
+    const list = rows.filter(x => String(x.customer || '').includes(p.label));
+    const sales = sum(list, 'revenue');
+    const cost = sum(list, 'cost');
+    const gross = sum(list, 'gross') || sales - cost;
+    const adRows = marketingItems.filter(x =>
+      safeMonth(x.month_start) === safeMonth(targetMonth) &&
+      String(x.item_name || '').startsWith(p.label + '-')
+    );
+    const ad = adRows.length ? sum(adRows, 'amount') : null;
     return {
-      ...p, sales: salesExVat, qty, cogs: list.length && covered === list.length ? knownCost : null,
-      margin: list.length && covered === list.length && salesExVat ? (salesExVat - knownCost) / salesExVat * 100 : null,
-      ad: adEx, adRatio: adEx !== null && salesExVat ? adEx / salesExVat * 100 : null,
-      coverage: list.length ? covered / list.length * 100 : null
+      ...p, sales, qty: sum(list, 'qty'), cogs: list.length ? cost : null,
+      margin: list.length && sales ? gross / sales * 100 : null,
+      ad, adRatio: ad !== null && sales ? ad / sales * 100 : null,
+      coverage: list.length ? 100 : null
     };
   });
-  const platformRows = aggregatePlatforms(currentPlatformLines, unitCostMap, currentContent);
-  const priorPlatformRows = aggregatePlatforms(priorPlatformLines, priorUnitCostMap, priorContent);
+  const platformRows = aggregatePlatforms(currentProfit, month);
+  const priorPlatformRows = aggregatePlatforms(priorProfit, priorMonth);
 
   const productMap = new Map();
   for (const row of currentSales) {
@@ -395,7 +334,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
     {error && <div className="error">{error}</div>}
     {message && <div className="success">{message}</div>}
-    <div className="mm-source-note">{tr('公司销售与产品成本：金蝶销售明细及销售利润表；平台数据：已确认月度平台批次；目标及广告：会议 Excel 原表。', '회사 매출·제품원가: 金蝶 판매명세 및 판매이윤표 · 플랫폼: 확정 월간 플랫폼 자료 · 목표·광고비: 회의 엑셀 원본')}</div>
+    <div className="mm-source-note">{tr('公司及平台销售收入、数量与产品成本统一取金蝶销售利润表；平台广告费取财务明细中的1.06税率折算后金额。', '회사 및 플랫폼 매출·수량·제품원가는 金蝶 판매이윤표 기준으로 통일하고, 플랫폼 광고비는 재무 상세자료의 6% 세금 제외 금액을 사용합니다.')}</div>
 
     <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
       <div className="mm-executive-chart">
@@ -465,7 +404,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>}
     </Panel>
 
-    <Panel title={tr('02 · 平台经营分析', '02 · 플랫폼별 경영분석')} sub={tr('平台销售额按13%税率折算不含税；平台产品成本按金蝶同产品单位成本分摊。', '플랫폼 매출은 13% 세율로 부가세 제외 환산, 플랫폼 원가는 金蝶 동일 제품 단위원가로 배분.')}>
+    <Panel title={tr('02 · 平台经营分析', '02 · 플랫폼별 경영분석')} sub={tr('平台销售收入、数量、产品成本均按金蝶销售利润表中的客户及产品明细直接汇总，不再二次折税或按其他平台数据分摊。', '플랫폼 매출·수량·제품원가는 金蝶 판매이윤표의 거래처·제품 상세를 직접 합산하며, 세금을 다시 차감하거나 다른 플랫폼 자료로 배분하지 않습니다.')}>
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
@@ -488,8 +427,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           })}</tbody>
         </table>
       </div>
-      <div className="mm-footnote">{tr('广告费来自 Excel：天猫、京东、千川投流（抖音）及站外推广；小红书未填写的月份显示“—”，不视为零。成本覆盖率不足时不显示毛利率。', '광고비는 엑셀 원본의 티몰·징둥·千川投流(더우인)·외부홍보 기준. 샤오홍슈 미입력은 0원이 아닌 미입력으로 표시. 원가 매칭이 부족하면 이익률을 표시하지 않음.')}</div>
-      {platformLoading && <div className="mm-inline-loading">平台明细更新中…</div>}
+      <div className="mm-footnote">{tr('广告费取 finance_monthly_items 中各平台明细（已按6%税率折算不含税）；站外推广、第三方费用不分摊至四个平台。', '광고비는 finance_monthly_items의 플랫폼별 상세자료(6% 세금 제외)를 사용하며, 외부홍보·제3자 비용은 4개 플랫폼에 임의 배분하지 않습니다.')}</div>
       <div className="mm-chart-box mm-chart-short">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={platformRows}>
