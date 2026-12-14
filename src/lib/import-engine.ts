@@ -50,7 +50,9 @@ export function processPlatform(platform:PlatformId,rows:RawRecord[],fields:Fiel
   
   if(!key||qtyRaw===0&&number(get(raw,'income'))===0&&number(get(raw,'amount'))===0)continue
   const platformOverrides=mappingOverrides?.[platform]
-  const mapping=platformOverrides ? platformOverrides[key] : PLATFORM_MAP[platform]?.[key]
+  // Use a DB override when this exact external key exists; otherwise fall back to the maintained static map.
+  // An explicit empty DB mapping remains authoritative and can still disable a key.
+  const mapping=platformOverrides?.[key] ?? PLATFORM_MAP[platform]?.[key]
   if(mapping?.exclude){exceptions.push({severity:'non_product',reason:'原始映射表标记为非商品项目：不计入商品销售',raw:{...raw,__external_key:key}});continue}
   if(!mapping||(!mapping.sales.length&&!mapping.gifts.length)){
    const amount=platform==='tmall'?number(get(raw,'amount'))-number(get(raw,'refund')):platform==='xhs'?number(get(raw,'income'))+number(get(raw,'refund')):number(get(raw,'income'))
