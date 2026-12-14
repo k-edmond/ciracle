@@ -272,7 +272,7 @@ function OnlineViewer({supabase,lang,setLang}) {
  const ranked=Object.values(productMap).sort((a,b)=>b.amount-a.amount).slice(0,30).map(r=>({...r,name:productNameFor(r.code,r.name,lang)}));
  const currentLabel=selectedMonth?selectedMonth.slice(0,7):'全年累计';
  const displayPlatforms=selectedMonth?selectedPlatforms:ytdPlatforms;
- const availablePlatformCount=ytdPlatforms.length;
+ const availablePlatformCount=selectedMonth?selectedPlatforms.length:ytdPlatforms.length;
  const exportExcel=()=>{
   const monthSheet=ytdMonths.map(r=>({
    [tr('月份','월')]:r.period_start.slice(0,7),[tr('商品销售额（含税）','상품 매출액(세금 포함)')]:Number(r.gross_amount||0),
@@ -1000,7 +1000,7 @@ function FinanceDashboard({supabase,session,membership}) {
      <tr><td>所得税 / 净利润</td><td>待税额数据</td><td>当前费用口径未单独导入所得税，不自动推算净利润</td></tr>
      <tr><td>销项增值税（参考）</td><td>—</td><td>金蝶销售利润表当前统计口径为不含税收入，不从旧销售明细表补取税额</td></tr>
     </tbody></table></div>
-    {!monthPnl.complete&&<div className="upload-note"><b>本月暂不确认经营利润</b><span>尚缺：{monthPnl.missing.join('、')}。含税、未税口径不明的金额不会自动混入不含税损益。</span></div>}
+    {!monthPnl.complete&&<div className="upload-note"><b>本月营业利润（参考）暂无法计算</b><span>尚缺：{monthPnl.missing.join('、')}。含税、未税口径不明的金额不会自动混入不含税损益。</span></div>}
     <div className="finance-ytd"><b>{String(month||'').slice(0,4)} 年累计（仅累计资料完整月份）</b><span>已完整计算 {completeYearPnl.length} / {yearMonthKeys.length} 个月</span><div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>年累计金额</th></tr></thead><tbody><tr><td>销售收入</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.revenue):'—'}</td></tr><tr><td>产品成本</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.cogs):'—'}</td></tr><tr><td>费用合计</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingExpenses):'—'}</td></tr><tr><td>营业利润（参考）</td><td>{completeYearPnl.length?'¥'+money(ytdPnl.operatingProfit):'—'}</td></tr></tbody></table></div></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>{month.slice(0,7)} · 费用与收入分类</h2><p>损益计算采用用户确认的销售费用、管理费用及财务费用月度金额；平台费用另行展示，不重复计入。</p></div><span className="tag">{monthItems.length} 条记录</span></div>
@@ -1016,7 +1016,7 @@ function FinanceDashboard({supabase,session,membership}) {
    </section>
    <section className="panel"><div className="panel-head"><div><h2>当前月份数据状态</h2><p>以下状态用于防止未完成月份被误当作正式经营结果</p></div></div>
     <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>财务报表客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>历史手动数据</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
-    {missingCore.length>0&&<div className="upload-note"><b>尚缺核心项目</b><span>{missingCore.map(x=>categoryNames[x]||x).join('、')}。缺少的数据不会按 0 元处理，也不会生成正式经营利润率。</span></div>}
+    {missingCore.length>0&&<div className="upload-note"><b>尚缺核心项目</b><span>{missingCore.map(x=>categoryNames[x]||x).join('、')}。缺少的数据不会按 0 元处理，也不会生成营业利润率（参考）。</span></div>}
    </section>
   </>}
  </div>;
@@ -1317,7 +1317,7 @@ function AnnualReport({supabase}) {
 
 function ManagementExtra({page}) {
  return <div>
- {page==='finance'&&<><section className="panel"><div className="panel-head"><div><h2>财务与利润管理</h2><p>金额统一采用不含税口径；未导入的数据不显示推算值</p></div><span className="tag">资料待导入</span></div><div className="metrics"><Metric label="产品成本率" value="—" hint="等待库存余额表"/><Metric label="营销费用率" value="—" hint="等待营销费用明细"/><Metric label="人工费用率" value="—" hint="等待工资及社保数据"/><Metric label="经营利润率" value="—" hint="等待完整利润表"/></div></section><section className="panel"><div className="panel-head"><div><h2>月度财务数据来源</h2><p>资料齐全后自动形成月报、季度及年度趋势</p></div></div><div className="finance-source-grid"><div><b>销售收入</b><span>平台已确认销售净额</span><small>已接入</small></div><div><b>产品成本</b><span>库存余额表、出库成本</span><small>待上传</small></div><div><b>营销费用</b><span>平台推广、达人、活动费用</span><small>待上传</small></div><div><b>人工与社保</b><span>工资、社保及福利</span><small>待上传</small></div><div><b>其他费用</b><span>物流、租金、办公及服务费</span><small>待上传</small></div><div><b>库存周转</b><span>期初、入库、出库、期末</span><small>待上传</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>利润指标计算口径</h2></div></div><div className="rules"><div><b>产品成本率</b><span>产品销售成本 ÷ 不含税销售收入</span></div><div><b>营销费用率</b><span>营销推广费用 ÷ 不含税销售收入</span></div><div><b>人工费用率</b><span>工资、社保及福利 ÷ 不含税销售收入</span></div><div><b>经营利润率</b><span>经营利润 ÷ 不含税销售收入；物流等费用完整计入</span></div></div></section></>}
+ {page==='finance'&&<><section className="panel"><div className="panel-head"><div><h2>财务与利润管理</h2><p>金额统一采用不含税口径；未导入的数据不显示推算值</p></div><span className="tag">资料待导入</span></div><div className="metrics"><Metric label="产品成本率" value="—" hint="等待库存余额表"/><Metric label="营销费用率" value="—" hint="等待营销费用明细"/><Metric label="人工费用率" value="—" hint="等待工资及社保数据"/><Metric label="营业利润率（参考）" value="—" hint="等待完整利润表"/></div></section><section className="panel"><div className="panel-head"><div><h2>月度财务数据来源</h2><p>资料齐全后自动形成月报、季度及年度趋势</p></div></div><div className="finance-source-grid"><div><b>销售收入</b><span>平台已确认销售净额</span><small>已接入</small></div><div><b>产品成本</b><span>库存余额表、出库成本</span><small>待上传</small></div><div><b>营销费用</b><span>平台推广、达人、活动费用</span><small>待上传</small></div><div><b>人工与社保</b><span>工资、社保及福利</span><small>待上传</small></div><div><b>其他费用</b><span>物流、租金、办公及服务费</span><small>待上传</small></div><div><b>库存周转</b><span>期初、入库、出库、期末</span><small>待上传</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>利润指标计算口径</h2></div></div><div className="rules"><div><b>产品成本率</b><span>产品销售成本 ÷ 不含税销售收入</span></div><div><b>营销费用率</b><span>营销推广费用 ÷ 不含税销售收入</span></div><div><b>人工费用率</b><span>工资、社保及福利 ÷ 不含税销售收入</span></div><div><b>营业利润率（参考）</b><span>营业利润（参考） ÷ 不含税销售收入；扣除产品成本、销售费用、管理费用及财务费用</span></div></div></section></>}
  {page==='people'&&<><section className="panel"><div className="panel-head"><div><h2>组织与人事管理</h2><p>当前尚未导入人员、薪酬及绩效数据</p></div><span className="tag">资料待建立</span></div><div className="finance-source-grid"><div><b>人员编制</b><span>部门、岗位、在岗人数</span><small>待建立</small></div><div><b>人工成本</b><span>工资、奖金、社保及福利</span><small>待建立</small></div><div><b>招聘与离职</b><span>岗位需求、到岗及离职情况</span><small>待建立</small></div><div><b>绩效与目标</b><span>部门目标、负责人及完成率</span><small>待建立</small></div></div></section><section className="panel"><div className="panel-head"><div><h2>重点工作管理</h2><p>后续统一记录负责人、截止时间、进度及决策要求</p></div></div><div className="empty-panel compact">管理事项录入区待连接；不会虚构工作进度。</div></section></>}
  </div>;
 }
