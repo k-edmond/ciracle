@@ -757,7 +757,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
   finally{setBusy(false);}
  }
  return <section className="panel">
-  <div className="panel-head"><div><h2>财务原始资料上传</h2><p>系统直接读取原始单据日期或科目余额表会计期间，自动识别日、月及跨月范围；不再手动选择月份。</p></div><span className="tag">原始资料归档</span></div>
+  <div className="panel-head"><div><h2>财务原始资料上传</h2><p>系统直接读取金蝶销售利润表的单据日期，自动归属月份并支持跨月文件；不再手动选择月份。</p></div><span className="tag">原始资料归档</span></div>
   <form className="upload-form" onSubmit={upload}>
    <div className="upload-grid finance-upload-grid">
     <label>资料类型<select value={docType} onChange={e=>setDocType(e.target.value)}>{Object.entries(types).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
@@ -854,7 +854,7 @@ function FinanceDashboard({supabase,session,membership}) {
    supabase.from('finance_monthly_items').select('id,month_start,category,item_name,amount,amount_basis,source_type,source_file_id,source_row_ref,source_period_start,source_period_end,record_status,notes,created_at').order('month_start',{ascending:false}).limit(10000),
    supabase.from('finance_reconciliations').select('id,month_start,metric_key,metric_label,raw_value,manual_value,selected_value,selected_source,difference,reconciliation_status,explanation,raw_source_file_id,manual_source_file_id').order('month_start',{ascending:false}).limit(5000),
    supabase.from('finance_monthly').select('month_start,revenue_ex_vat,product_cogs,marketing_expense,payroll_expense,logistics_expense,other_expense,operating_profit,status,source_file_name,notes').order('month_start',{ascending:false}).limit(120),
-   supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').order('uploaded_at',{ascending:false}).limit(100)
+   supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').neq('status','archived').order('uploaded_at',{ascending:false}).limit(100)
   ]);
   const failed=[i.error,c.error,m.error,s.error].filter(Boolean);
   if(failed.length){setError(failed.map(x=>x.message).join(' · '));setLoading(false);return;}
@@ -1112,7 +1112,7 @@ function ExecutiveDashboard({supabase,lang}) {
  const fmtPct=x=>x===null?'—':x.toFixed(1)+'%';
  const bar=(value,max)=>Math.max(2,Math.min(100,value/max*100));
  return <div className="executive-dashboard">
-  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매손익표서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('ALL');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="ALL">{tr('全部已导入月份','전체 업로드 월')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
+  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('ALL');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="ALL">{tr('全部已导入月份','전체 업로드 월')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
   {error&&<div className="error">{error}</div>}
   {loading?<div className="empty-panel">正在汇总金蝶经营数据…</div>:!sales.length?<div className="empty-panel">尚无可用于经营驾驶舱的金蝶销售利润表。请先上传并解析销售利润表。</div>:<>
    <div className="dashboard-period"><span>{activeYear} {tr('年累计至','年 누계 기준')} {activeMonth||tr('最新月份','최신 월')}</span><span>{tr('销售明细','销售明细')} {sales.filter(x=>x.month.startsWith(activeYear)).length.toLocaleString('zh-CN')} {tr('行 · 交易客户','행 · 거래처')} {uniqueCustomers}</span></div>
@@ -1124,8 +1124,8 @@ function ExecutiveDashboard({supabase,lang}) {
    </div>
    <div className="metrics executive-kpis secondary-metrics">
     <Metric label={tr('产品成本率','제품 원가율')} value={fmtPct(costRate)} hint={tr('产品成本 ÷ 销售收入','제품원가 ÷ 매출')}/>
-    <Metric label={tr('销售费用（科目 5601）','판매비용(계정 5601)')} value={hasSalesExpense?'¥'+money(salesExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
-    <Metric label={tr('管理费用（科目 5602）','관리비용(계정 5602)')} value={hasAdminExpense?'¥'+money(adminExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
+    <Metric label={tr('销售费用（已确认）','판매비용(계정 5601)')} value={hasSalesExpense?'¥'+money(salesExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
+    <Metric label={tr('管理费用（已确认）','관리비용(계정 5602)')} value={hasAdminExpense?'¥'+money(adminExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
     <Metric label={tr('经营利润','영업이익')} value={operatingProfit===null?'—':'¥'+money(operatingProfit)} hint={operatingProfit===null?tr('费用科目数据尚不完整或部分月份未上传','비용 계정 자료 미완성'):tr('收入 − 产品成本 − 销售费用 − 管理费用','매출-원가-판매비-관리비')}/>
    </div>
    <div className="dashboard-grid">
@@ -1238,7 +1238,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
   <div className="section-head"><div><h2>{tr('周例会 · 月度累计与工作安排','주간회의 · 월 누계 및 업무 관리')}</h2><p>{tr('金蝶销售利润表按本月1日至最新已导入日期累计；同步统计销售收入、销售成本及毛利。线上平台收入单独列示，不重复加总。','金蝶 로데이터 기준 당월 1일부터 최신 업로드일까지 누계 · 온라인 매출은 별도 표시하며 중복 합산하지 않습니다.')}</p></div><span className="tag">{today.slice(0,7)} · {monthStart} ~ {lastSaleDate}</span></div>
   {!salesLoading&&<div className="upload-note" style={{marginBottom:14}}><b>{tr('数据更新范围','데이터 반영 범위')}</b><span>{tr('本月已导入','당월 반영')} {coveredDays} {tr('个销售日期，最新销售日期：','개 판매일 · 최신 판매일: ')}{lastSaleDate}。{tr('仅统计已上传的实际日期，不估算未上传日期。','업로드된 실제 날짜만 집계하며 미업로드 날짜는 추정하지 않습니다.')}</span></div>}
   {salesError&&<div className="error">{tr('金蝶销售数据读取失败：','金蝶 매출 데이터 읽기 실패: ')}{salesError}</div>}{error&&<div className="error">{tr('保存或读取失败：','저장 또는 읽기 실패: ')}{error}</div>}
-  {salesLoading?<div className="empty-panel">{tr('正在读取金蝶销售利润表…','金蝶 판매명세를 읽는 중…')}</div>:<>
+  {salesLoading?<div className="empty-panel">{tr('正在读取金蝶销售利润表…','金蝶 판매손익표를 읽는 중…')}</div>:<>
    <section className="metrics executive-kpis">
     <Metric label={tr('公司累计销售收入（不含税）','회사 누계매출(부가세 제외)')} value={moneyText(totalSales)} hint={tr('金蝶销售利润表 · 本月1日至最新上传日','金蝶 판매손익표 · 당월 1일부터 최신 업로드일까지')}/>
     <Metric label={tr('累计销售成本','누계 판매원가')} value={moneyText(totalCost)} hint={tr('金蝶销售利润表成本合计','金蝶 판매손익표 원가 합계')}/>
