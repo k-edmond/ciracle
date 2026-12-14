@@ -627,6 +627,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
   e.preventDefault();setError('');setMessage('');
   if(!canEdit){setError('当前账户没有财务资料上传权限。');return;}
   if(!file){setError('请先选择 Excel 文件。');return;}
+  if(!['profit_statement','inventory_balance'].includes(docType)){setError('销售明细表和科目余额表已停用；请使用金蝶销售利润表。');return;}
   const ext=(file.name.split('.').pop()||'').toLowerCase();
   if(!['xlsx','xls','csv'].includes(ext)){setError('仅支持 XLSX、XLS、CSV 文件。');return;}
   if(file.size>50*1024*1024){setError('文件不能超过 50MB。');return;}
