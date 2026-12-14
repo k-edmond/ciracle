@@ -49,7 +49,7 @@ function Panel({ title, sub, right, children, className = '' }) {
   </section>;
 }
 
-export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh' }) {
+export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName }) {
   const ko = lang === 'ko';
   const tr = (zh, kr) => ko ? kr : zh;
   const canEdit = ['admin', 'editor'].includes(membership?.role);
@@ -215,7 +215,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const customers = new Map();
   for (const row of currentSales) {
     const rawName = String(row.customer || '').trim() || '未分类';
-    const name = rawName.replaceAll('哆薇','煜磊');
+    const name = typeof displayCompanyName === 'function' ? displayCompanyName(rawName) : (/(哆薇|煜磊)/.test(rawName) ? '上海煜磊国际贸易有限公司' : rawName);
     const c = customers.get(name) || { name, sales: 0, qty: 0 };
     c.sales += Number(row.amount || 0); c.qty += Number(row.qty || 0); customers.set(name, c);
   }
