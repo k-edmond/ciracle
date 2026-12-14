@@ -20,9 +20,12 @@ xhs:{date:['结算时间','结算日期','账单日期','日期'],specId:['规�
 }
 export function suggestFields(platform:PlatformId,headers:string[]):FieldMap{
  const out:FieldMap={}
+ const normalizeHeader=(value:string)=>String(value??'').replace(/^\\uFEFF/,'').trim().toLowerCase().replace(/[\\s_]/g,'')
  for(const [field,names] of Object.entries(aliases[platform])){
-  // Prefer the most specific business-field alias over whichever header happens to appear first.
-  out[field]=names.map(n=>headers.find(h=>h.toLowerCase().replace(/[\s_]/g,'').includes(n.toLowerCase().replace(/[\s_]/g,'')))).find(Boolean)||''
+  // Exact header matches win over substring matches. This prevents JD's
+  // blank "预计结算时间" column from shadowing the populated "结算时间" column.
+  const exact=names.map(name=>headers.find(header=>normalizeHeader(header)===normalizeHeader(name))).find(Boolean)
+  out[field]=exact||names.map(name=>headers.find(header=>normalizeHeader(header).includes(normalizeHeader(name)))).find(Boolean)||''
  }
  return out
 }
