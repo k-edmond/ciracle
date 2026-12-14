@@ -1096,11 +1096,19 @@ function ExecutiveDashboard({supabase,lang}) {
  const grossMargin=profitCoverageComplete&&revenue?gross/revenue*100:null,costRate=profitCoverageComplete&&revenue?cogs/revenue*100:null;
  const expRows=expenses.filter(x=>String(x.month_start).startsWith(activeYear)&&(!activeMonth||String(x.month_start).slice(0,7)<=activeMonth)&&x.source_row_ref?.endsWith('|period_total'));
  const expSum=cat=>sum(expRows.filter(x=>x.category===cat),'amount');
+ const expenseCategories=['sales_expense_total','admin_expense_total','finance_cost_total'];
+ const expenseMonthKeys=[...new Set(expRows.map(x=>String(x.month_start).slice(0,7)))].filter(m=>expenseCategories.every(cat=>expRows.some(x=>String(x.month_start).slice(0,7)===m&&x.category===cat))).sort();
+ const completeExpenseRows=expRows.filter(x=>expenseMonthKeys.includes(String(x.month_start).slice(0,7)));
+ const expSum=cat=>sum(completeExpenseRows.filter(x=>x.category===cat),'amount');
  const salesExpense=expSum('sales_expense_total'),adminExpense=expSum('admin_expense_total'),financeCost=expSum('finance_cost_total');
  const totalExpenses=salesExpense+adminExpense+financeCost;
- const hasSalesExpense=expRows.some(x=>x.category==='sales_expense_total'),hasAdminExpense=expRows.some(x=>x.category==='admin_expense_total'),hasFinanceCost=expRows.some(x=>x.category==='finance_cost_total');
- const expenseCoverageComplete=salesMonths.length>0&&salesMonths.every(m=>['sales_expense_total','admin_expense_total','finance_cost_total'].every(cat=>expRows.some(x=>String(x.month_start).slice(0,7)===m&&x.category===cat)));
- const operatingProfit=expenseCoverageComplete&&pRows.length?revenue-cogs-salesExpense-adminExpense-financeCost:null;
+ const hasSalesExpense=completeExpenseRows.some(x=>x.category==='sales_expense_total'),hasAdminExpense=completeExpenseRows.some(x=>x.category==='admin_expense_total'),hasFinanceCost=completeExpenseRows.some(x=>x.category==='finance_cost_total');
+ const expenseCoverageComplete=expenseMonthKeys.length>0;
+ const expenseSalesRows=sRows.filter(x=>expenseMonthKeys.includes(x.month));
+ const expenseProfitRows=pRows.filter(x=>expenseMonthKeys.includes(x.month));
+ const expenseProfitCoverageComplete=expenseMonthKeys.every(m=>expenseSalesRows.some(x=>x.month===m)&&expenseProfitRows.some(x=>x.month===m));
+ const expenseRevenue=sum(expenseSalesRows,'amount'),expenseCogs=sum(expenseProfitRows,'cost');
+ const operatingProfit=expenseProfitCoverageComplete?expenseRevenue-expenseCogs-totalExpenses:null;
  const productMap=new Map(),customerMap=new Map(),channelMap=new Map(),monthMap=new Map();
  for(const r of sRows){
   const p=productMap.get(r.code)||{code:r.code,name:r.name,spec:r.spec,qty:0,amount:0};p.qty+=r.qty;p.amount+=r.amount;productMap.set(r.code,p);
@@ -1131,7 +1139,7 @@ function ExecutiveDashboard({supabase,lang}) {
    <div className="dashboard-period"><span>{activeYear} {tr('年累计至','年 누계 기준')} {activeMonth||tr('最新月份','최신 월')}</span><span>{tr('销售明细','销售明细')} {sales.filter(x=>x.month.startsWith(activeYear)).length.toLocaleString('zh-CN')} {tr('行 · 交易客户','행 · 거래처')} {uniqueCustomers}</span></div>
    <div className="metrics executive-kpis">
     <Metric label={tr('累计销售收入（不含税）','누적 매출(부가세 제외)')} value={'¥'+money(revenue)} hint={tr('金蝶销售利润表 · 公司口径','Kingdee 판매손익표 · 회사 기준')}/>
-    <Metric label={tr('费用合计','비용 합계')} value={expenseCoverageComplete?'¥'+money(totalExpenses):'—'} hint={tr('管理费用 + 销售费用 + 财务费用','관리비용 + 판매비용 + 재무비용')}/>
+    <Metric label={tr('费用合计','비용 합계')} value={expenseCoverageComplete?'¥'+money(totalExpenses):'—'} hint={tr('管理费用 + 销售费用 + 财务费用 · '+expenseMonthKeys.length+'个完整月份','관리비용 + 판매비용 + 재무비용 · 완전 집계 '+expenseMonthKeys.length+'개월')}/>
     <Metric label={tr('累计毛利','누적 매출총이익')} value={profitCoverageComplete?'¥'+money(gross):'—'} hint={tr('销售利润表收入减产品成本','판매이윤표 매출-제품원가')}/>
     <Metric label={tr('毛利率','매출총이익률')} value={fmtPct(grossMargin)} hint={tr('毛利 ÷ 销售收入','매출총이익 ÷ 매출')}/>
    </div>
@@ -1140,7 +1148,7 @@ function ExecutiveDashboard({supabase,lang}) {
     <Metric label={tr('销售费用（已确认）','판매비용(계정 5601)')} value={hasSalesExpense?'¥'+money(salesExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
     <Metric label={tr('管理费用（已确认）','관리비용(계정 5602)')} value={hasAdminExpense?'¥'+money(adminExpense):'—'} hint={tr('仅累计已确认月度费用数据月份','확인된 월별 비용 데이터만 누계')}/>
     <Metric label={tr('财务费用','재무비용')} value={hasFinanceCost?'¥'+money(financeCost):'—'} hint={tr('已确认的财务费用合计','확인된 재무비용 합계')}/>
-    <Metric label={tr('营业利润（参考）','영업이익(참고)')} value={operatingProfit===null?'—':'¥'+money(operatingProfit)} hint={operatingProfit===null?tr('费用科目数据尚不完整或部分月份未上传','비용 계정 자료 미완성'):tr('收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用','매출 − 매출원가 − 판매비용 − 관리비용 − 재무비용')}/>
+    <Metric label={tr('营业利润（参考）','영업이익(참고)')} value={operatingProfit===null?'—':'¥'+money(operatingProfit)} hint={operatingProfit===null?tr('费用科目数据尚不完整或部分月份未上传','비용 계정 자료 미완성'):tr('完整费用月份：收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用','비용 완결 월 기준: 매출 − 매출원가 − 판매비용 − 관리비용 − 재무비용')}/>
    </div>
    <div className="dashboard-grid">
     <section className="panel"><div className="panel-head"><div><h2>{tr('月度销售趋势','월별 매출 추이')}</h2><p>{tr('不含税销售收入 · 金蝶销售利润表','부가세 제외 매출 · Kingdee 판매손익표')}</p></div><span className="tag">{trend.length} {tr('个月','개월')}</span></div>{trend.length?<div className="bar-chart">{trend.map(x=><div className="bar-col" key={x.month}><b>¥{money(x.amount)}</b><div className="bar-column-track"><div className="bar-column-fill" style={{height:bar(x.amount,maxTrend)+'%'}}/></div><span>{x.month.slice(5)}</span></div>)}</div>:<div className="empty-panel compact">暂无趋势数据</div>}</section>
