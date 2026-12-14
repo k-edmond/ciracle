@@ -230,10 +230,10 @@ function OnlineViewer({supabase,lang,setLang}) {
     supabase.from('v_sales_daily_platform').select('source_date,platform').order('source_date',{ascending:true}).limit(5000)
    ]);
    if(!alive)return;
-   const failed=m.error||p.error||g.error||d.error;
+   const failed=m.error||p.error||g.error;
    if(failed){setError(failed.message||'读取销售数据失败');setLoading(false);return;}
    const nextMonths=m.data||[],nextPlatforms=p.data||[],nextProducts=g.data||[];
-   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);setDailyRows(d.data||[]);
+   setMonths(nextMonths);setPlatformRows(nextPlatforms);setProductRows(nextProducts);setDailyRows(d.error?[]:(d.data||[]));
    const latest=nextMonths[nextMonths.length-1];
    if(latest){
     const latestYear=latest.period_start.slice(0,4);
