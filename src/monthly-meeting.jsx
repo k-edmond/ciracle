@@ -383,7 +383,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('广告投入 · 不含税', '광고투입 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年12月起采用科目余额表本期发生额。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 엑셀 원본 중 광고비는 6% 세금 제외 환산, 2026년 12월부터 科目余额表 당기 발생액. 경상 잔액은 관리 참고치.')}</div>
+      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年11月及之后费用数据待补充。销售收入与产品成本统一来自金蝶销售利润表。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 Excel 원본을 사용하고 광고비는 6% 세금 제외 환산합니다. 2026년 11월 이후 비용은 자료 보완이 필요합니다. 매출과 제품원가는 金蝶销售利润表 기준입니다. 영업 잔액은 관리 참고치입니다.')}</div>
       {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
         <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
         <div className="mm-expense-breakdown-content">
