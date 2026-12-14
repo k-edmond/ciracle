@@ -215,7 +215,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const customers = new Map();
   for (const row of currentSales) {
     const rawName = String(row.customer || '').trim() || '未分类';
-    const name = rawName === '上海哆薇贸易有限公司' ? '上海煜磊国际贸易有限公司' : rawName;
+    const name = rawName.replaceAll('哆薇','煜磊');
     const c = customers.get(name) || { name, sales: 0, qty: 0 };
     c.sales += Number(row.amount || 0); c.qty += Number(row.qty || 0); customers.set(name, c);
   }
