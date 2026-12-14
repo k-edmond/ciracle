@@ -965,7 +965,7 @@ function FinanceDashboard({supabase,session,membership}) {
  const rawRevenue=totals.internal_check_revenue?.raw;
  const confirmedRevenue=monthPnl.docs.includes('profit_statement')?monthPnl.revenue:(revenueCheck?.selected_value!==null&&revenueCheck?.selected_value!==undefined?Number(revenueCheck.selected_value):rawRevenue!==undefined&&totals.internal_check_revenue?.rawCount?rawRevenue:null);
  const operatingCheck=selected('operating_profit');
- const operatingValue=monthPnl.complete?monthPnl.operatingProfit:(operatingCheck?.selected_value!==null&&operatingCheck?.selected_value!==undefined?Number(operatingCheck.selected_value):(monthSummary?.status==='confirmed'&&monthSummary?.operating_profit!==null?Number(monthSummary.operating_profit):null));
+ const operatingValue=monthPnl.complete?monthPnl.operatingProfit:null;
  const margin=confirmedRevenue&&operatingValue!==null?operatingValue/confirmedRevenue*100:null;
  const pendingChecks=monthChecks.filter(x=>['pending','needs_review'].includes(x.reconciliation_status)).length;
  const missingCore=monthPnl.complete?[]:monthPnl.missing;
@@ -988,7 +988,7 @@ function FinanceDashboard({supabase,session,membership}) {
     <Metric label="营业利润率（参考）" value={margin===null?'—':margin.toFixed(2)+'%'} hint="营业利润（参考） ÷ 不含税销售收入"/>
     <Metric label="待核对项目" value={count(pendingChecks)} hint={'缺少核心原始类别 '+missingCore.length+' 项'}/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>销售收入和产品成本采用金蝶内部明细；销售、管理及财务费用采用用户确认的月度损益表金额；平台费用明细独立展示，不重复计入损益。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
+   <section className="panel"><div className="panel-head"><div><h2>内部经营损益自动计算</h2><p>销售收入和产品成本采用金蝶销售利润表；营业利润（参考）按销售收入－产品成本－销售费用－管理费用－财务费用计算。1-10月费用手动汇总表已启用用于费用明细及趋势分析；平台广告明细独立展示，不重复计入费用合计。销项增值税单独列示，不作为费用扣减。</p></div><span className="tag">{monthPnl.complete?'资料齐全，待审核':'资料待补齐'}</span></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>内部损益项目</th><th>本月金额（RMB）</th><th>说明</th></tr></thead><tbody>
      <tr><td>销售收入（不含税）</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.revenue):'—'}</td><td>金蝶销售利润表</td></tr>
      <tr><td>产品销售成本</td><td>{monthPnl.docs.includes('profit_statement')?'¥'+money(monthPnl.cogs):'—'}</td><td>金蝶销售利润表</td></tr>
