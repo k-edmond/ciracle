@@ -203,8 +203,8 @@ function App() {
 
   return <div className="shell">
     <aside className="sidebar"><Brand/><div className="nav-label">{lang==='ko'?'경영 분석':'经营分析'}</div><div className={"nav-item "+(activePage==='overview'?'active':'')} onClick={()=>setActivePage('overview')}>{lang==='ko'?'경영 종합':'经营总览'}</div><div className={"nav-item "+(activePage==='finance'?'active':'')} onClick={()=>setActivePage('finance')}>{lang==='ko'?'월간 재무·손익 관리':'月度财务与利润管理'}</div><div className={"nav-item "+(activePage==='platformCosts'?'active':'')} onClick={()=>setActivePage('platformCosts')}>{lang==='ko'?'플랫폼 비용 명세':'平台费用明细'}</div><div className={"nav-item "+(activePage==='people'?'active':'')} onClick={()=>setActivePage('people')}>{lang==='ko'?'조직 및 주요 과제':'组织与重点事项'}</div><div className="nav-label">{lang==='ko'?'회의 관리':'会议管理'}</div><div className={"nav-item "+(activePage==='weekly'?'active':'')} onClick={()=>setActivePage('weekly')}>{lang==='ko'?'주간 내부 회의':'周例会'}</div><div className={"nav-item "+(activePage==='monthly'?'active':'')} onClick={()=>setActivePage('monthly')}>{lang==='ko'?'월간 한국회의':'月度韩国会议'}</div><div className="nav-label">{lang==='ko'?'데이터 관리':'数据管理'}</div><div className={"nav-item "+(activePage==='upload'?'active':'')} onClick={()=>setActivePage('upload')}>{lang==='ko'?'Excel 데이터 업로드':'Excel 数据导入'}</div><div className="nav-item" onClick={()=>setActivePage('mapping')}>{lang==='ko'?'제품 코드 매핑':'产品编码映射'}</div><div className={"nav-item "+(activePage==='history'?'active':'')} onClick={()=>setActivePage('history')}>{lang==='ko'?'업로드 버전 기록':'导入版本记录'}</div>{membership?.role==='admin'&&<><div className="nav-label">{lang==='ko'?'시스템 관리':'系统管理'}</div><div className={"nav-item "+(activePage==='access'?'active':'')} onClick={()=>setActivePage('access')}>{lang==='ko'?'로그인·방문 기록':'登录与访问记录'}</div><div className={"nav-item "+(activePage==='koreaAccounts'?'active':'')} onClick={()=>setActivePage('koreaAccounts')}>{lang==='ko'?'한국회의 계정 설정':'韩国会议账户设置'}</div></>}<div className="sidebar-foot">CIRACLE · {lang==='ko'?'경영 대시보드':'管理驾驶舱'}</div></aside>
-    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{activePage==='koreaAccounts'?(lang==='ko'?'한국회의 계정 설정':'韩国会议账户设置'):activePage==='monthly'?(lang==='ko'?'월간 한국회의':'月度韩国会议'):activePage==='weekly'?(lang==='ko'?'주간 내부 회의':'周例会'):(lang==='ko'?'경영 종합':'经营总览')}</h1><p>{activePage==='monthly'?(lang==='ko'?'한국 본사 × 중국 법인 · 월간 경영실적 및 의사결정':'韩国总部 × 中国法人 · 月度经营复盘与决策'):activePage==='weekly'?(lang==='ko'?'金蝶 판매명세 기준 · 원가 비공개 · 온라인 투입비용 수동 입력':'按金蝶销售利润表统计 · 同步显示产品成本与毛利 · 线上投入费用手动录入'):(lang==='ko'?'회사 매출은 Kingdee 판매명세 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售利润表为准 · 线上平台单独查看')}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">{lang==='ko'?'온라인 플랫폼 보고서':'线上平台报表'}</a>}<span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
-      {activePage!=='weekly'&&activePage!=='monthly'&&<section className="status"><span className="dot ok"></span><div><b>{lang==='ko'?'데이터베이스 연결됨 · 회원 권한 확인 완료':'数据库已连接 · 已验证成员权限'}</b><p>{lang==='ko'?'온라인 4개 플랫폼 매출은 본 경영보고서에 합산하지 않으며, 회사 월간·연간 매출은 Kingdee 판매명세를 기준으로 합니다.':'线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售利润表为准。'}</p></div></section>}
+    <main className="main"><header className="topbar"><div><div className="eyebrow">CIRACLE · MANAGEMENT REPORT</div><h1>{activePage==='koreaAccounts'?(lang==='ko'?'한국회의 계정 설정':'韩国会议账户设置'):activePage==='monthly'?(lang==='ko'?'월간 한국회의':'月度韩国会议'):activePage==='weekly'?(lang==='ko'?'주간 내부 회의':'周例会'):(lang==='ko'?'경영 종합':'经营总览')}</h1><p>{activePage==='monthly'?(lang==='ko'?'한국 본사 × 중국 법인 · 월간 경영실적 및 의사결정':'韩国总部 × 中国法人 · 月度经营复盘与决策'):activePage==='weekly'?(lang==='ko'?'金蝶 판매손익표 기준 · 매출·원가·매출총이익 표시 · 온라인 투입비용 수동 입력':'按金蝶销售利润表统计 · 同步显示产品成本与毛利 · 线上投入费用手动录入'):(lang==='ko'?'회사 매출은 Kingdee 판매손익표 기준 · 온라인 플랫폼은 별도 조회':'公司经营收入以金蝶销售利润表为准 · 线上平台单独查看')}</p></div><div className="user-area"><LanguageToggle lang={lang} onChange={setLang}/>{membership?.role==='admin'&&<a className="view-link" href="/?view=online" target="_blank" rel="noreferrer">{lang==='ko'?'온라인 플랫폼 보고서':'线上平台报表'}</a>}<span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)} · {membership?.role}</span><button className="logout" onClick={signOut}>退出</button></div></header>
+      {activePage!=='weekly'&&activePage!=='monthly'&&<section className="status"><span className="dot ok"></span><div><b>{lang==='ko'?'데이터베이스 연결됨 · 회원 권한 확인 완료':'数据库已连接 · 已验证成员权限'}</b><p>{lang==='ko'?'온라인 4개 플랫폼 매출은 본 경영보고서에 합산하지 않으며, 회사 월간·연간 매출은 Kingdee 판매손익표를 기준으로 합니다.':'线上四个平台数据不并入本经营报表；公司月度及年度销售收入以金蝶销售利润表为准。'}</p></div></section>}
       {activePage==='monthly' ? <MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang}/> : activePage==='annual' ? <AnnualReport supabase={supabase}/> : activePage==='weekly' ? null : activePage==='platformCosts' ? <PlatformCostsDashboard supabase={supabase}/> : activePage==='finance' ? <FinanceDashboard supabase={supabase} session={session} membership={membership}/> : activePage==='access' && membership?.role==='admin' ? <AccessLogDashboard supabase={supabase}/> : activePage==='koreaAccounts' && membership?.role==='admin' ? <KoreaAccountProvisioner supabase={supabase}/> : activePage==='people' ? <><ManagementExtra page={activePage}/><ManagementDashboard supabase={supabase} session={session} membership={membership} page={activePage}/></> : activePage==='upload' ? <UploadPanel supabase={supabase} session={session} membership={membership}/> : activePage==='overview' || activePage==='platform' ? <ExecutiveDashboard supabase={supabase} lang={lang}/> : activePage==='mapping' ? <MappingManager supabase={supabase} membership={membership}/> : <UploadHistory supabase={supabase}/>}<div style={{display:activePage==='weekly'?'block':'none'}}><WeeklyReport supabase={supabase} session={session} membership={membership} lang={lang}/></div> <footer>{lang==='ko'?'내부 경영관리 보고서 · CIRACLE':'内部经营管理报表 · CIRACLE'}</footer>
     </main>
   </div>;
@@ -533,7 +533,7 @@ function UploadPanel({supabase,session,membership}) {
       if(mappingError)throw mappingError;
       const previewResult=previewPlatformImport(platform,parsed.rows,parsed.headers,buildMappingOverrides(mappingRows||[]));
       if(!previewResult.ok)throw new Error('原始数据已归档，但金蝶明细生成失败：'+(previewResult.error||'字段识别失败')+'。请在待处理批次中检查。');
-      // 同一张金蝶销售利润表中分行列示销售、退款、赠品，避免把赠品数量混入销售单价。
+      // 同一张金蝶销售明细中分行列示销售、退款、赠品，避免把赠品数量混入销售单价。
       // import-engine 已按平台规则把京东/小红书/抖音退款数量计为负数；
       // 天猫目前仅有已确认的退款金额字段，不臆造退款数量。
       const salesRows=[];
@@ -556,11 +556,11 @@ function UploadPanel({supabase,session,membership}) {
       }
       const exceptionRows=(previewResult.exceptions||[]).map(x=>({'异常类型':x.severity,'原因':x.reason,'原始外部编码':x.raw?.__external_key||'','原始行号':x.raw?.__source_row||'','原始商品名称':x.raw?.商品名称||x.raw?.商品标题||''}));
       const wb=XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(salesRows),'金蝶销售利润表');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(salesRows),'金蝶销售明细');
       XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(exceptionRows),'异常记录');
       const exportBlob=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       const exportUrl=URL.createObjectURL(exportBlob);
-      setKingdeeExport({url:exportUrl,name:'CIRACLE_金蝶销售利润表_'+platform+'_'+(dateInfo.period_start||'')+'_'+(dateInfo.period_end||'')+'.xlsx',salesCount:salesRows.length,giftCount:(previewResult.gifts||[]).length,exceptionCount:exceptionRows.length,periodStart:dateInfo.period_start,periodEnd:dateInfo.period_end});
+      setKingdeeExport({url:exportUrl,name:'CIRACLE_金蝶销售明细_'+platform+'_'+(dateInfo.period_start||'')+'_'+(dateInfo.period_end||'')+'.xlsx',salesCount:salesRows.length,giftCount:(previewResult.gifts||[]).length,exceptionCount:exceptionRows.length,periodStart:dateInfo.period_start,periodEnd:dateInfo.period_end});
       setMessage('上传成功：已归档 '+clean.length.toLocaleString('zh-CN')+' 行原始数据，并按平台原始含税金额生成金蝶产品明细（税额由金蝶自动计算）。金蝶明细已分行列示销售、退款和赠品，共 '+salesRows.length+' 行，异常 '+exceptionRows.length+' 项。该批次尚未进入销售报表，需在下方预览确认后正式反映。');
       setFile(null);
       e.target.reset();
@@ -580,7 +580,7 @@ function UploadPanel({supabase,session,membership}) {
       <button type="submit" disabled={busy||!canUpload}>{busy?'正在上传并归档…':'上传并保存原始数据'}</button>
     </form>
     {message&&<div className="success">{message}</div>}{err&&<div className="error">{err}</div>}
-    {kingdeeExport&&<div className="success kingdee-export-ready"><b>金蝶导入明细已生成（平台原始含税金额）</b><span>{kingdeeExport.periodStart} 至 {kingdeeExport.periodEnd} · 销售/退款/赠品 {kingdeeExport.salesCount} 行 · 异常 {kingdeeExport.exceptionCount} 项</span><a className="download-link" href={kingdeeExport.url} download={kingdeeExport.name}>下载金蝶销售利润表 Excel</a></div>}
+    {kingdeeExport&&<div className="success kingdee-export-ready"><b>金蝶导入明细已生成（平台原始含税金额）</b><span>{kingdeeExport.periodStart} 至 {kingdeeExport.periodEnd} · 销售/退款/赠品 {kingdeeExport.salesCount} 行 · 异常 {kingdeeExport.exceptionCount} 项</span><a className="download-link" href={kingdeeExport.url} download={kingdeeExport.name}>下载金蝶销售明细 Excel</a></div>}
     <div className="recent-head"><h3>最近上传记录</h3><button type="button" className="secondary" onClick={loadRecent}>刷新</button></div>
     {recent.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>平台</th><th>统计期间</th><th>状态</th><th>上传时间</th><th>操作</th></tr></thead><tbody>{recent.map(r=><tr key={r.id}><td>{r.file_name}</td><td>{platformNames[r.source_platform]||r.source_platform}</td><td>{r.reporting_period_start||'-'} 至 {r.reporting_period_end||'-'}</td><td>{r.status}{r.batch_status?' / '+r.batch_status:''}</td><td>{new Date(r.uploaded_at).toLocaleString('zh-CN')}</td><td>{canDelete&&r.batch_id&&['pending','failed'].includes(r.batch_status)?<button type="button" className="danger-button" disabled={Boolean(deletingId)} onClick={()=>deleteUpload(r)}>{deletingId===r.batch_id?'删除中…':'删除'}</button>:<span className="muted">{r.batch_status==='committed'?'已正式反映，不可删除':'—'}</span>}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无上传记录</div>}
     <section className="pending-review">
@@ -872,7 +872,7 @@ function FinanceDashboard({supabase,session,membership}) {
   try{
    const docType=source.metadata?.finance_document_type;
    const period=source.metadata?.period_month||source.reporting_period_start?.slice(0,7);
-   if(!docType)throw new Error('无法识别原始文件类型。');
+   if(source.status!=='processed'||docType!=='profit_statement')throw new Error('仅可重新解析已处理的金蝶销售利润表；旧销售明细表及科目余额表已停用。');
    const {data:blob,error:downloadError}=await supabase.storage.from('ciracle-private-files').download(source.storage_path);
    if(downloadError)throw downloadError;
    const bytes=await blob.arrayBuffer();
@@ -880,12 +880,8 @@ function FinanceDashboard({supabase,session,membership}) {
    const rawSheets=workbook.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,defval:null,raw:true})}));
    const {data:batch,error:batchError}=await supabase.from('import_batches').select('id').eq('source_file_id',source.id).maybeSingle();
    if(batchError)throw batchError;
-   let parsed,sourceType;
-   if(docType==='official_financial_statements'){
-    parsed=parseOfficialFinanceWorkbook(rawSheets);sourceType='official_statement';
-   }else{
-    parsed=parseManagementFinanceWorkbook(rawSheets,docType,period);sourceType=docType==='manual_pnl'?'manual_statement':'raw_data';
-   }
+   const parsed=parseManagementFinanceWorkbook(rawSheets,'profit_statement',period);
+   const sourceType='raw_data';
    if(docType==='inventory_balance'){
     if(batch?.id)await supabase.from('import_batches').update({status:'committed',validation_report:{stage:'archived_non_pnl_source',document_type:docType,period_month:period,issues:parsed.issues,note:'库存余额仅作为成本核对依据，不直接计入损益。'}}).eq('id',batch.id);
     await supabase.from('source_files').update({status:'processed'}).eq('id',source.id);
@@ -894,22 +890,35 @@ function FinanceDashboard({supabase,session,membership}) {
    }
    if(!parsed.items?.length)throw new Error('原始文件已读取，但没有提取到可反映的财务项目。'+(parsed.issues?.length?' '+parsed.issues.join('；'):''));
    const months=parsed.months?.length?parsed.months:[...new Set(parsed.items.map(x=>x.month_start).filter(Boolean))].sort();
-   const financeItems=parsed.items.map(item=>({month_start:item.month_start||period+'-01',category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:sourceType==='official_statement'?item.source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start||item.month_start||period+'-01',source_period_end:item.source_period_end||source.reporting_period_end,record_status:'unreviewed',notes:sourceType==='official_statement'?'财务报表客观凭证；不自动并入内部经营损益':'内部经营资料；按原始日期或月份列归属。文件类型：'+docType,created_by:session.user.id}));
-   const {data:insertedItems,error:insertError}=await supabase.from('finance_monthly_items').insert(financeItems).select('id');
+   const financeItems=parsed.items.map(item=>({month_start:item.month_start||period+'-01',category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:'finance|profit_statement|'+item.source_row_ref,source_period_start:item.source_period_start||item.month_start||period+'-01',source_period_end:item.source_period_end||source.reporting_period_end,record_status:'unreviewed',notes:'金蝶销售利润表；按单据日期归属月份。',created_by:session.user.id}));
+   const existingQuery=await supabase.from('finance_monthly_items').select('month_start,source_file_id').in('month_start',months).eq('source_type','raw_data').like('source_row_ref','finance|profit_statement|%').neq('record_status','excluded');
+   if(existingQuery.error)throw existingQuery.error;
+   const existingFileIds=[...new Set((existingQuery.data||[]).map(x=>x.source_file_id).filter(id=>id&&id!==source.id))];
+   let existingVersions=[];
+   if(existingFileIds.length){
+    const versions=await supabase.from('source_files').select('id,uploaded_at').in('id',existingFileIds);
+    if(versions.error)throw versions.error;
+    existingVersions=versions.data||[];
+   }
+   const versionById=new Map(existingVersions.map(x=>[x.id,Date.parse(x.uploaded_at||'')||0]));
+   const incomingVersion=Date.parse(source.uploaded_at||'')||0;
+   const newerMonths=new Set((existingQuery.data||[]).filter(x=>x.source_file_id&&x.source_file_id!==source.id&&(versionById.get(x.source_file_id)||0)>incomingVersion).map(x=>x.month_start));
+   const preparedItems=financeItems.map(x=>({...x,record_status:newerMonths.has(x.month_start)?'superseded':'unreviewed'}));
+   const {data:insertedItems,error:insertError}=await supabase.from('finance_monthly_items').insert(preparedItems).select('id');
    if(insertError)throw insertError;
    const insertedIds=(insertedItems||[]).map(x=>x.id);
    if(!insertedIds.length)throw new Error('财务明细写入后未返回记录编号，无法安全替换旧版本。');
    const {error:oldSameFileError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('source_file_id',source.id).not('id','in','('+insertedIds.join(',')+')').neq('record_status','excluded');
    if(oldSameFileError)throw oldSameFileError;
    for(const monthStart of months){
-    const query=supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type',sourceType).neq('source_file_id',source.id).neq('record_status','excluded');
-    const {error:supersedeError}=sourceType==='official_statement'?await query.like('source_row_ref','official_statement|%'):await query.like('source_row_ref','finance|'+docType+'|%');
+    if(newerMonths.has(monthStart))continue;
+    const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','raw_data').like('source_row_ref','finance|profit_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
     if(supersedeError)throw supersedeError;
    }
    const firstMonth=months[0],lastMonth=months[months.length-1];
    const lastMonthEnd=new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
    await supabase.from('source_files').update({status:'processed',reporting_period_start:firstMonth,reporting_period_end:lastMonthEnd}).eq('id',source.id);
-   if(batch?.id)await supabase.from('import_batches').update({status:'committed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues||[]}}).eq('id',batch.id);
+   if(batch?.id)await supabase.from('import_batches').update({status:'committed',period_start:firstMonth,period_end:lastMonthEnd,accepted_count:financeItems.length,rejected_count:parsed.issues?.length||0,validation_report:{stage:'reprocessed_from_archive',document_type:docType,parsed_months:months,parsed_items:financeItems.length,protected_newer_months:[...newerMonths],checks:parsed.checks,issues:parsed.issues||[]}}).eq('id',batch.id);
    setNotice('重新解析完成：'+source.file_name+'；归属月份 '+months.map(x=>x.slice(0,7)).join('、')+'；写入 '+financeItems.length+' 条记录。');
    await load();
   }catch(ex){setError('重新解析失败：'+(ex.message||'请检查原始文件及权限。'));}
@@ -993,7 +1002,7 @@ function FinanceDashboard({supabase,session,membership}) {
     {monthChecks.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>指标</th><th>原始数据</th><th>历史手动值</th><th>差异</th><th>采用值</th><th>采用来源</th><th>状态</th></tr></thead><tbody>{monthChecks.map(x=><tr key={x.id}><td>{x.metric_label}</td><td>{x.raw_value===null?'—':'¥'+money(x.raw_value)}</td><td>{x.manual_value===null?'—':'¥'+money(x.manual_value)}</td><td>{x.difference===null?'—':'¥'+money(x.difference)}</td><td className="strong-cell">{x.selected_value===null?'—':'¥'+money(x.selected_value)}</td><td>{{raw_data:'原始数据',manual_statement:'历史手动值',pending:'待决定'}[x.selected_source]||x.selected_source}</td><td>{checkNames[x.reconciliation_status]||x.reconciliation_status}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">尚未建立本月的逐项对账记录。</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>月度原始文件与资料完整度</h2><p>同一月份可保留多个版本；新版不覆盖旧文件</p></div><span className="tag">{monthSources.length} 个文件</span></div>
-    {monthSources.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>期间</th><th>类型</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{monthSources.map(x=><tr key={x.id}><td>{x.file_name}</td><td>{x.reporting_period_start} 至 {x.reporting_period_end||'—'}</td><td>{x.source_platform||'财务 / 经营'}</td><td>{x.status}{canEdit&&x.metadata?.source_kind==='finance'&&x.storage_path&&<button className="secondary" type="button" disabled={reprocessing===x.id} onClick={()=>reprocessArchived(x)}>{reprocessing===x.id?'解析中…':'重新解析'}</button>}</td><td>{new Date(x.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚未上传财务原始文件。</div>}
+    {monthSources.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>文件名</th><th>期间</th><th>类型</th><th>状态</th><th>上传时间</th></tr></thead><tbody>{monthSources.map(x=><tr key={x.id}><td>{x.file_name}</td><td>{x.reporting_period_start} 至 {x.reporting_period_end||'—'}</td><td>{x.source_platform||'财务 / 经营'}</td><td>{x.status}{canEdit&&x.status==='processed'&&x.metadata?.source_kind==='finance'&&x.metadata?.finance_document_type==='profit_statement'&&x.storage_path&&<button className="secondary" type="button" disabled={reprocessing===x.id} onClick={()=>reprocessArchived(x)}>{reprocessing===x.id?'解析中…':'重新解析'}</button>}</td><td>{new Date(x.uploaded_at).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">本月尚未上传财务原始文件。</div>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2>当前月份数据状态</h2><p>以下状态用于防止未完成月份被误当作正式经营结果</p></div></div>
     <div className="finance-completeness"><div><b>内部原始财务明细</b><span>{monthItems.some(x=>x.source_type==='raw_data')?'已导入':'待上传'}</span></div><div><b>财务报表客观凭证</b><span>{monthItems.some(x=>x.source_type==='official_statement')?'已解析':'待上传'}</span></div><div><b>历史手动数据</b><span>{monthItems.some(x=>x.source_type==='manual_statement')?'已导入':'待上传'}</span></div><div><b>逐项差异核对</b><span>{monthChecks.length?pendingChecks?'有待核对项':'已建立核对记录':'待建立'}</span></div><div><b>月报确认状态</b><span>{monthSummary?.status==='confirmed'?'已确认':'未确认 / 草稿'}</span></div></div>
@@ -1103,12 +1112,12 @@ function ExecutiveDashboard({supabase,lang}) {
  const fmtPct=x=>x===null?'—':x.toFixed(1)+'%';
  const bar=(value,max)=>Math.max(2,Math.min(100,value/max*100));
  return <div className="executive-dashboard">
-  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售利润表及销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매명세서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('ALL');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="ALL">{tr('全部已导入月份','전체 업로드 월')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
+  <div className="section-head"><div><h2>{tr('2026 年度经营驾驶舱','2026년 경영 대시보드')}</h2><p>{tr('以金蝶销售利润表为核心；线上平台报表保持独立，不重复计入公司收入。','Kingdee 판매손익표서와 판매이윤표 기준. 온라인 플랫폼 보고서는 별도이며 회사 매출에 중복 합산하지 않습니다.')}</p></div><div className="dashboard-filters"><select value={activeYear} onChange={e=>{setYear(e.target.value);setCutoff('ALL');}}>{years.map(y=><option key={y} value={y}>{y}</option>)}</select><select value={activeMonth} onChange={e=>setCutoff(e.target.value)}><option value="ALL">{tr('全部已导入月份','전체 업로드 월')}</option>{months.map(m=><option key={m} value={m}>{m}</option>)}</select></div></div>
   {error&&<div className="error">{error}</div>}
-  {loading?<div className="empty-panel">正在汇总金蝶经营数据…</div>:!sales.length?<div className="empty-panel">尚无可用于经营驾驶舱的金蝶销售利润表。请先上传并解析销售明细表。</div>:<>
+  {loading?<div className="empty-panel">正在汇总金蝶经营数据…</div>:!sales.length?<div className="empty-panel">尚无可用于经营驾驶舱的金蝶销售利润表。请先上传并解析销售利润表。</div>:<>
    <div className="dashboard-period"><span>{activeYear} {tr('年累计至','年 누계 기준')} {activeMonth||tr('最新月份','최신 월')}</span><span>{tr('销售明细','销售明细')} {sales.filter(x=>x.month.startsWith(activeYear)).length.toLocaleString('zh-CN')} {tr('行 · 交易客户','행 · 거래처')} {uniqueCustomers}</span></div>
    <div className="metrics executive-kpis">
-    <Metric label={tr('累计销售收入（不含税）','누적 매출(부가세 제외)')} value={'¥'+money(revenue)} hint={tr('金蝶销售利润表 · 公司口径','Kingdee 판매명세 · 회사 기준')}/>
+    <Metric label={tr('累计销售收入（不含税）','누적 매출(부가세 제외)')} value={'¥'+money(revenue)} hint={tr('金蝶销售利润表 · 公司口径','Kingdee 판매손익표 · 회사 기준')}/>
     <Metric label={tr('累计产品销售数量','누적 판매 수량')} value={count(qty)} hint={tr('按销售明细数量汇总','판매명세 수량 합계')}/>
     <Metric label={tr('累计毛利','누적 매출총이익')} value={profitCoverageComplete?'¥'+money(gross):'—'} hint={tr('销售利润表收入减产品成本','판매이윤표 매출-제품원가')}/>
     <Metric label={tr('毛利率','매출총이익률')} value={fmtPct(grossMargin)} hint={tr('毛利 ÷ 销售收入','매출총이익 ÷ 매출')}/>
@@ -1179,7 +1188,7 @@ function ManagementDashboard({supabase,session,membership,page}) {
  return <div className="management-dashboard">
   <div className="section-head"><div><h2>{headings[page]}</h2><p>{page==='overview'?'销售及利润数据由金蝶月度明细统一提供':(current?current.period_start+' 至 '+current.period_end:'尚无销售数据')}</p></div><span className="tag">{months.length} 个月度期间</span></div>
   {error&&<div className="error">{error}</div>}
-  {page==='overview'&&<section className="panel"><div className="panel-head"><div><h2>金蝶经营数据总览</h2><p>公司月度、年度销售收入以金蝶上传的《商品销售明细表》为唯一销售汇总来源；线上平台数据不在此重复累计。</p></div><span className="tag">等待金蝶数据接入</span></div><div className="finance-source-grid"><div><b>销售收入 / 销售数量</b><span>读取金蝶《商品销售明细表》</span><small>待建立导入与校验</small></div><div><b>销售成本 / 销售毛利</b><span>读取金蝶《销售利润表》</span><small>待建立导入与校验</small></div><div><b>库存余额</b><span>读取金蝶《商品库存余额表》</span><small>待建立导入与校验</small></div></div><div className="upload-note" style={{marginTop:16}}><b>统计原则</b><span>金蝶销售利润表已包含手动映射后的线上平台销售。月度及年度经营报表直接使用金蝶全量数据，不再额外叠加四个平台原始数据。</span></div></section>}
+  {page==='overview'&&<section className="panel"><div className="panel-head"><div><h2>金蝶经营数据总览</h2><p>公司月度、年度销售收入以金蝶上传的《销售利润表》为唯一销售汇总来源；线上平台数据不在此重复累计。</p></div><span className="tag">等待金蝶数据接入</span></div><div className="finance-source-grid"><div><b>销售收入 / 销售数量</b><span>读取金蝶《销售利润表》</span><small>待建立导入与校验</small></div><div><b>销售成本 / 销售毛利</b><span>读取金蝶《销售利润表》</span><small>待建立导入与校验</small></div><div><b>库存余额</b><span>读取金蝶《商品库存余额表》</span><small>待建立导入与校验</small></div></div><div className="upload-note" style={{marginTop:16}}><b>统计原则</b><span>金蝶销售利润表已包含手动映射后的线上平台销售。月度及年度经营报表直接使用金蝶全量数据，不再额外叠加四个平台原始数据。</span></div></section>}
   {page==='platform'&&<section className="panel"><div className="panel-head"><div><h2>平台销售表现</h2><p>最新月 · 原始数据映射后商品销售、退款、净额及赠品</p></div></div>{platformRows.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>商品销售额</th><th>退款金额</th><th>销售净额</th><th>销量</th><th>赠品</th></tr></thead><tbody>{platformRows.map(x=><tr key={x.platform}><td>{platformNames[x.platform]||x.platform}</td><td>¥{money(x.amount)}</td><td>¥{money(x.refunds)}</td><td className="strong-cell">¥{money(x.adjusted)}</td><td>{count(x.qty)}</td><td>{count(x.gifts)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">当前没有平台明细</div>}</section>}
   {page==='platform'&&<section className="panel"><div className="panel-head"><div><h2>产品销售排名</h2><p>按最新月份销售净额排序；赠品单独统计</p></div></div>{products.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>产品编码</th><th>产品名称</th><th>规格</th><th>销量</th><th>赠品</th><th>销售净额</th></tr></thead><tbody>{products.map(x=><tr key={x.code}><td>{x.code}</td><td>{x.name||'—'}</td><td>{x.spec||'—'}</td><td>{count(x.qty)}</td><td>{count(x.gifts)}</td><td className="strong-cell">¥{money(x.amount)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无产品明细</div>}</section>}
   <section className="panel"><div className="panel-head"><div><h2>重点工作与待决事项</h2><p>记录工作进展、下一步、责任及需决策内容</p></div><span className="tag">{notes.filter(n=>n.status!=='done').length} 项待办</span></div>
