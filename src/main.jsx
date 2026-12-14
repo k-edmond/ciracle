@@ -598,9 +598,9 @@ function UploadPanel({supabase,session,membership}) {
 
 
 function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
- const [file,setFile]=useState(null),[docType,setDocType]=useState('sales_detail');
+ const [file,setFile]=useState(null),[docType,setDocType]=useState('profit_statement');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
- const types={sales_detail:'金蝶销售明细表',profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表',official_financial_statements:'科目余额表'};
+ const types={profit_statement:'金蝶销售利润表',inventory_balance:'商品库存余额表'};
  function detectRawDateRange(sheets) {
   const dates=[];
   const headerPattern=/^(销售日期|单据日期|记账日期|发生日期|业务日期|日期|结算日期|盘点日期|库存日期|date|datetime|交易日期)$/i;
@@ -671,8 +671,32 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     file_name:file.name,storage_path:path,source_platform:null,reporting_period_start:detectedStart,reporting_period_end:detectedEnd,
     uploaded_by:session.user.id,status:'uploaded',
     metadata:{sha256:sha,parser_version:2,source_kind:'finance',finance_document_type:docType,finance_document_label:types[docType],detected_period_start:detectedStart,detected_period_end:detectedEnd,detected_months:detectedMonths,detected_date_count:detectedDays.length,file_size:file.size,sheet_names:workbook.SheetNames,sheet_row_counts:sheetRows.map(x=>({sheet:x.name,row_count:x.rows.length})),source_row_count:totalRows,period_detection:'source_data_only',upload_stage:'raw_archive'}
-   }).select('id').single();
+   }).select('id,uploaded_at').single();
    if(sourceError)throw sourceError;
+   const insertVersionedFinanceItems=async({items,sourceType,months,sourceId,sourceUploadedAt,refPrefix})=>{
+    const monthList=[...new Set(months||[])];
+    const {data:existing,error:existingError}=await supabase.from('finance_monthly_items').select('month_start,source_file_id').in('month_start',monthList).eq('source_type',sourceType).like('source_row_ref',refPrefix+'%').neq('record_status','excluded');
+    if(existingError)throw existingError;
+    const existingFileIds=[...new Set((existing||[]).map(x=>x.source_file_id).filter(Boolean))];
+    let fileVersions=[];
+    if(existingFileIds.length){
+     const {data,error}=await supabase.from('source_files').select('id,uploaded_at').in('id',existingFileIds);
+     if(error)throw error;
+     fileVersions=data||[];
+    }
+    const versionById=new Map(fileVersions.map(x=>[x.id,Date.parse(x.uploaded_at||'')||0]));
+    const incomingVersion=Date.parse(sourceUploadedAt||'')||0;
+    const newerMonths=new Set((existing||[]).filter(x=>x.source_file_id&&((versionById.get(x.source_file_id)||0)>incomingVersion)).map(x=>x.month_start));
+    const prepared=items.map(x=>({...x,record_status:newerMonths.has(x.month_start)?'superseded':'unreviewed'}));
+    const {error:insertError}=await supabase.from('finance_monthly_items').insert(prepared);
+    if(insertError)throw insertError;
+    for(const monthStart of monthList){
+     if(newerMonths.has(monthStart))continue;
+     const {error:updateError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type',sourceType).like('source_row_ref',refPrefix+'%').neq('source_file_id',sourceId).neq('record_status','excluded');
+     if(updateError)throw updateError;
+    }
+    return {newerMonths:[...newerMonths]};
+   };
    const periodLabel=detectedStart?(detectedStart.slice(0,7)+(detectedEnd&&detectedEnd.slice(0,7)!==detectedStart.slice(0,7)?' 至 '+detectedEnd.slice(0,7):'')):'期间待识别';
    const {data:batch,error:batchError}=await supabase.from('import_batches').insert({
     source_file_id:source.id,batch_name:'finance_'+docType+'_'+periodLabel+'_'+file.name,source_platform:null,
@@ -704,12 +728,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     if(!parsed.items.length)throw new Error('原始文件已归档，但未能识别科目或会计期间。请确认表头包含科目编码、科目名称及“2026年第10期”等期间信息。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
     const parsedMonths=parsed.months?.length?parsed.months:[parsed.period+'-01'];
     const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:'official_statement',source_file_id:source.id,source_row_ref:item.source_row_ref,source_period_start:item.source_period_start||item.month_start,source_period_end:item.source_period_end||endOfMonth(item.month_start),record_status:'unreviewed',notes:'按科目余额表表头自动识别会计期间；费用取本期发生额，不将本年累计额重复计入月度损益',created_by:session.user.id}));
-    const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
-    if(financeInsertError)throw financeInsertError;
-    for(const monthStart of parsedMonths){
-     const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type','official_statement').like('source_row_ref','official_statement|%').neq('source_file_id',source.id).neq('record_status','excluded');
-     if(supersedeError)throw supersedeError;
-    }
+    const versioning=await insertVersionedFinanceItems({items:financeItems,sourceType:'official_statement',months:parsedMonths,sourceId:source.id,sourceUploadedAt:source.uploaded_at,refPrefix:'official_statement|'});
     await supabase.from('import_batches').update({status:'committed',period_start:parsedMonths[0],period_end:endOfMonth(parsedMonths[parsedMonths.length-1]),accepted_count:financeItems.length,rejected_count:parsed.issues.length,validation_report:{stage:'official_statement_parsed',detected_period:parsed.period,parsed_months:parsedMonths,parsed_items:financeItems.length,checks:parsed.checks,account_totals:parsed.accountTotals,account_ytd_totals:parsed.accountYtdTotals,comparisons:parsed.comparisons,issues:parsed.issues,note:'会计期间从科目余额表表头读取；本期发生额按借方减贷方归属该期；本年累计发生额另存为年初至该期的累计参考，不重复计入月度损益。'}}).eq('id',batch.id);
     setMessage('已归档并解析科目余额表：自动识别会计期间 '+parsed.period+'，提取 '+financeItems.length+' 条科目数据。');
    }else{
@@ -721,12 +740,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
      if(!parsed.items.length)throw new Error('原始文件已归档，但未能从销售日期/单据日期识别有效经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
      const sourceType='raw_data';
      const financeItems=parsed.items.map(item=>({month_start:item.month_start,category:item.category,item_name:item.item_name,amount:item.amount,amount_basis:item.amount_basis,source_type:sourceType,source_file_id:source.id,source_row_ref:'finance|'+docType+'|'+item.source_row_ref,source_period_start:item.source_period_start,source_period_end:item.source_period_end,record_status:'unreviewed',notes:'依据原始单据日期自动归属月份；不使用手动月份或文件名。文件类型：'+docType,created_by:session.user.id}));
-     const {error:financeInsertError}=await supabase.from('finance_monthly_items').insert(financeItems);
-     if(financeInsertError)throw financeInsertError;
-     for(const monthStart of parsed.months){
-      const {error:supersedeError}=await supabase.from('finance_monthly_items').update({record_status:'superseded'}).eq('month_start',monthStart).eq('source_type',sourceType).like('source_row_ref','finance|'+docType+'|%').neq('source_file_id',source.id).neq('record_status','excluded');
-      if(supersedeError)throw supersedeError;
-     }
+     const versioning=await insertVersionedFinanceItems({items:financeItems,sourceType,months:parsed.months,sourceId:source.id,sourceUploadedAt:source.uploaded_at,refPrefix:'finance|'+docType+'|'});
      const firstMonth=parsed.months[0],lastMonth=parsed.months[parsed.months.length-1];
      if(firstMonth&&lastMonth){
       const lastEnd=endOfMonth(lastMonth);
@@ -749,7 +763,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     <label>资料类型<select value={docType} onChange={e=>setDocType(e.target.value)}>{Object.entries(types).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
    </div>
    <label className="file-pick">选择财务 Excel / CSV 文件<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB':'支持多工作表 XLSX、XLS、CSV，最大 50MB'}</small></label>
-   <div className="upload-note"><b>自动识别规则</b><span>销售明细与销售利润表逐行读取销售日期/单据日期，跨月文件自动拆分；科目余额表读取表头会计期间；库存表仅在原始数据含日期时归属期间。无法识别的期间会提示，不根据文件名或上传时间猜测。</span></div>
+   <div className="upload-note"><b>自动识别规则</b><span>销售利润表逐行读取单据日期，跨月文件自动拆分；库存表仅在原始数据含日期时归属期间。相同月份如已存在上传时间更新的文件，较早文件只归档、不覆盖最新数据。无法识别的期间会提示，不根据文件名或上传时间猜测。</span></div>
    <button type="submit" disabled={busy||!canEdit}>{busy?'正在归档并识别期间…':'上传并解析经营数据'}</button>
    {!canEdit&&<small>当前账户无法上传财务资料。</small>}
   </form>
@@ -1188,16 +1202,16 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const [events,setEvents]=useState([]),[eventDate,setEventDate]=useState(today),[eventTitle,setEventTitle]=useState(''),[eventNote,setEventNote]=useState(''),[eventSaving,setEventSaving]=useState(false);
  const canEdit=['admin','editor'].includes(membership?.role);
  const monthEnd=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
- useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
+ useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0),cost:Number(x.cost||0),gross:Number(x.gross||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
  useEffect(()=>{let alive=true;(async()=>{setMeetingLoading(true);setMessage('');setError('');const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();if(!alive)return;if(error){setError(error.message);setMeeting(empty);}else setMeeting({...empty,...(data?.content||{}),onlineAds:{...empty.onlineAds,...(data?.content?.onlineAds||{})}});setMeetingLoading(false);})();return()=>{alive=false;};},[supabase,weekStart]);
  async function loadEvents(){const {data,error}=await supabase.from('weekly_meeting_events').select('id,event_date,title,note').gte('event_date',monthStart).lte('event_date',monthEnd).order('event_date').order('created_at');if(error)setError(error.message);else setEvents(data||[]);}
  useEffect(()=>{loadEvents();},[supabase,monthStart,monthEnd]);
  const monthRows=salesRows.filter(x=>x.sale_date>=monthStart&&x.sale_date<=today);
  const saleDates=monthRows.map(x=>x.sale_date).sort(),lastSaleDate=saleDates[saleDates.length-1]||'—',coveredDays=new Set(saleDates).size;
  const sum=(list,key)=>list.reduce((n,x)=>n+Number(x[key]||0),0);
- const totalSales=sum(monthRows,'amount'),totalQty=sum(monthRows,'qty');
+ const totalSales=sum(monthRows,'amount'),totalQty=sum(monthRows,'qty'),totalCost=sum(monthRows,'cost'),totalGross=sum(monthRows,'gross')||totalSales-totalCost;
  const platforms=[{key:'tmall',name:'天猫',match:'天猫'},{key:'jd',name:'京东',match:'京东'},{key:'xhs',name:'小红书',match:'小红书'},{key:'douyin',name:'抖音',match:'抖音'}];
- const platformRows=platforms.map(p=>{const list=monthRows.filter(x=>String(x.customer||'').includes(p.match));return {...p,amount:sum(list,'amount'),qty:sum(list,'qty'),lines:list.length,ad:Number(meeting.onlineAds?.[p.key]||0)};});
+ const platformRows=platforms.map(p=>{const list=monthRows.filter(x=>String(x.customer||'').includes(p.match));const amount=sum(list,'amount'),cost=sum(list,'cost');return {...p,amount,cost,gross:sum(list,'gross')||amount-cost,qty:sum(list,'qty'),lines:list.length,ad:Number(meeting.onlineAds?.[p.key]||0)};});
  const onlineSales=sum(platformRows,'amount');
  const adsTotal=sum(platformRows,'ad');
  const setField=(k,v)=>setMeeting(p=>({...p,[k]:v}));
@@ -1212,17 +1226,19 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const eventsByDate=events.reduce((a,x)=>{(a[x.event_date]??=[]).push(x);return a;},{});
  const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} onInput={e=>{e.currentTarget.style.height='auto';e.currentTarget.style.height=e.currentTarget.scrollHeight+'px';}} placeholder={placeholder} rows={Math.max(rows,Math.min(20,(meeting[key]||'').split('\\n').length+1))} disabled={!canEdit} style={{width:'100%',minWidth:0,boxSizing:'border-box',resize:'none',overflow:'hidden',overflowWrap:'anywhere',padding:'9px 11px',border:'1px solid #e5e7eb',borderRadius:8,fontSize:14,fontFamily:'inherit',lineHeight:1.5,background:canEdit?'#fff':'#fafafa'}}/>;
  return <div className="management-dashboard">
-  <div className="section-head"><div><h2>{tr('周例会 · 月度累计与工作安排','주간회의 · 월 누계 및 업무 관리')}</h2><p>{tr('金蝶原始销售明细按本月1日至最新已导入日期累计；线上平台收入单独列示，不重复加总。','金蝶 로데이터 기준 당월 1일부터 최신 업로드일까지 누계 · 온라인 매출은 별도 표시하며 중복 합산하지 않습니다.')}</p></div><span className="tag">{today.slice(0,7)} · {monthStart} ~ {lastSaleDate}</span></div>
+  <div className="section-head"><div><h2>{tr('周例会 · 月度累计与工作安排','주간회의 · 월 누계 및 업무 관리')}</h2><p>{tr('金蝶销售利润表按本月1日至最新已导入日期累计；同步统计销售收入、销售成本及毛利。线上平台收入单独列示，不重复加总。','金蝶 로데이터 기준 당월 1일부터 최신 업로드일까지 누계 · 온라인 매출은 별도 표시하며 중복 합산하지 않습니다.')}</p></div><span className="tag">{today.slice(0,7)} · {monthStart} ~ {lastSaleDate}</span></div>
   {!salesLoading&&<div className="upload-note" style={{marginBottom:14}}><b>{tr('数据更新范围','데이터 반영 범위')}</b><span>{tr('本月已导入','당월 반영')} {coveredDays} {tr('个销售日期，最新销售日期：','개 판매일 · 최신 판매일: ')}{lastSaleDate}。{tr('仅统计已上传的实际日期，不估算未上传日期。','업로드된 실제 날짜만 집계하며 미업로드 날짜는 추정하지 않습니다.')}</span></div>}
   {salesError&&<div className="error">{tr('金蝶销售数据读取失败：','金蝶 매출 데이터 읽기 실패: ')}{salesError}</div>}{error&&<div className="error">{tr('保存或读取失败：','저장 또는 읽기 실패: ')}{error}</div>}
-  {salesLoading?<div className="empty-panel">{tr('正在读取金蝶销售明细…','金蝶 판매명세를 읽는 중…')}</div>:<>
+  {salesLoading?<div className="empty-panel">{tr('正在读取金蝶销售利润表…','金蝶 판매명세를 읽는 중…')}</div>:<>
    <section className="metrics executive-kpis">
-    <Metric label={tr('公司累计销售收入（不含税）','회사 누계매출(부가세 제외)')} value={moneyText(totalSales)} hint={tr('金蝶销售明细 · 本月1日至最新上传日','金蝶 판매명세 · 당월 1일부터 최신 업로드일까지')}/>
-    <Metric label={tr('累计销售数量','누계 판매 수량')} value={count(totalQty)} hint={tr('金蝶销售明细数量合计','金蝶 판매명세 수량 합계')}/>
+    <Metric label={tr('公司累计销售收入（不含税）','회사 누계매출(부가세 제외)')} value={moneyText(totalSales)} hint={tr('金蝶销售利润表 · 本月1日至最新上传日','金蝶 판매손익표 · 당월 1일부터 최신 업로드일까지')}/>
+    <Metric label={tr('累计销售成本','누계 판매원가')} value={moneyText(totalCost)} hint={tr('金蝶销售利润表成本合计','金蝶 판매손익표 원가 합계')}/>
+    <Metric label={tr('累计毛利','누계 매출총이익')} value={moneyText(totalGross)} hint={tr('销售收入减销售成本','매출에서 판매원가 차감')}/>
+    <Metric label={tr('累计销售数量','누계 판매 수량')} value={count(totalQty)} hint={tr('金蝶销售利润表数量合计','金蝶 판매손익표 수량 합계')}/>
     <Metric label={tr('四个平台累计销售收入','4개 플랫폼 누계매출')} value={moneyText(onlineSales)} hint={tr('包含在公司累计销售额中，不重复相加','회사 누계매출에 포함되므로 중복 합산하지 않음')}/>
     <Metric label={tr('四个平台广告投入合计','4개 플랫폼 광고투입 합계')} value={moneyText(adsTotal)} hint={tr('各平台手动输入','플랫폼별 수동 입력')}/>
    </section>
-   <details style={{marginBottom:14}}><summary style={{cursor:'pointer',padding:'10px 14px',fontWeight:700,border:'1px solid #e5e7eb',borderRadius:8,background:'#fff'}}>{tr('展开查看四个平台累计业绩与广告投入','펼쳐서 4개 플랫폼 누계 실적 및 광고투입 확인')}</summary><div style={{marginTop:10}}>   <section className="panel"><div className="panel-head"><div><h2>{tr('四个平台累计业绩与广告投入','4개 플랫폼 누계 실적 및 광고투입')}</h2><p>{tr('广告费由管理员暂时手动录入；广告费率 = 广告投入 ÷ 平台累计销售收入。','광고비는 관리자가 임시 수동 입력 · 광고비율 = 광고투입비 ÷ 플랫폼 누계매출')}</p></div><span className="tag">{tr('月累计','월 누계')}</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('累计销售收入','누계매출')}</th><th>{tr('销售数量','판매 수량')}</th><th>{tr('广告投入（手动）','광고투입(수동)')}</th><th>{tr('广告费率','광고비율')}</th></tr></thead><tbody>{platformRows.map(p=><tr key={p.key}><td>{p.name}</td><td className="strong-cell">{moneyText(p.amount)}</td><td>{count(p.qty)}</td><td><input type="number" min="0" step="0.01" value={meeting.onlineAds?.[p.key]||''} onChange={e=>setAd(p.key,e.target.value)} disabled={!canEdit||meetingLoading} placeholder="0.00" style={{width:120,padding:8,border:'1px solid #ddd',borderRadius:6}}/></td><td>{p.amount?(p.ad/p.amount*100).toFixed(2)+'%':'—'}</td></tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>{moneyText(onlineSales)}</th><th>{count(sum(platformRows,'qty'))}</th><th>{moneyText(adsTotal)}</th><th>{onlineSales?(adsTotal/onlineSales*100).toFixed(2)+'%':'—'}</th></tr></tfoot></table></div></section></div></details>
+   <details style={{marginBottom:14}}><summary style={{cursor:'pointer',padding:'10px 14px',fontWeight:700,border:'1px solid #e5e7eb',borderRadius:8,background:'#fff'}}>{tr('展开查看四个平台累计业绩与广告投入','펼쳐서 4개 플랫폼 누계 실적 및 광고투입 확인')}</summary><div style={{marginTop:10}}>   <section className="panel"><div className="panel-head"><div><h2>{tr('四个平台累计业绩与广告投入','4개 플랫폼 누계 실적 및 광고투입')}</h2><p>{tr('广告费由管理员暂时手动录入；广告费率 = 广告投入 ÷ 平台累计销售收入。','광고비는 관리자가 임시 수동 입력 · 광고비율 = 광고투입비 ÷ 플랫폼 누계매출')}</p></div><span className="tag">{tr('月累计','월 누계')}</span></div><div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('累计销售收入','누계매출')}</th><th>{tr('销售成本','판매원가')}</th><th>{tr('毛利','매출총이익')}</th><th>{tr('毛利率','매출총이익률')}</th><th>{tr('销售数量','판매 수량')}</th><th>{tr('广告投入（手动）','광고투입(수동)')}</th><th>{tr('广告费率','광고비율')}</th></tr></thead><tbody>{platformRows.map(p=><tr key={p.key}><td>{p.name}</td><td className="strong-cell">{moneyText(p.amount)}</td><td>{moneyText(p.cost)}</td><td>{moneyText(p.gross)}</td><td>{p.amount?(p.gross/p.amount*100).toFixed(2)+'%':'—'}</td><td>{count(p.qty)}</td><td><input type="number" min="0" step="0.01" value={meeting.onlineAds?.[p.key]||''} onChange={e=>setAd(p.key,e.target.value)} disabled={!canEdit||meetingLoading} placeholder="0.00" style={{width:120,padding:8,border:'1px solid #ddd',borderRadius:6}}/></td><td>{p.amount?(p.ad/p.amount*100).toFixed(2)+'%':'—'}</td></tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>{moneyText(onlineSales)}</th><th>{moneyText(sum(platformRows,'cost'))}</th><th>{moneyText(sum(platformRows,'gross'))}</th><th>{onlineSales?(sum(platformRows,'gross')/onlineSales*100).toFixed(2)+'%':'—'}</th><th>{count(sum(platformRows,'qty'))}</th><th>{moneyText(adsTotal)}</th><th>{onlineSales?(adsTotal/onlineSales*100).toFixed(2)+'%':'—'}</th></tr></tfoot></table></div></section></div></details>
   </>}
   <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('管理层先看整体工作与决策，再查看各负责人交付事项','전체 업무와 의사결정 사항을 먼저 확인한 뒤 담당자별 실행 내용을 확인')}</p></div><span className="tag">{tr('本周','금주')} · {weekStart} ~ {weekEnd}</span></div>
    {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
