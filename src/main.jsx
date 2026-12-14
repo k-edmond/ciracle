@@ -1095,7 +1095,6 @@ function ExecutiveDashboard({supabase,lang}) {
  const profitCoverageComplete=salesMonths.length>0&&salesMonths.every(m=>pRows.some(x=>x.month===m));
  const grossMargin=profitCoverageComplete&&revenue?gross/revenue*100:null,costRate=profitCoverageComplete&&revenue?cogs/revenue*100:null;
  const expRows=expenses.filter(x=>String(x.month_start).startsWith(activeYear)&&(!activeMonth||String(x.month_start).slice(0,7)<=activeMonth)&&x.source_row_ref?.endsWith('|period_total'));
- const expSum=cat=>sum(expRows.filter(x=>x.category===cat),'amount');
  const expenseCategories=['sales_expense_total','admin_expense_total','finance_cost_total'];
  const expenseMonthKeys=[...new Set(expRows.map(x=>String(x.month_start).slice(0,7)))].filter(m=>expenseCategories.every(cat=>expRows.some(x=>String(x.month_start).slice(0,7)===m&&x.category===cat))).sort();
  const completeExpenseRows=expRows.filter(x=>expenseMonthKeys.includes(String(x.month_start).slice(0,7)));
