@@ -56,7 +56,7 @@ function matrixToParsed(matrix, platform) {
   const rows = matrix.slice(headerIndex + 1).filter((row) => row.some((cell) => String(cell ?? '').trim())).map((row, index) => {
     const out = {};
     headers.forEach((header, col) => {
-      if (header) out[header] = row[col] instanceof Date ? row[col].toISOString() : row[col] ?? '';
+      if (header) out[header] = row[col] instanceof Date ? `${row[col].getFullYear()}-${String(row[col].getMonth() + 1).padStart(2, '0')}-${String(row[col].getDate()).padStart(2, '0')}` : row[col] ?? '';
     });
     out.__source_row = String(headerIndex + index + 2);
     return out;
