@@ -131,9 +131,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       return found.length ? {
         total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
         detail: found.map(x => ({ label: x.category === 'sales_expense_total' ? '销售费用合计' : x.category === 'admin_expense_total' ? '管理费用合计' : '财务费用合计', amount: Number(x.amount || 0) })),
-        source: '科目余额表',
+        source: '费用汇总数据',
         ready: found.length === 3
-      } : { total: null, detail: [], source: '科目余额表待上传', ready: false };
+      } : { total: null, detail: [], source: '费用数据待补充', ready: false };
     }
     const e = content?.expensesExcel;
     if (!e) return { total: null, detail: [], source: tr('Excel 비용자료 없음', '엑셀 비용자료 없음'), ready: false };
@@ -373,7 +373,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </table>
       </div>
       <div className="mm-kpi-grid">
-        <Kpi label={tr('销售收入 · 不含税', '매출액 · 부가세 제외')} value={MONEY(revenue)} hint={tr('金蝶销售明细', '金蝶 판매명세')} change={changeRate(revenue, priorRevenue)} />
+        <Kpi label={tr('销售收入 · 不含税', '매출액 · 부가세 제외')} value={MONEY(revenue)} hint={tr('金蝶销售利润表', '金蝶 판매명세')} change={changeRate(revenue, priorRevenue)} />
         <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint={tr('金蝶销售利润表', '金蝶 판매이윤표')} change={changeRate(cogs, priorCogs)} />
         <Kpi label={tr('销售毛利', '매출총이익')} value={grossProfit === null ? '—' : MONEY(grossProfit)} hint={tr('按销售利润表汇总', '판매이윤표 기준')} change={changeRate(grossProfit, priorGrossProfit)} />
         <Kpi label={tr('经营费用', '경영비용')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={currentExpenses.source} change={expenseChange} />
@@ -441,7 +441,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </Panel>
 
     <div className="mm-two-col">
-      <Panel title={tr('03 · 年度目标与实际销售', '03 · 연간 목표매출 및 실제매출')} sub={tr('目标销售额按13%税率换算为不含税；实际销售额取金蝶销售明细。', '목표매출은 13% 세금 제외 환산, 실제매출은 金蝶 판매명세 기준.')}>
+      <Panel title={tr('03 · 年度目标与实际销售', '03 · 연간 목표매출 및 실제매출')} sub={tr('目标销售额按13%税率换算为不含税；实际销售额取金蝶销售利润表。', '목표매출은 13% 세금 제외 환산, 실제매출은 金蝶 판매명세 기준.')}>
         <div className="mm-chart-box">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={annualChart}>
@@ -478,7 +478,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
 
     <div className="mm-two-col">
-      <Panel title={tr('05 · 产品销售 TOP 10', '05 · 제품별 매출 TOP 10')} sub={tr('按金蝶销售明细排序，可切换销售额、销量、成本率及毛利率。', '金蝶 판매명세 기준. 매출액·판매수량·원가율·이익률로 정렬 전환.')}>
+      <Panel title={tr('05 · 产品销售 TOP 10', '05 · 제품별 매출 TOP 10')} sub={tr('按金蝶销售利润表排序，可切换销售额、销量、成本率及毛利率。', '金蝶 판매명세 기준. 매출액·판매수량·원가율·이익률로 정렬 전환.')}>
         <div className="mm-filter-row">
           <label>{tr('排名指标', '순위 기준')}
             <select value={productMetric} onChange={e => setProductMetric(e.target.value)}>
