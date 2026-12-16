@@ -127,14 +127,14 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     if (monthStart >= '2026-11-01') {
       const rows = overview.expenses.filter(x => x.month_start === monthStart && String(x.source_row_ref || '').endsWith('|period_total'));
       const wanted = ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'];
-      if (monthStart === '2026-11-01') wanted.push('tax_surcharge_total');
+      if (monthStart === '2026-11-01') wanted.push('tax_surcharge');
       const found = rows.filter(x => wanted.includes(x.category));
       const coreFound = found.filter(x => ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category));
       const labels = {
         sales_expense_total: '销售费用',
         admin_expense_total: '管理费用',
         finance_cost_total: '财务费用',
-        tax_surcharge_total: '税金及附加'
+        tax_surcharge: '税金及附加'
       };
       return found.length ? {
         total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
