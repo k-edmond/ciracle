@@ -55,7 +55,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const canEdit = ['admin', 'editor'].includes(membership?.role);
   const [overview, setOverview] = useState({ sales: [], profit: [], expenses: [] });
   const [contents, setContents] = useState([]);
-  const [month, setMonth] = useState('2026-10-01');
+  const [month, setMonth] = useState('2026-11-01');
   const [selectedProduct, setSelectedProduct] = useState('');
   const [productMetric, setProductMetric] = useState('margin');
   const [loading, setLoading] = useState(true);
@@ -124,15 +124,23 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const priorGrossProfit = priorProfit.length ? (sum(priorProfit, 'gross') || sum(priorProfit, 'revenue') - priorCogs) : null;
 
   const getExpenses = (content, monthStart) => {
-    if (monthStart >= '2026-12-01') {
+    if (monthStart >= '2026-11-01') {
       const rows = overview.expenses.filter(x => x.month_start === monthStart && String(x.source_row_ref || '').endsWith('|period_total'));
       const wanted = ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'];
+      if (monthStart === '2026-11-01') wanted.push('tax_surcharge_total');
       const found = rows.filter(x => wanted.includes(x.category));
+      const coreFound = found.filter(x => ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category));
+      const labels = {
+        sales_expense_total: '销售费用',
+        admin_expense_total: '管理费用',
+        finance_cost_total: '财务费用',
+        tax_surcharge_total: '税金及附加'
+      };
       return found.length ? {
         total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
-        detail: found.map(x => ({ label: x.category === 'sales_expense_total' ? '销售费用合计' : x.category === 'admin_expense_total' ? '管理费用合计' : '财务费用合计', amount: Number(x.amount || 0) })),
-        source: '费用汇总数据',
-        ready: found.length === 3
+        detail: found.map(x => ({ label: labels[x.category] || x.item_name, amount: Number(x.amount || 0) })),
+        source: '金蝶损益表费用确认',
+        ready: coreFound.length === 3
       } : { total: null, detail: [], source: '费用数据待补充', ready: false };
     }
     const e = content?.expensesExcel;
@@ -151,6 +159,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const costRate = revenue && currentProfit.length ? cogs / revenue * 100 : null;
   const priorCostRate = priorRevenue && priorProfit.length ? priorCogs / priorRevenue * 100 : null;
   const grossRate = revenue && grossProfit !== null ? grossProfit / revenue * 100 : null;
+  const giftQty = currentProfit.filter(x => Number(x.revenue || 0) === 0 && Number(x.cost || 0) > 0).reduce((n, x) => n + Number(x.qty || 0), 0);
   const targetInclVat = currentContent.targetSalesInclVat == null ? null : Number(currentContent.targetSalesInclVat);
   const targetExVat = currentContent.targetSalesExVat != null ? Number(currentContent.targetSalesExVat) : targetInclVat === null ? null : targetInclVat / 1.13;
   const targetAchievement = targetExVat && revenue ? revenue / targetExVat * 100 : null;
@@ -375,6 +384,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div className="mm-kpi-grid">
         <Kpi label={tr('销售收入 · 不含税', '매출액 · 부가세 제외')} value={MONEY(revenue)} hint={tr('金蝶销售利润表', '金蝶 판매명세')} change={changeRate(revenue, priorRevenue)} />
         <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint={tr('金蝶销售利润表', '金蝶 판매이윤표')} change={changeRate(cogs, priorCogs)} />
+        <Kpi label={tr('赠品数量', '증정수량')} value={NUMBER(giftQty)} hint={tr('销售收入为0且发生产品成本的记录', '매출 0원·제품원가 발생 내역')} />
         <Kpi label={tr('销售毛利', '매출총이익')} value={grossProfit === null ? '—' : MONEY(grossProfit)} hint={tr('按销售利润表汇总', '판매이윤표 기준')} change={changeRate(grossProfit, priorGrossProfit)} />
         <Kpi label={tr('经营费用', '경영비용')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={currentExpenses.source} change={expenseChange} />
         <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
@@ -383,7 +393,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('广告投入 · 不含税', '광고투입 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年11月及之后费用数据待补充。销售收入与产品成本统一来自金蝶销售利润表。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 Excel 원본을 사용하고 광고비는 6% 세금 제외 환산합니다. 2026년 11월 이후 비용은 자료 보완이 필요합니다. 매출과 제품원가는 金蝶销售利润表 기준입니다. 영업 잔액은 관리 참고치입니다.')}</div>
+      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年11月费用采用本月损益表确认的销售费用、管理费用、财务费用及税金及附加；平台广告明细独立展示，不重复计入。销售收入与产品成本统一来自金蝶销售利润表。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 Excel 원본을 사용하고 광고비는 6% 세금 제외 환산합니다. 2026년 11월 비용은 당월 손익표에서 확인한 판매비·관리비·재무비용·세금 및 부가금을 반영하고, 플랫폼 광고 상세는 중복 합산하지 않습니다. 매출과 제품원가는 金蝶销售利润表 기준입니다. 영업 잔액은 관리 참고치입니다.')}</div>
       {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
         <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
         <div className="mm-expense-breakdown-content">
