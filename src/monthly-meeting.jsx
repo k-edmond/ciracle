@@ -138,8 +138,10 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       };
       return found.length ? {
         total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
-        detail: found.map(x => ({ label: labels[x.category] || x.item_name, amount: Number(x.amount || 0) })),
-        source: '金蝶损益表费用确认',
+        detail: Array.isArray(content?.expenseBreakdown)
+          ? content.expenseBreakdown.map(x => ({ label: x.label, amount: Number(x.amount || 0) }))
+          : found.map(x => ({ label: labels[x.category] || x.item_name, amount: Number(x.amount || 0) })),
+        source: monthStart === '2026-11-01' ? '金蝶损益表费用确认·六项管理分类' : '金蝶损益表费用确认',
         ready: coreFound.length === 3
       } : { total: null, detail: [], source: '费用数据待补充', ready: false };
     }
@@ -233,7 +235,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const annualChart = Array.from({ length: 12 }, (_, i) => {
     const m = '2026-' + String(i + 1).padStart(2, '0');
     const row = contents.find(x => safeMonth(x.month_start) === m);
-    const target = row?.content?.targetSalesInclVat == null ? null : Number(row.content.targetSalesInclVat) / 1.13;
+    const target = row?.content?.targetSalesExVat != null
+      ? Number(row.content.targetSalesExVat)
+      : row?.content?.targetSalesInclVat == null ? null : Number(row.content.targetSalesInclVat) / 1.13;
     const actual = overview.sales.filter(x => x.month === m).reduce((n, x) => n + Number(x.amount || 0), 0);
     return { month: (i + 1) + '月', target, actual: actual || null };
   });
