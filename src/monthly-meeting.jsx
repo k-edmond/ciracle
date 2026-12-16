@@ -314,6 +314,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const [summaryDraft, setSummaryDraft] = useState('');
   const [directionDraft, setDirectionDraft] = useState('');
   const [keyIssuesDraft, setKeyIssuesDraft] = useState('');
+  const [summaryKoDraft, setSummaryKoDraft] = useState('');
+  const [directionKoDraft, setDirectionKoDraft] = useState('');
+  const [keyIssuesKoDraft, setKeyIssuesKoDraft] = useState('');
   const [activeNoteSection, setActiveNoteSection] = useState('summary');
   useEffect(() => {
     setIssueDraft(currentContent.issues || '');
@@ -323,12 +326,18 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     setSummaryDraft(currentContent.summary || '');
     setDirectionDraft(currentContent.direction || '');
     setKeyIssuesDraft(currentContent.keyIssues || '');
+    setSummaryKoDraft(currentContent.summaryKo || '');
+    setDirectionKoDraft(currentContent.directionKo || '');
+    setKeyIssuesKoDraft(currentContent.keyIssuesKo || '');
   }, [month, currentContentVersion]);
 
   const saveMeetingNotes = () => saveContent({
     summary: summaryDraft,
     direction: directionDraft,
     keyIssues: keyIssuesDraft,
+    summaryKo: summaryKoDraft,
+    directionKo: directionKoDraft,
+    keyIssuesKo: keyIssuesKoDraft,
     // Preserve the legacy note fields for historical compatibility.
     issues: issueDraft,
     discussion: discussionDraft,
@@ -570,9 +579,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div className="mm-agenda-layout">
         <div className="mm-agenda-cards">
           {[
-            { key: 'summary', no: '01', title: tr('11月经营总结', '11월 경영 총결'), hint: tr('经营结果与客观分析', '경영실적 및 객관적 분석'), value: summaryDraft, set: setSummaryDraft },
-            { key: 'direction', no: '02', title: tr('2027年经营方向', '2027년 경영 방향'), hint: tr('目标、渠道、产品与市场计划', '목표·채널·제품·시장 계획'), value: directionDraft, set: setDirectionDraft },
-            { key: 'keyIssues', no: '03', title: tr('主要问题及协调事项', '주요 문제 및 협의사항'), hint: tr('需总部确认或跨部门解决', '본사 확인 및 부서 간 해결 필요'), value: keyIssuesDraft, set: setKeyIssuesDraft }
+            { key: 'summary', no: '01', title: tr('11月经营总结', '11월 경영실적'), hint: tr('经营结果与客观分析', '월간 실적 및 주요 분석'), value: ko ? summaryKoDraft : summaryDraft, set: ko ? setSummaryKoDraft : setSummaryDraft },
+            { key: 'direction', no: '02', title: tr('2027年经营方向', '2027년 경영 방향'), hint: tr('目标、渠道、产品与市场计划', '목표·채널·제품·시장 계획'), value: ko ? directionKoDraft : directionDraft, set: ko ? setDirectionKoDraft : setDirectionDraft },
+            { key: 'keyIssues', no: '03', title: tr('主要问题及协调事项', '주요 현안 및 협의·결정 사항'), hint: tr('需总部确认或跨部门解决', '본사 확인 및 부서 간 해결 필요'), value: ko ? keyIssuesKoDraft : keyIssuesDraft, set: ko ? setKeyIssuesKoDraft : setKeyIssuesDraft }
           ].map(item => (
             <button type="button" key={item.key} className={'mm-agenda-card' + (activeNoteSection === item.key ? ' active' : '')} onClick={() => setActiveNoteSection(item.key)}>
               <span className="mm-agenda-card-no">{item.no}</span>
@@ -584,9 +593,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-agenda-editor">
           {(() => {
             const fields = {
-              summary: { title: tr('11月经营总结', '11월 경영 총결'), value: summaryDraft, set: setSummaryDraft, placeholder: tr('经营收入、毛利、渠道结构及平台费用分析…', '매출·매출총이익·채널 구성·플랫폼 비용 분석…') },
-              direction: { title: tr('2027年经营方向', '2027년 경영 방향'), value: directionDraft, set: setDirectionDraft, placeholder: tr('年度目标、渠道策略、产品线、韩国设计协同及展会计划…', '연간 목표·채널 전략·제품군·한국 디자인 협업·전시회 계획…') },
-              keyIssues: { title: tr('主要问题及协调事项', '주요 문제 및 협의사항'), value: keyIssuesDraft, set: setKeyIssuesDraft, placeholder: tr('质量问题、包装方案、出口价格及需要总部决策的事项…', '품질·포장 방안·수출가격·본사 결정 필요사항…') }
+              summary: { title: tr('11月经营总结', '11월 경영실적'), value: ko ? summaryKoDraft : summaryDraft, set: ko ? setSummaryKoDraft : setSummaryDraft, placeholder: tr('经营收入、毛利、渠道结构及平台费用分析…', '매출·매출총이익·채널 구성·플랫폼 비용 분석…') },
+              direction: { title: tr('2027年经营方向', '2027년 경영 방향'), value: ko ? directionKoDraft : directionDraft, set: ko ? setDirectionKoDraft : setDirectionDraft, placeholder: tr('年度目标、渠道策略、产品线、韩国设计协同及展会计划…', '연간 목표·채널 전략·제품군·한국 디자인 협업·전시회 계획…') },
+              keyIssues: { title: tr('主要问题及协调事项', '주요 현안 및 협의·결정 사항'), value: ko ? keyIssuesKoDraft : keyIssuesDraft, set: ko ? setKeyIssuesKoDraft : setKeyIssuesDraft, placeholder: tr('质量问题、包装方案、出口价格及需要总部决策的事项…', '품질·포장 방안·수출가격·본사 결정 필요사항…') }
             };
             const field = fields[activeNoteSection] || fields.summary;
             return <label className="mm-agenda-field"><span><b>{field.title}</b><small>{tr('报告内容', '보고 내용')}</small></span><textarea value={field.value} onChange={e => field.set(e.target.value)} placeholder={field.placeholder} disabled={!canEdit} /></label>;
