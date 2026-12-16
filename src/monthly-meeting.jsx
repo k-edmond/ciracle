@@ -340,7 +340,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
     {error && <div className="error">{error}</div>}
     {message && <div className="success">{message}</div>}
-    <div className="mm-source-note">{tr('公司及平台销售收入、数量与产品成本统一取金蝶销售利润表；平台广告费取财务明细中的1.06税率折算后金额。', '회사 및 플랫폼 매출·수량·제품원가는 金蝶 판매이윤표 기준으로 통일하고, 플랫폼 광고비는 재무 상세자료의 6% 세금 제외 금액을 사용합니다.')}</div>
+    <div className="mm-source-note">{tr('公司及平台销售收入、数量与产品成本统一取金蝶销售利润表；平台营销及服务费用取财务明细中的1.06税率折算后金额。', '회사 및 플랫폼 매출·수량·제품원가는 金蝶 판매이윤표 기준으로 통일하고, 플랫폼 광고비는 재무 상세자료의 6% 세금 제외 금액을 사용합니다.')}</div>
 
     <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
       <div className="mm-executive-chart">
@@ -390,8 +390,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
         <Kpi label={tr('经营费用率', '경영비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('经营费用 ÷ 销售收入', '경영비용 ÷ 매출')} />
         <Kpi label={tr('目标达成率', '목표 달성률')} value={targetAchievement === null ? '—' : targetAchievement.toFixed(1) + '%'} hint={tr('不含税目标口径', '부가세 제외 목표 기준')} />
-        <Kpi label={tr('广告投入 · 不含税', '광고투입 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
-        <Kpi label={tr('广告费率', '광고비율')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('广告投入 ÷ 公司销售收入', '광고비 ÷ 회사 매출')} />
+        <Kpi label={tr('平台营销及服务费用 · 不含税', '플랫폼 마케팅·서비스 비용 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
+        <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
       <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年11月费用采用本月损益表确认的销售费用、管理费用、财务费用及税金及附加；平台广告明细独立展示，不重复计入。销售收入与产品成本统一来自金蝶销售利润表。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 Excel 원본을 사용하고 광고비는 6% 세금 제외 환산합니다. 2026년 11월 비용은 당월 손익표에서 확인한 판매비·관리비·재무비용·세금 및 부가금을 반영하고, 플랫폼 광고 상세는 중복 합산하지 않습니다. 매출과 제품원가는 金蝶销售利润表 기준입니다. 영업 잔액은 관리 참고치입니다.')}</div>
       {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
@@ -415,7 +415,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
-            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投入', '광고투입')}</th><th>{tr('广告环比', '광고비 전월비')}</th><th>{tr('广告占比', '광고비율')}</th><th>{tr('毛利率', '매출총이익률')}</th>
+            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('平台费用', '플랫폼 비용')}</th><th>{tr('费用环比', '비용 전월비')}</th><th>{tr('费用率', '비용률')}</th><th>{tr('毛利率', '매출총이익률')}</th>
           </tr></thead>
           <tbody>{platformRows.map(row => {
             const prior = priorPlatformRows.find(x => x.key === row.key);
@@ -434,7 +434,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           })}</tbody>
         </table>
       </div>
-      <div className="mm-footnote">{tr('广告费取 finance_monthly_items 中各平台明细（已按6%税率折算不含税）；站外推广、第三方费用不分摊至四个平台。', '광고비는 finance_monthly_items의 플랫폼별 상세자료(6% 세금 제외)를 사용하며, 외부홍보·제3자 비용은 4개 플랫폼에 임의 배분하지 않습니다.')}</div>
+      <div className="mm-footnote">{tr('平台营销及服务费用取 finance_monthly_items 中各平台明细（已按6%税率折算不含税）；站外推广、第三方费用不分摊至四个平台。', '광고비는 finance_monthly_items의 플랫폼별 상세자료(6% 세금 제외)를 사용하며, 외부홍보·제3자 비용은 4개 플랫폼에 임의 배분하지 않습니다.')}</div>
       <div className="mm-chart-box mm-chart-short">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={platformRows}>
