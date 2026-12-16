@@ -124,10 +124,12 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const priorGrossProfit = priorProfit.length ? (sum(priorProfit, 'gross') || sum(priorProfit, 'revenue') - priorCogs) : null;
 
   const getExpenses = (content, monthStart) => {
-    if (monthStart >= '2026-11-01') {
-      const rows = overview.expenses.filter(x => x.month_start === monthStart && String(x.source_row_ref || '').endsWith('|period_total'));
+    // Callers may pass either YYYY-MM or YYYY-MM-DD. Normalize before comparing.
+    const normalizedMonth = safeMonth(monthStart);
+    if (normalizedMonth >= '2026-11') {
+      const rows = overview.expenses.filter(x => safeMonth(x.month_start) === normalizedMonth && String(x.source_row_ref || '').endsWith('|period_total'));
       const wanted = ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'];
-      if (monthStart === '2026-11-01') wanted.push('tax_surcharge');
+      if (normalizedMonth === '2026-11') wanted.push('tax_surcharge');
       const found = rows.filter(x => wanted.includes(x.category));
       const coreFound = found.filter(x => ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category));
       const labels = {
@@ -141,7 +143,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         detail: Array.isArray(content?.expenseBreakdown)
           ? content.expenseBreakdown.map(x => ({ label: x.label, amount: Number(x.amount || 0) }))
           : found.map(x => ({ label: labels[x.category] || x.item_name, amount: Number(x.amount || 0) })),
-        source: monthStart === '2026-11-01' ? '金蝶损益表费用确认·六项管理分类' : '金蝶损益表费用确认',
+        source: normalizedMonth === '2026-11' ? '金蝶损益表费用确认·六项管理分类' : '金蝶损益表费用确认',
         ready: coreFound.length === 3
       } : { total: null, detail: [], source: '费用数据待补充', ready: false };
     }
@@ -309,15 +311,30 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const [discussionDraft, setDiscussionDraft] = useState('');
   const [decisionDraft, setDecisionDraft] = useState('');
   const [actionDraft, setActionDraft] = useState('');
-  const [activeNoteSection, setActiveNoteSection] = useState('issues');
+  const [summaryDraft, setSummaryDraft] = useState('');
+  const [directionDraft, setDirectionDraft] = useState('');
+  const [keyIssuesDraft, setKeyIssuesDraft] = useState('');
+  const [activeNoteSection, setActiveNoteSection] = useState('summary');
   useEffect(() => {
     setIssueDraft(currentContent.issues || '');
     setDiscussionDraft(currentContent.discussion || '');
     setDecisionDraft(currentContent.decisions || '');
     setActionDraft(currentContent.actions || '');
+    setSummaryDraft(currentContent.summary || '');
+    setDirectionDraft(currentContent.direction || '');
+    setKeyIssuesDraft(currentContent.keyIssues || '');
   }, [month, currentContentVersion]);
 
-  const saveMeetingNotes = () => saveContent({ issues: issueDraft, discussion: discussionDraft, decisions: decisionDraft, actions: actionDraft });
+  const saveMeetingNotes = () => saveContent({
+    summary: summaryDraft,
+    direction: directionDraft,
+    keyIssues: keyIssuesDraft,
+    // Preserve the legacy note fields for historical compatibility.
+    issues: issueDraft,
+    discussion: discussionDraft,
+    decisions: decisionDraft,
+    actions: actionDraft
+  });
   const expenseChange = changeRate(currentExpenses.total, priorExpenses.total);
   const selectedMonthLabel = monthLabel(month);
   const platformSalesTotal = platformRows.reduce((n, x) => n + x.sales, 0);
@@ -549,18 +566,17 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </Panel>
     </div>
 
-    <Panel title={tr('07 · 主要问题、讨论与决策', '07 · 주요 문제점·토론 및 의사결정')} sub={tr('会议前整理问题，会议中记录讨论，会议后留下决定与执行事项。', '회의 전 문제를 정리하고, 회의 중 토론, 회의 후 결정 및 실행사항을 기록.')}>
+    <Panel title={tr('07 · 经营总结、发展方向与重点问题', '07 · 경영 총결·향후 방향·주요 현안')} sub={tr('围绕经营结果、年度重点和需协调事项形成闭环管理。', '경영실적, 연간 중점과 협의 필요 사안을 중심으로 관리.')} >
       <div className="mm-agenda-layout">
         <div className="mm-agenda-cards">
           {[
-            { key: 'issues', no: '01', title: tr('核心问题', '핵심 문제점'), hint: tr('需要解决的经营问题', '해결이 필요한 경영 이슈'), value: issueDraft, set: setIssueDraft },
-            { key: 'discussion', no: '02', title: tr('会议讨论', '회의 토론사항'), hint: tr('韩国总部与中国法人共同讨论', '한국 본사와 중국 법인의 협의'), value: discussionDraft, set: setDiscussionDraft },
-            { key: 'decisions', no: '03', title: tr('最终决策', '최종 결정사항'), hint: tr('已确认的决定与待定事项', '확정 결정 및 보류 사항'), value: decisionDraft, set: setDecisionDraft },
-            { key: 'actions', no: '04', title: tr('后续执行', '후속 실행사항'), hint: tr('负责人、期限与进度', '담당자 · 기한 · 진행상태'), value: actionDraft, set: setActionDraft }
+            { key: 'summary', no: '01', title: tr('11月经营总结', '11월 경영 총결'), hint: tr('经营结果与客观分析', '경영실적 및 객관적 분석'), value: summaryDraft, set: setSummaryDraft },
+            { key: 'direction', no: '02', title: tr('2027年经营方向', '2027년 경영 방향'), hint: tr('目标、渠道、产品与市场计划', '목표·채널·제품·시장 계획'), value: directionDraft, set: setDirectionDraft },
+            { key: 'keyIssues', no: '03', title: tr('主要问题及协调事项', '주요 문제 및 협의사항'), hint: tr('需总部确认或跨部门解决', '본사 확인 및 부서 간 해결 필요'), value: keyIssuesDraft, set: setKeyIssuesDraft }
           ].map(item => (
             <button type="button" key={item.key} className={'mm-agenda-card' + (activeNoteSection === item.key ? ' active' : '')} onClick={() => setActiveNoteSection(item.key)}>
               <span className="mm-agenda-card-no">{item.no}</span>
-              <span className="mm-agenda-card-copy"><b>{item.title}</b><small>{item.hint}</small><em>{item.value?.trim() ? item.value.trim().replace(/\s+/g, ' ').slice(0, 76) : tr('尚未填写', '아직 작성되지 않았습니다')}</em></span>
+              <span className="mm-agenda-card-copy"><b>{item.title}</b><small>{item.hint}</small><em>{item.value?.trim() ? item.value.trim().replace(/\\s+/g, ' ').slice(0, 76) : tr('尚未填写', '아직 작성되지 않았습니다')}</em></span>
               <span className="mm-agenda-card-arrow">›</span>
             </button>
           ))}
@@ -568,19 +584,18 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-agenda-editor">
           {(() => {
             const fields = {
-              issues: { title: tr('核心问题', '핵심 문제점'), value: issueDraft, set: setIssueDraft, placeholder: tr('整理本月需要解决的经营问题、风险及原因…', '이번 달 해결해야 할 경영 문제와 리스크, 원인을 정리하세요…') },
-              discussion: { title: tr('会议讨论', '회의 토론사항'), value: discussionDraft, set: setDiscussionDraft, placeholder: tr('记录韩国总部与中国法人需要共同讨论、确认的事项…', '한국 본사와 중국 법인이 함께 논의하고 확인할 사항을 기록하세요…') },
-              decisions: { title: tr('最终决策', '최종 결정사항'), value: decisionDraft, set: setDecisionDraft, placeholder: tr('记录已确认的决定；未决定事项请明确标记待定。', '확정된 결정사항을 기록하고, 미결정 사항은 보류로 표시하세요.') },
-              actions: { title: tr('后续执行', '후속 실행사항'), value: actionDraft, set: setActionDraft, placeholder: tr('事项｜负责人｜完成期限｜进度', '업무｜담당자｜완료기한｜진행상태') }
+              summary: { title: tr('11月经营总结', '11월 경영 총결'), value: summaryDraft, set: setSummaryDraft, placeholder: tr('经营收入、毛利、渠道结构及平台费用分析…', '매출·매출총이익·채널 구성·플랫폼 비용 분석…') },
+              direction: { title: tr('2027年经营方向', '2027년 경영 방향'), value: directionDraft, set: setDirectionDraft, placeholder: tr('年度目标、渠道策略、产品线、韩国设计协同及展会计划…', '연간 목표·채널 전략·제품군·한국 디자인 협업·전시회 계획…') },
+              keyIssues: { title: tr('主要问题及协调事项', '주요 문제 및 협의사항'), value: keyIssuesDraft, set: setKeyIssuesDraft, placeholder: tr('质量问题、包装方案、出口价格及需要总部决策的事项…', '품질·포장 방안·수출가격·본사 결정 필요사항…') }
             };
-            const field = fields[activeNoteSection] || fields.issues;
-            return <label className="mm-agenda-field"><span><b>{field.title}</b><small>{tr('详细内容', '상세 내용')}</small></span><textarea value={field.value} onChange={e => field.set(e.target.value)} placeholder={field.placeholder} disabled={!canEdit} /></label>;
+            const field = fields[activeNoteSection] || fields.summary;
+            return <label className="mm-agenda-field"><span><b>{field.title}</b><small>{tr('报告内容', '보고 내용')}</small></span><textarea value={field.value} onChange={e => field.set(e.target.value)} placeholder={field.placeholder} disabled={!canEdit} /></label>;
           })()}
         </div>
       </div>
       <div className="mm-save-row">
         {currentContentRow?.updated_at && <small>{tr('最近更新', '최근 수정')} · {new Date(currentContentRow.updated_at).toLocaleString(ko ? 'ko-KR' : 'zh-CN')}</small>}
-        {canEdit && <button className="mm-primary-btn" onClick={saveMeetingNotes} disabled={saving}>{saving ? tr('保存中…', '저장 중…') : tr('保存会议记录', '회의 기록 저장')}</button>}
+        {canEdit && <button className="mm-primary-btn" onClick={saveMeetingNotes} disabled={saving}>{saving ? tr('保存中…', '저장 중…') : tr('保存会议内容', '회의 내용 저장')}</button>}
       </div>
     </Panel>
 
