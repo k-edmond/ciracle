@@ -141,8 +141,25 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       return found.length ? {
         total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
         detail: Array.isArray(content?.expenseBreakdown)
-          ? content.expenseBreakdown.map(x => ({ label: x.label, amount: Number(x.amount || 0) }))
-          : found.map(x => ({ label: labels[x.category] || x.item_name, amount: Number(x.amount || 0) })),
+          ? content.expenseBreakdown.map(x => ({
+              label: ko ? ({
+                '工资及社保': '급여 및 사회보험',
+                '物流仓储': '물류/창고',
+                '推广费': '마케팅비',
+                '服务费': '대행수수료',
+                '业务报销': '사무비용',
+                '其他': '기타',
+                '税金及附加（单列）': '세금 및 부가세',
+                '税金及附加': '세금 및 부가세'
+              }[x.label] || x.label) : x.label,
+              amount: Number(x.amount || 0)
+            }))
+          : found.map(x => ({ label: ko ? ({
+              '销售费用': '판매비',
+              '管理费用': '관리비',
+              '财务费用': '재무비용',
+              '税金及附加': '세금 및 부가세'
+            }[labels[x.category]] || labels[x.category] || x.item_name) : (labels[x.category] || x.item_name), amount: Number(x.amount || 0) })),
         source: normalizedMonth === '2026-11' ? '金蝶损益表费用确认·六项管理分类' : '金蝶损益表费用确认',
         ready: coreFound.length === 3
       } : { total: null, detail: [], source: '费用数据待补充', ready: false };
