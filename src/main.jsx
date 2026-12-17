@@ -129,13 +129,43 @@ function App() {
   useEffect(() => {
     let alive = true;
     async function loadMember() {
-      if (!supabase || !session?.user) { setMembership(null); setLoading(false); return; }
-      setLoading(true); setError('');
+      if (!supabase || !session?.user) {
+        setMembership(null);
+        setLoading(false);
+        return;
+      }
+
+      // Reuse this tab's last verified membership while refreshing it from Supabase.
+      // This avoids a full-screen permission spinner on every same-tab page revisit.
+      const cacheKey = 'ciracle_membership_' + session.user.id;
+      let hasCachedMembership = false;
+      try {
+        const cached = window.sessionStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && !parsed.denied && parsed.is_active) {
+            setMembership(parsed);
+            setLoading(false);
+            hasCachedMembership = true;
+          }
+        }
+      } catch (_) {}
+
+      if (!hasCachedMembership) setLoading(true);
+      setError('');
       const { data, error: memberError } = await supabase.from('app_users').select('display_name, role, is_active, can_view_management, can_view_korea_meeting').eq('user_id', session.user.id).maybeSingle();
       if (!alive) return;
-      if (memberError) { setError('无法验证成员权限：' + memberError.message); setMembership({ denied: true }); }
-      else if (!data || !data.is_active) setMembership({ denied: true });
-      else setMembership(data);
+      if (memberError) {
+        setError('无法验证成员权限：' + memberError.message);
+        setMembership({ denied: true });
+        try { window.sessionStorage.removeItem(cacheKey); } catch (_) {}
+      } else if (!data || !data.is_active) {
+        setMembership({ denied: true });
+        try { window.sessionStorage.removeItem(cacheKey); } catch (_) {}
+      } else {
+        setMembership(data);
+        try { window.sessionStorage.setItem(cacheKey, JSON.stringify(data)); } catch (_) {}
+      }
       setLoading(false);
     }
     loadMember();
@@ -183,6 +213,7 @@ function App() {
   const signOut = async () => {
     if (session?.user) await supabase?.from('app_access_logs').insert({ user_id: session.user.id, display_name: membership?.display_name || session.user.email, event_type: 'logout', route: onlineViewerMode ? '/?view=online' : '/', user_agent: navigator.userAgent });
     visitLoggedFor.current = null;
+    try { if (session?.user?.id) window.sessionStorage.removeItem('ciracle_membership_' + session.user.id); } catch (_) {}
     await supabase?.auth.signOut(); setReport(null); setMembership(null);
   };
 
