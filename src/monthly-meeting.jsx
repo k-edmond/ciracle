@@ -387,7 +387,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
     {error && <div className="error">{error}</div>}
     {message && <div className="success">{message}</div>}
-    <div className="mm-source-note">{tr('公司及平台销售收入、数量与产品成本统一取金蝶销售利润表；平台营销及服务费用取财务明细中的1.06税率折算后金额。', '회사 및 플랫폼 매출·수량·제품원가는 金蝶 판매이윤표 기준으로 통일하고, 플랫폼 광고비는 재무 상세자료의 6% 세금 제외 금액을 사용합니다.')}</div>
+    
 
     <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
       <div className="mm-executive-chart">
@@ -430,9 +430,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <div className="mm-kpi-grid">
         <Kpi label={tr('销售收入 · 不含税', '매출액 · 부가세 제외')} value={MONEY(revenue)} hint={tr('金蝶销售利润表', '金蝶 판매명세')} change={changeRate(revenue, priorRevenue)} />
-        <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint={tr('金蝶销售利润表', '金蝶 판매이윤표')} change={changeRate(cogs, priorCogs)} />
-        <Kpi label={tr('赠品数量', '증정수량')} value={NUMBER(giftQty)} hint={tr('销售收入为0且发生产品成本的记录', '매출 0원·제품원가 발생 내역')} />
-        <Kpi label={tr('销售毛利', '매출총이익')} value={grossProfit === null ? '—' : MONEY(grossProfit)} hint={tr('按销售利润表汇总', '판매이윤표 기준')} change={changeRate(grossProfit, priorGrossProfit)} />
+        <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint="" change={changeRate(cogs, priorCogs)} />
+        <Kpi label={tr('赠品数量', '증정수량')} value={NUMBER(giftQty)} hint="" />
+        <Kpi label={tr('销售毛利', '매출총이익')} value={grossProfit === null ? '—' : MONEY(grossProfit)} hint="" change={changeRate(grossProfit, priorGrossProfit)} />
         <Kpi label={tr('经营费用', '경영비용')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={currentExpenses.source} change={expenseChange} />
         <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
         <Kpi label={tr('经营费用率', '경영비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('经营费用 ÷ 销售收入', '경영비용 ÷ 매출')} />
@@ -498,7 +498,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </Panel>
 
     <div className="mm-two-col">
-      <Panel title={tr('03 · 年度目标与实际销售', '03 · 연간 목표매출 및 실제매출')} sub={tr('目标销售额按13%税率换算为不含税；实际销售额取金蝶销售利润表。', '목표매출은 13% 세금 제외 환산, 실제매출은 金蝶 판매명세 기준.')}>
+      <Panel title={tr('03 · 年度目标与实际销售', '03 · 연간 목표매출 및 실제매출')} sub="">
         <div className="mm-chart-box">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={annualChart}>
@@ -514,7 +514,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </div>
         <div className="mm-footnote">{tr('目标数据取自会议 Excel 的“目标合计”行，原始含税金额保留在资料中。', '목표는 회의 엑셀의 목표 합계 행 기준이며 원본 세금 포함 금액을 보존.')}</div>
       </Panel>
-      <Panel title={tr('04 · 产品成本率趋势', '04 · 제품 원가율 추이')} sub={tr('按金蝶销售收入与销售利润表成本计算', '金蝶 매출 및 판매이윤표 원가 기준')}>
+      <Panel title={tr('04 · 产品成本率趋势', '04 · 제품 원가율 추이')} sub="">
         <div className="mm-chart-box">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={costTrend}>
@@ -535,7 +535,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     </div>
 
     <div className="mm-two-col">
-      <Panel title={tr('05 · 产品销售 TOP 10', '05 · 제품별 매출 TOP 10')} sub={tr('按金蝶销售利润表排序，可切换销售额、销量、成本率及毛利率。', '金蝶 판매명세 기준. 매출액·판매수량·원가율·이익률로 정렬 전환.')}>
+      <Panel title={tr('05 · 产品销售 TOP 10', '05 · 제품별 매출 TOP 10')} sub="">
         <div className="mm-filter-row">
           <label>{tr('排名指标', '순위 기준')}
             <select value={productMetric} onChange={e => setProductMetric(e.target.value)}>
@@ -582,7 +582,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           </div>
         </div>}
       </Panel>
-      <Panel title={tr('06 · 客户销售 TOP 10', '06 · 거래처 매출 TOP 10')} sub={tr('按金蝶销售收入排序，显示客户销售额与销售数量。', '金蝶 매출 기준 거래처 순위 · 매출액 및 판매수량.')}>
+      <Panel title={tr('06 · 客户销售 TOP 10', '06 · 거래처 매출 TOP 10')} sub="">
         <div className="mm-table-wrap">
           <table className="mm-table">
             <thead><tr><th>#</th><th>{tr('客户 / 업체', '거래처')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('销售占比', '매출비중')}</th></tr></thead>
