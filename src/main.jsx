@@ -851,9 +851,7 @@ function PlatformCostsDashboard({supabase}) {
  const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  async function load(){
   setLoading(true);setError('');
-  const {data,error}=await supabase.from('v_platform_expense_items')
-   .select('month_start,platform,expense_type,item_name,amount,amount_basis,source_type,record_status,source_row_ref,notes')
-   .order('month_start',{ascending:true}).order('platform',{ascending:true}).order('item_name',{ascending:true});
+  const {data,error}=await supabase.rpc('get_platform_expense_items');
   if(error)setError(error.message);else setRows(data||[]);
   setLoading(false);
  }
@@ -921,7 +919,7 @@ function FinanceDashboard({supabase,session,membership}) {
    supabase.from('finance_reconciliations').select('id,month_start,metric_key,metric_label,raw_value,manual_value,selected_value,selected_source,difference,reconciliation_status,explanation,raw_source_file_id,manual_source_file_id').order('month_start',{ascending:false}).limit(5000),
    supabase.from('finance_monthly').select('month_start,revenue_ex_vat,product_cogs,marketing_expense,payroll_expense,logistics_expense,other_expense,operating_profit,status,source_file_name,notes').order('month_start',{ascending:false}).limit(120),
    supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').neq('status','archived').order('uploaded_at',{ascending:false}).limit(100),
-   supabase.from('v_platform_expense_items').select('month_start,platform,expense_type,item_name,amount,record_status,source_row_ref,notes').order('month_start',{ascending:false}).limit(10000)
+   supabase.rpc('get_platform_expense_items')
   ]);
   const failed=[i.error,c.error,m.error,s.error,pc.error].filter(Boolean);
   if(failed.length){setError(failed.map(x=>x.message).join(' · '));setLoading(false);return;}
@@ -1294,7 +1292,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const canViewPlatformCosts=canEdit||membership?.can_view_management===true;
  const monthEnd=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
  useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
- useEffect(()=>{if(!canViewPlatformCosts){setPlatformExpenseRows([]);setPlatformExpenseLoading(false);return;}let alive=true;(async()=>{setPlatformExpenseLoading(true);const {data,error}=await supabase.from('v_platform_expense_items').select('month_start,platform,expense_type,item_name,amount,record_status,source_row_ref,notes').order('month_start');if(!alive)return;if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}setPlatformExpenseLoading(false);})();return()=>{alive=false;};},[supabase,canViewPlatformCosts]);
+ useEffect(()=>{if(!canViewPlatformCosts){setPlatformExpenseRows([]);setPlatformExpenseLoading(false);return;}let alive=true;(async()=>{setPlatformExpenseLoading(true);const {data,error}=await supabase.rpc('get_platform_expense_items');if(!alive)return;if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}setPlatformExpenseLoading(false);})();return()=>{alive=false;};},[supabase,canViewPlatformCosts]);
  useEffect(()=>{let alive=true;(async()=>{setMeetingLoading(true);setMessage('');setError('');const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();if(!alive)return;if(error){setError(error.message);setMeeting(empty);}else setMeeting({...empty,...(data?.content||{}),onlineAds:{...empty.onlineAds,...(data?.content?.onlineAds||{})}});setMeetingLoading(false);})();return()=>{alive=false;};},[supabase,weekStart]);
  async function loadEvents(){const {data,error}=await supabase.from('weekly_meeting_events').select('id,event_date,title,note').gte('event_date',monthStart).lte('event_date',monthEnd).order('event_date').order('created_at');if(error)setError(error.message);else setEvents(data||[]);}
  useEffect(()=>{loadEvents();},[supabase,monthStart,monthEnd]);
