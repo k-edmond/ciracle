@@ -852,7 +852,7 @@ function PlatformCostsDashboard({supabase}) {
  async function load(){
   setLoading(true);setError('');
   const {data,error}=await supabase.from('finance_monthly_items')
-   .select('month_start,item_name,amount,amount_basis,record_status,source_row_ref')
+   .select('month_start,item_name,amount,amount_basis,record_status,source_row_ref,notes')
    .eq('category','marketing').like('source_row_ref','manual_input|%|detail')
    .neq('record_status','excluded').neq('record_status','superseded')
    .order('month_start',{ascending:true}).order('item_name',{ascending:true});
@@ -860,23 +860,53 @@ function PlatformCostsDashboard({supabase}) {
   setLoading(false);
  }
  useEffect(()=>{load();},[]);
- const names=[...new Set(rows.map(x=>x.item_name))].sort();
+ const classify=(name)=>{
+  if(/投放|推广/.test(name))return '广告投放';
+  if(/服务费/.test(name))return '平台服务费';
+  return '达人及平台运营客服';
+ };
+ const grouped=rows.reduce((acc,row)=>{
+  const key=classify(row.item_name);
+  acc[key]=(acc[key]||0)+Number(row.amount||0);
+  return acc;
+ },{});
+ const total=rows.reduce((n,x)=>n+Number(x.amount||0),0);
  const months=[...new Set(rows.map(x=>x.month_start))].sort();
+ const names=[...new Set(rows.map(x=>x.item_name))].sort();
  const matrix=months.map(month=>{
   const list=rows.filter(x=>x.month_start===month);
   const values=Object.fromEntries(names.map(name=>[name,list.filter(x=>x.item_name===name).reduce((n,x)=>n+Number(x.amount||0),0)]));
   return {month,...values,total:list.reduce((n,x)=>n+Number(x.amount||0),0)};
  });
- const allTotal=rows.reduce((n,x)=>n+Number(x.amount||0),0);
+ const pending=rows.filter(x=>x.record_status==='unreviewed').length;
  return <div className="finance-dashboard">
-  <div className="section-head"><div><h2>平台费用明细</h2><p>天猫、京东、小红书、抖音及其他推广费用；统一按不含税金额展示。</p></div><button className="secondary" type="button" onClick={load}>刷新数据</button></div>
+  <div className="section-head"><div><h2>平台费用明细</h2><p>按平台自动扣款、广告投放、达人及平台运营客服分层；不含公司产品成本及利润。</p></div><button className="secondary" type="button" onClick={load}>刷新数据</button></div>
   {error&&<div className="error">{error}</div>}
   {loading?<div className="empty-panel compact">正在读取平台费用…</div>:<>
-   <div className="metrics"><Metric label="累计平台费用（不含税）" value={'¥'+money(allTotal)} hint="按各项目确认金额口径汇总；客服费用已按¥1,000更正，不再二次扣税"/><Metric label="统计月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7):'暂无数据'}/><Metric label="费用明细行" value={count(rows.length)} hint="平台及推广费用明细"/></div>
-   <section className="panel"><div className="panel-head"><div><h2>月度平台费用结构</h2><p>每项按原始费用明细汇总；空白代表该月未提供该项，不代表确认金额为零。</p></div></div>
-    {matrix.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th>{names.map(name=><th key={name}>{name}</th>)}<th>合计（不含税）</th></tr></thead><tbody>{matrix.map(row=><tr key={row.month}><td>{row.month.slice(0,7)}</td>{names.map(name=><td key={name}>{row[name]?'¥'+money(row[name]):'—'}</td>)}<td className="strong-cell">¥{money(row.total)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台费用明细。</div>}
+   <div className="metrics">
+    <Metric label="已录入费用明细（不含税）" value={'¥'+money(total)} hint="仅汇总已录入的1—11月平台费用明细，不代表完整平台总成本"/>
+    <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7):'暂无数据'}/>
+    <Metric label="待核对明细" value={count(pending)} hint="原始记录保留，核对完成前不标记为最终确认"/>
+   </div>
+   <section className="panel"><div className="panel-head"><div><h2>费用分类汇总</h2><p>各类按现有费用明细名称归类；平台自动扣款尚未与四个平台结算原单完成最终勾稽，因此不虚列金额。</p></div></div>
+    <div className="metrics">
+     <Metric label="广告投放" value={'¥'+money(grouped['广告投放']||0)} hint="投放、站外推广等明细"/>
+     <Metric label="平台服务费" value={'¥'+money(grouped['平台服务费']||0)} hint="现有手工费用明细中的服务费"/>
+     <Metric label="达人及平台运营客服" value={'¥'+money(grouped['达人及平台运营客服']||0)} hint="第三方、达人及客服等明细"/>
+    </div>
+    <div className="upload-note"><b>平台自动扣款</b><span>待按天猫、京东、小红书、抖音各自结算原单核对后接入。京东11月原始行已上传，但仍需完成订单正向、退款、保险及服务项目分类，当前不并入已录入费用合计。</span></div>
    </section>
-   <section className="panel"><div className="panel-head"><div><h2>计算口径</h2><p>平台明细独立展示，不加进公司损益中的销售费用、管理费用或财务费用。</p></div></div><div className="upload-note"><b>金额口径</b><span>一般平台费用按已确认的6%税率换算并保留原始值；天猫客服、抖音客服按用户确认的¥1,000记录，不再执行第二次税额扣除。</span></div></section>
+   <section className="panel"><div className="panel-head"><div><h2>月度费用结构</h2><p>单位：RMB，不含税。空白表示该月未录入该项目，不代表金额为零。</p></div></div>
+    {matrix.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th>{names.map(name=><th key={name}>{name}</th>)}<th>合计</th></tr></thead><tbody>{matrix.map(row=><tr key={row.month}><td>{row.month.slice(0,7)}</td>{names.map(name=><td key={name}>{row[name]?'¥'+money(row[name]):'—'}</td>)}<td className="strong-cell">¥{money(row.total)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无平台费用明细。</div>}
+   </section>
+   <section className="panel"><div className="panel-head"><div><h2>费用明细及核对状态</h2><p>明细保留原项目名称，未核对数据不会被误标为最终确认。</p></div></div>
+    <div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>费用项目</th><th>分类</th><th>金额（不含税）</th><th>状态</th></tr></thead><tbody>
+     {rows.map((row,i)=><tr key={row.source_row_ref+'|'+row.month_start+'|'+i}><td>{row.month_start.slice(0,7)}</td><td>{row.item_name}</td><td>{classify(row.item_name)}</td><td>¥{money(row.amount)}</td><td><span className="tag">{row.record_status==='reconciled'?'已核对':row.record_status==='unreviewed'?'待核对':row.record_status}</span></td></tr>)}
+    </tbody></table></div>
+   </section>
+   <section className="panel"><div className="panel-head"><div><h2>统计口径</h2><p>平台费用与公司损益分开呈现，避免重复扣减。</p></div></div>
+    <div className="upload-note"><b>金额处理</b><span>一般平台费用按已确认的6%税率换算为不含税；天猫客服及抖音客服按用户确认的¥1,000/笔记录，不再二次扣税。抖音精选联盟佣金仅能从抖音结算账单达人佣金中统计，不能再从手工广告表重复计入。</span></div>
+   </section>
   </>}
  </div>;
 }
