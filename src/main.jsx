@@ -1311,9 +1311,10 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const selectedExpenseMonths=expenseMonth==='ALL'?expenseMonths:expenseMonths.filter(m=>m===expenseMonth);
  const selectedExpenseRowsAll=platformExpenseRows.filter(x=>selectedExpenseMonths.includes(String(x.month_start||'').slice(0,7)));
  const selectedSalesRowsAll=salesRows.filter(x=>selectedExpenseMonths.includes(String(x.sale_date||'').slice(0,7)));
+ const selectedPlatformSalesRowsAll=selectedSalesRowsAll.filter(x=>platforms.some(p=>String(x.customer||'').includes(p.match)));
  const activePlatforms=expensePlatform==='ALL'?platforms:platforms.filter(p=>p.name===expensePlatform);
  const selectedExpenseRows=expensePlatform==='ALL'?selectedExpenseRowsAll:selectedExpenseRowsAll.filter(x=>x.platform===expensePlatform);
- const selectedSalesRows=expensePlatform==='ALL'?selectedSalesRowsAll:selectedSalesRowsAll.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform));
+ const selectedSalesRows=expensePlatform==='ALL'?selectedPlatformSalesRowsAll:selectedPlatformSalesRowsAll.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform));
  const selectedExpenseTotal=sum(selectedExpenseRows,'amount');
  const selectedSalesTotal=sum(selectedSalesRows,'amount');
  const selectedExpenseRate=selectedSalesTotal?selectedExpenseTotal/selectedSalesTotal*100:null;
@@ -1334,7 +1335,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
   const costRows=selectedExpenseRowsAll.filter(x=>String(x.month_start).slice(0,7)===month);
   const saleRows=selectedSalesRowsAll.filter(x=>String(x.sale_date).slice(0,7)===month);
   const cost=expensePlatform==='ALL'?sum(costRows,'amount'):sum(costRows.filter(x=>x.platform===expensePlatform),'amount');
-  const revenue=expensePlatform==='ALL'?sum(saleRows,'amount'):sum(saleRows.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform)),'amount');
+  const revenue=expensePlatform==='ALL'?sum(saleRows.filter(x=>platforms.some(p=>String(x.customer||'').includes(p.match))),'amount'):sum(saleRows.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform)),'amount');
   return {month,cost,revenue,rate:revenue?cost/revenue*100:null};
  });
  const maxMonthlyCost=Math.max(1,...monthlyTrend.map(x=>x.cost));
