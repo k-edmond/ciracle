@@ -864,14 +864,14 @@ function PlatformCostsDashboard({supabase}) {
   const s=String(name||'');
   if(/^天猫[-—]/.test(s))return '天猫';
   if(/^京东[-—]/.test(s))return '京东';
-  if(/^小红书[-—]/.test(s))return '小红书';
+  if(/^小红书[-—]/.test(s)||/^站外推广$/.test(s))return '小红书';
   if(/^抖音[-—]/.test(s))return '抖音';
   return '未分配平台';
  };
  const classify=(name)=>{
   const s=String(name||'');
   if(/投放及服务费/.test(s))return '广告及服务费（合并项）';
-  if(/投放|推广/.test(s))return '广告投放';
+  if(/投放|推广|千牛|千帆|聚光/.test(s))return '广告投放';
   if(/服务费/.test(s))return '平台服务费';
   return '达人及平台运营客服';
  };
@@ -898,11 +898,11 @@ function PlatformCostsDashboard({supabase}) {
     <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7):'暂无数据'}/>
     <Metric label="待核对明细" value={count(pending)} hint="核对完成前不标记为最终确认"/>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2>四个平台费用汇总</h2><p>按平台独立统计；未带平台名称的第三方/站外项目暂列“未分配平台”，不擅自归属。</p></div></div>
+   <section className="panel"><div className="panel-head"><div><h2>四个平台费用汇总</h2><p>按平台独立统计；“站外推广”按原始明细中的小红书聚光归入小红书，只有未注明平台的“第三方费用”保留待归属。</p></div></div>
     {platformSummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th><th>广告投放</th><th>平台服务费</th><th>广告及服务费（合并）</th><th>达人及客服</th><th>合计</th><th>明细数</th></tr></thead><tbody>
      {platformSummary.map(p=><tr key={p.platform}><td>{p.platform}</td><td>{p['广告投放']?'¥'+money(p['广告投放']):'—'}</td><td>{p['平台服务费']?'¥'+money(p['平台服务费']):'—'}</td><td>{p['广告及服务费（合并项）']?'¥'+money(p['广告及服务费（合并项）']):'—'}</td><td>{p['达人及平台运营客服']?'¥'+money(p['达人及平台运营客服']):'—'}</td><td className="strong-cell">¥{money(p.total)}</td><td>{count(p.count)}</td></tr>)}
     </tbody><tfoot><tr><th>合计</th><th colSpan="4">按平台分类汇总</th><th>¥{money(total)}</th><th>{count(rows.length)}</th></tr></tfoot></table></div>:<div className="empty-panel compact">暂无平台费用明细。</div>}
-    <div className="upload-note"><b>分类说明</b><span>原始项目“投放及服务费”属于合并口径，暂不拆成纯广告或纯服务费；第三方费用、站外推广等未标明平台的项目先列入未分配平台。</span></div>
+    <div className="upload-note"><b>分类说明</b><span>原始项目“投放及服务费”属于合并口径，暂不拆成纯广告或纯服务费；“站外推广”按小红书聚光归类；“第三方费用”因没有平台字段，仍单独待归属。</span></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>月度平台费用趋势</h2><p>单位：RMB，不含税。空白表示该月未录入，不代表金额为零。</p></div></div>
     {monthlyPlatform.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th>{platforms.map(p=><th key={p}>{p}</th>)}<th>合计</th></tr></thead><tbody>{monthlyPlatform.map(row=><tr key={row.month}><td>{row.month.slice(0,7)}</td>{platforms.map(p=><td key={p}>{row[p]?'¥'+money(row[p]):'—'}</td>)}<td className="strong-cell">¥{money(row.total)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">暂无月度数据。</div>}
