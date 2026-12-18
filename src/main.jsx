@@ -1379,12 +1379,15 @@ function WeeklyReport({supabase,session,membership,lang}) {
       </article>)}
      </div>
      <div className="panel-head" style={{marginTop:8}}><div><h3>{tr('月度投入趋势与销售占比','월별 투입 추이 및 매출 대비 비중')}</h3><p>{tr('每月费用与同月金蝶平台销售收入对照；空白月份不推定为零。','월별 비용과 같은 달 金蝶 플랫폼 매출을 비교합니다. 자료가 없는 달을 0으로 간주하지 않습니다.')}</p></div></div>
-     {monthlyTrend.length?<div style={{display:'grid',gap:10,marginBottom:18}}>{monthlyTrend.map(m=><div key={m.month} style={{display:'grid',gridTemplateColumns:'62px minmax(90px,1fr) 110px 72px',gap:10,alignItems:'center'}}>
-      <b style={{fontSize:13}}>{m.month.slice(5)}月</b>
-      <div style={{height:12,background:'#edf1f5',borderRadius:99,overflow:'hidden'}}><div style={{height:'100%',width:(m.cost/maxMonthlyCost*100)+'%',background:'#315f8c',borderRadius:99}}/></div>
-      <span style={{fontSize:12,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>¥{money(m.cost)}</span>
-      <b style={{fontSize:12,textAlign:'right',color:m.rate===null?'#94a3b8':m.rate>=30?'#a34b37':'#315f8c'}}>{m.rate===null?'—':m.rate.toFixed(1)+'%'}</b>
-     </div>)}</div>:<div className="empty-panel compact">{tr('当前筛选范围暂无费用记录。','현재 필터 범위에 비용 기록이 없습니다.')}</div>}
+     {monthlyTrend.length?<div style={{marginBottom:18}}>
+      <div style={{display:'grid',gridTemplateColumns:'62px minmax(90px,1fr) 110px 110px 72px',gap:10,alignItems:'center',padding:'0 0 7px',fontSize:11,color:'#64748b'}}><span>{tr('月份','월')}</span><span>{tr('费用趋势','비용 추이')}</span><span style={{textAlign:'right'}}>{tr('销售收入','매출')}</span><span style={{textAlign:'right'}}>{tr('投入费用','투입 비용')}</span><span style={{textAlign:'right'}}>{tr('投入率','투입률')}</span></div>
+      <div style={{display:'grid',gap:10}}>{monthlyTrend.map(m=><div key={m.month} style={{display:'grid',gridTemplateColumns:'62px minmax(90px,1fr) 110px 110px 72px',gap:10,alignItems:'center'}}>
+       <b style={{fontSize:13}}>{m.month.slice(5)}月</b>
+       <div style={{height:12,background:'#edf1f5',borderRadius:99,overflow:'hidden'}}><div style={{height:'100%',width:(m.cost/maxMonthlyCost*100)+'%',background:'#315f8c',borderRadius:99}}/></div>
+       <span style={{fontSize:12,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>¥{money(m.revenue)}</span>
+       <span style={{fontSize:12,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>¥{money(m.cost)}</span>
+       <b style={{fontSize:12,textAlign:'right',color:m.rate===null?'#94a3b8':m.rate>=30?'#a34b37':'#315f8c'}}>{m.rate===null?'—':m.rate.toFixed(1)+'%'}</b>
+      </div>)}</div></div>:<div className="empty-panel compact">{tr('当前筛选范围暂无费用记录。','현재 필터 범위에 비용 기록이 없습니다.')}</div>}
      <div className="panel-head"><div><h3>{tr('平台投入结构','플랫폼 투입 구조')}</h3><p>{tr('平台销售额、费用总额及投入率并列；分类明细可定位费用来源。','플랫폼 매출·비용·투입률을 함께 보고, 분류별 명세로 비용 원인을 확인합니다.')}</p></div></div>
      <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('金蝶销售收入','金蝶 매출')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('投入率','투입률')}</th><th>{tr('费用明细数','비용 건수')}</th></tr></thead><tbody>{platformExpenseSummary.map(p=><tr key={p.key}><td>{p.name}</td><td>¥{money(p.revenue)}</td><td className="strong-cell">¥{money(p.cost)}</td><td>{p.rate===null?'—':p.rate.toFixed(2)+'%'}</td><td>{count(p.lines)}</td></tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>¥{money(selectedSalesTotal)}</th><th>¥{money(selectedExpenseTotal)}</th><th>{selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'}</th><th>{count(selectedExpenseRows.length)}</th></tr></tfoot></table></div>
      <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用分类明细','비용 분류별 상세')}</h3><p>{tr('同一费用分类在各平台之间横向比较。','동일 비용 분류를 플랫폼별로 비교합니다.')}</p></div></div>
