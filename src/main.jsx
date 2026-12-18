@@ -1391,7 +1391,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
      {categorySummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('费用分类','비용 분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th><th>{tr('明细数','건수')}</th></tr></thead><tbody>{categorySummary.map(x=><tr key={x.platform+'|'+x.category}><td>{x.platform}</td><td>{x.category}</td><td>¥{money(x.amount)}</td><td>{count(x.lines)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">—</div>}
      <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用原始明细','비용 원본 명세')}</h3><p>{tr('保留平台、月份、原始项目和核对状态，供管理层追溯。','플랫폼·월·원본 항목·대조 상태를 유지해 경영진이 추적할 수 있습니다.')}</p></div></div>
      <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用项目','비용 항목')}</th><th>{tr('分类','분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>{selectedExpenseRows.slice().sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start))).map((x,i)=><tr key={x.source_row_ref+'|'+x.month_start+'|'+i}><td>{String(x.month_start).slice(0,7)}</td><td>{x.platform}</td><td>{x.item_name}</td><td>{x.expense_type}</td><td>¥{money(x.amount)}</td></tr>)}</tbody></table></div>
-    </>:null}
+    </>}
    </section>
   </>}
   <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('管理层先看整体工作与决策，再查看各负责人交付事项','전체 업무와 의사결정 사항을 먼저 확인한 뒤 담당자별 실행 내용을 확인')}</p></div><span className="tag">{tr('本周','금주')} · {weekStart} ~ {weekEnd}</span></div>
