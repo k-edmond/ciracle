@@ -1327,7 +1327,9 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const expenseCategories=[...new Set(selectedExpenseRows.map(x=>x.expense_type||'其他平台费用'))].sort();
  const categorySummary=activePlatforms.flatMap(p=>expenseCategories.map(category=>{
   const list=selectedExpenseRows.filter(x=>x.platform===p.name&&(x.expense_type||'其他平台费用')===category);
-  return {platform:p.name,category,amount:sum(list,'amount'),lines:list.length};
+  const revenue=sum(selectedSalesRowsAll.filter(x=>String(x.customer||'').includes(p.match)),'amount');
+  const amount=sum(list,'amount');
+  return {platform:p.name,category,amount,lines:list.length,rate:revenue?amount/revenue*100:null};
  }).filter(x=>x.lines));
  const monthlyTrend=selectedExpenseMonths.map(month=>{
   const costRows=selectedExpenseRowsAll.filter(x=>String(x.month_start).slice(0,7)===month);
@@ -1391,7 +1393,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
      <div className="panel-head"><div><h3>{tr('平台投入结构','플랫폼 투입 구조')}</h3><p>{tr('平台销售额、费用总额及投入率并列；分类明细可定位费用来源。','플랫폼 매출·비용·투입률을 함께 보고, 분류별 명세로 비용 원인을 확인합니다.')}</p></div></div>
      <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('金蝶销售收入','金蝶 매출')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('投入率','투입률')}</th><th>{tr('费用明细数','비용 건수')}</th></tr></thead><tbody>{platformExpenseSummary.map(p=><tr key={p.key}><td>{p.name}</td><td>¥{money(p.revenue)}</td><td className="strong-cell">¥{money(p.cost)}</td><td>{p.rate===null?'—':p.rate.toFixed(2)+'%'}</td><td>{count(p.lines)}</td></tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>¥{money(selectedSalesTotal)}</th><th>¥{money(selectedExpenseTotal)}</th><th>{selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'}</th><th>{count(selectedExpenseRows.length)}</th></tr></tfoot></table></div>
      <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用分类明细','비용 분류별 상세')}</h3><p>{tr('同一费用分类在各平台之间横向比较。','동일 비용 분류를 플랫폼별로 비교합니다.')}</p></div></div>
-     {categorySummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('费用分类','비용 분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th><th>{tr('明细数','건수')}</th></tr></thead><tbody>{categorySummary.map(x=><tr key={x.platform+'|'+x.category}><td>{x.platform}</td><td>{x.category}</td><td>¥{money(x.amount)}</td><td>{count(x.lines)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">—</div>}
+     {categorySummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('费用分类','비용 분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th><th>{tr('占该平台销售额','해당 플랫폼 매출 대비')}</th><th>{tr('明细数','건수')}</th></tr></thead><tbody>{categorySummary.map(x=><tr key={x.platform+'|'+x.category}><td>{x.platform}</td><td>{x.category}</td><td>¥{money(x.amount)}</td><td>{x.rate===null?'—':x.rate.toFixed(2)+'%'}</td><td>{count(x.lines)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">—</div>}
      <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用原始明细','비용 원본 명세')}</h3><p>{tr('保留平台、月份、原始项目和核对状态，供管理层追溯。','플랫폼·월·원본 항목·대조 상태를 유지해 경영진이 추적할 수 있습니다.')}</p></div></div>
      <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用项目','비용 항목')}</th><th>{tr('分类','분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>{selectedExpenseRows.slice().sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start))).map((x,i)=><tr key={x.source_row_ref+'|'+x.month_start+'|'+i}><td>{String(x.month_start).slice(0,7)}</td><td>{x.platform}</td><td>{x.item_name}</td><td>{x.expense_type}</td><td>¥{money(x.amount)}</td></tr>)}</tbody></table></div>
     </>}
