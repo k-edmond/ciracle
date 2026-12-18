@@ -1291,9 +1291,10 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const [saving,setSaving]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  const [events,setEvents]=useState([]),[eventDate,setEventDate]=useState(today),[eventTitle,setEventTitle]=useState(''),[eventNote,setEventNote]=useState(''),[eventSaving,setEventSaving]=useState(false);
  const canEdit=['admin','editor'].includes(membership?.role);
+ const canViewPlatformCosts=canEdit||membership?.can_view_management===true;
  const monthEnd=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
  useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
- useEffect(()=>{let alive=true;(async()=>{setPlatformExpenseLoading(true);const {data,error}=await supabase.from('v_platform_expense_items').select('month_start,platform,expense_type,item_name,amount,record_status,source_row_ref,notes').order('month_start');if(!alive)return;if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}setPlatformExpenseLoading(false);})();return()=>{alive=false;};},[supabase]);
+ useEffect(()=>{if(!canViewPlatformCosts){setPlatformExpenseRows([]);setPlatformExpenseLoading(false);return;}let alive=true;(async()=>{setPlatformExpenseLoading(true);const {data,error}=await supabase.from('v_platform_expense_items').select('month_start,platform,expense_type,item_name,amount,record_status,source_row_ref,notes').order('month_start');if(!alive)return;if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}setPlatformExpenseLoading(false);})();return()=>{alive=false;};},[supabase,canViewPlatformCosts]);
  useEffect(()=>{let alive=true;(async()=>{setMeetingLoading(true);setMessage('');setError('');const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();if(!alive)return;if(error){setError(error.message);setMeeting(empty);}else setMeeting({...empty,...(data?.content||{}),onlineAds:{...empty.onlineAds,...(data?.content?.onlineAds||{})}});setMeetingLoading(false);})();return()=>{alive=false;};},[supabase,weekStart]);
  async function loadEvents(){const {data,error}=await supabase.from('weekly_meeting_events').select('id,event_date,title,note').gte('event_date',monthStart).lte('event_date',monthEnd).order('event_date').order('created_at');if(error)setError(error.message);else setEvents(data||[]);}
  useEffect(()=>{loadEvents();},[supabase,monthStart,monthEnd]);
@@ -1359,10 +1360,13 @@ function WeeklyReport({supabase,session,membership,lang}) {
    <section className="metrics executive-kpis">
     <Metric label={tr('公司本月销售收入（不含税）','회사 당월 매출(부가세 제외)')} value={moneyText(totalSales)} hint={tr('金蝶销售利润表 · 本月1日至最新上传日','金蝶 판매손익표 · 당월 1일부터 최신 업로드일까지')}/>
     <Metric label={tr('四个平台本月销售收入','4개 플랫폼 당월 매출')} value={moneyText(onlineSales)} hint={tr('包含在公司销售额中，不重复相加','회사 매출에 포함되므로 중복 합산하지 않음')}/>
-    <Metric label={tr('选定期间平台投入','선택 기간 플랫폼 투입')} value={platformExpenseLoading?'读取中…':moneyText(selectedExpenseTotal)} hint={tr('自动扣款 + 广告投放 + 达人费用；不含税','자동 차감 + 광고 + 인플루언서 비용 · 부가세 제외')}/>
-    <Metric label={tr('对应平台销售收入','동일 기간 플랫폼 매출')} value={platformExpenseLoading?'读取中…':moneyText(selectedSalesTotal)} hint={tr('与费用筛选年度、月份及平台保持一致','비용과 동일한 연도·월·플랫폼 기준')}/>
-    <Metric label={tr('平台投入 / 销售额','플랫폼 투입 / 매출 비중')} value={selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'} hint={tr('平台费用 ÷ 对应平台金蝶销售收入','플랫폼 비용 ÷ 해당 플랫폼 金蝶 매출')}/>
+    {canViewPlatformCosts&&<>
+     <Metric label={tr('选定期间平台投入','선택 기간 플랫폼 투입')} value={platformExpenseLoading?'读取中…':moneyText(selectedExpenseTotal)} hint={tr('自动扣款 + 广告投放 + 达人费用；不含税','자동 차감 + 광고 + 인플루언서 비용 · 부가세 제외')}/>
+     <Metric label={tr('对应平台销售收入','동일 기간 플랫폼 매출')} value={platformExpenseLoading?'读取中…':moneyText(selectedSalesTotal)} hint={tr('与费用筛选年度、月份及平台保持一致','비용과 동일한 연도·월·플랫폼 기준')}/>
+     <Metric label={tr('平台投入 / 销售额','플랫폼 투입 / 매출 비중')} value={selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'} hint={tr('平台费用 ÷ 对应平台金蝶销售收入','플랫폼 비용 ÷ 해당 플랫폼 金蝶 매출')}/>
+    </>}
    </section>
+   {canViewPlatformCosts&&<>
    <section className="panel">
     <div className="panel-head"><div><h2>{tr('平台投入效率分析','플랫폼 투입 효율 분석')}</h2><p>{tr('管理层视图：按同一统计期间匹配金蝶平台销售收入与平台费用，识别投入强度及结构。周会不将月度费用摊分为单周金额。','경영진용: 동일 기간의 金蝶 플랫폼 매출과 플랫폼 비용을 맞춰 투입 강도와 구조를 분석합니다. 월별 비용을 주간 금액으로 임의 배분하지 않습니다.')}</p></div><span className="tag">{tr('不含税 RMB','부가세 제외 RMB')}</span></div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:12,marginBottom:16}}>
@@ -1398,6 +1402,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
      <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用项目','비용 항목')}</th><th>{tr('分类','분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>{selectedExpenseRows.slice().sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start))).map((x,i)=><tr key={x.source_row_ref+'|'+x.month_start+'|'+i}><td>{String(x.month_start).slice(0,7)}</td><td>{x.platform}</td><td>{x.item_name}</td><td>{x.expense_type}</td><td>¥{money(x.amount)}</td></tr>)}</tbody></table></div>
     </>}
    </section>
+   </>}
   </>}
   <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('管理层先看整体工作与决策，再查看各负责人交付事项','전체 업무와 의사결정 사항을 먼저 확인한 뒤 담당자별 실행 내용을 확인')}</p></div><span className="tag">{tr('本周','금주')} · {weekStart} ~ {weekEnd}</span></div>
    {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
