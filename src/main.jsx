@@ -1383,13 +1383,6 @@ function WeeklyReport({supabase,session,membership,lang}) {
  }
  async function deleteEvent(id){if(!canEdit)return;const {error}=await supabase.from('weekly_meeting_events').delete().eq('id',id);if(error)setError(error.message);else await loadEvents();}
  const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} onInput={e=>{e.currentTarget.style.height='auto';e.currentTarget.style.height=e.currentTarget.scrollHeight+'px';}} placeholder={placeholder} rows={Math.max(rows,Math.min(20,(meeting[key]||'').split('\n').length+1))} disabled={!canEdit}/>;
- const topics=[
-  {no:'01',title:tr('2027年度目标与线下渠道','2027년 목표 및 오프라인 채널'),desc:tr('确认明年销售目标、费用与广告预算；讨论经销商合同模板，以及 KKV、三福、话梅、WOW COLOR、胖东来等渠道推进路径。','내년 매출 목표·비용·광고 예산을 확정하고, 대리상 계약서와 KKV·三福·话梅·WOW COLOR·胖东来 등 오프라인 채널 추진 방향을 논의.'),ask:tr('目标、渠道优先级、负责人和预算边界','목표·채널 우선순위·담당자·예산 범위 결정'),date:'12/17',url:'https://app.notion.com/p/4393ad813a5180c38ee7fa6d8090b943'},
-  {no:'02',title:tr('杭州展会与置换广告合同','항저우 전시회 및 광고 교환 계약'),desc:tr('先审置换广告合同与明年3月杭州展会合同；落实展会分工、预算、宣传视频，以及痘痘贴线上线下价格和消费习惯调研。','광고 교환 계약과 내년 3월 항저우 전시회 계약을 우선 검토하고, 전시회 역할·예산·홍보 영상 및 여드름 패치 온·오프라인 가격·소비 습관 조사를 정리.'),ask:tr('合同审查结果、展会负责人和下周启动事项','계약 검토 결과·전시회 담당자·다음 주 착수 업무 확정'),date:'12/17–18',url:'https://app.notion.com/p/4393ad813a5180319156eb27d7e8ac5f'},
-  {no:'03',title:tr('四个平台费用与广告投入核对','4개 플랫폼 비용 및 광고비 대조'),desc:tr('核算2026年1–11月天猫、京东、小红书、抖音费用明细；销售数据与广告投入下载后由 Nancy、郑总共同复核，并纳入明年预算。','2026년 1~11월 天猫·京东·小红书·抖音 비용 명세를 대조하고, 매출·광고 투입 자료를 내려받아 Nancy·郑总과 함께 검토한 뒤 내년 예산에 반영.'),ask:tr('确认平台费用口径、差异处理和2027预算','플랫폼 비용 기준·차이 처리·2027년 예산 반영 결정'),date:'12/17',url:'https://app.notion.com/p/4393ad813a5180c38ee7fa6d8090b943'},
-  {no:'04',title:tr('韩国出差与总部协作','한국 출장 및 본사 협업'),desc:tr('12月23–25日：Jubik内容拍摄与业务沟通；12月24日与 COTDE 讨论中国市场产品设计支持、样品及工厂生产问题，并召开月度会议。','12월 23~25일 쥬빅 콘텐츠 촬영·업무 협의, 24일 COTDE와 중국 시장 제품 디자인 지원·샘플·공장 생산 이슈를 논의하고 월간 회의 진행.'),ask:tr('会前资料、样品、需总部确认的事项及责任人','회의 자료·샘플·본사 확인 사항·담당자 확정'),date:'12/16',url:'https://app.notion.com/p/42e3ad813a518137acf7c731f77b86be'},
-  {no:'05',title:tr('产品生产、包装与交期','제품 생산·패키지·납기'),desc:tr('跟进弘生痘痘贴合同与生产准备、玖虹/弘生花盒定稿、辅料到货和船期；确认现场检查后的整改及发货节点。','弘生 여드름 패치 계약·생산 준비, 玖虹/弘生 단상자 확정, 부자재 입고와 선적 일정을 확인하고 현장 점검 후 수정·출고 일정을 정리.'),ask:tr('逐项确认完成状态、缺口、责任人和交期','항목별 완료 상태·미비점·담당자·납기 확인'),date:'12/15–18',url:'https://app.notion.com/p/4373ad813a51800b94a4f892c200411c'}
- ];
  const daysInMonth=new Date(Number(year),Number(today.slice(5,7)),0).getDate();
  const firstWeekday=new Date(Number(year),Number(today.slice(5,7))-1,1).getDay();
  const calendarCells=[...Array(firstWeekday).fill(null),...Array.from({length:daysInMonth},(_,i)=>i+1)];
