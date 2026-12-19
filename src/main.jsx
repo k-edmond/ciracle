@@ -1275,6 +1275,7 @@ function ManagementDashboard({supabase,session,membership,page}) {
  </div>;
 }
 
+// Executive weekly view: current-month sales and year-to-date sales/expense with matched-period ratios.
 function WeeklyReport({supabase,session,membership,lang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
