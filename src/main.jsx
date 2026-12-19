@@ -1277,169 +1277,194 @@ function ManagementDashboard({supabase,session,membership,page}) {
 
 function WeeklyReport({supabase,session,membership,lang}) {
  const tr=(zh,ko)=>lang==='ko'?ko:zh;
- const shanghaiToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
- const today=shanghaiToday(), monthStart=today.slice(0,7)+'-01';
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
+ const year=today.slice(0,4),month=today.slice(0,7),yearStart=year+'-01-01',monthStart=month+'-01';
  const weekStart=(()=>{const d=new Date(today+'T00:00:00Z');const day=d.getUTCDay()||7;d.setUTCDate(d.getUTCDate()-day+1);return d.toISOString().slice(0,10);})();
  const weekEnd=(()=>{const d=new Date(weekStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+6);return d.toISOString().slice(0,10);})();
  const empty={onlineAds:{tmall:'',jd:'',xhs:'',douyin:''},thisWeekPlan:'',priority:'',xiaoxue:'',zhouXiaoqin:'',zhangDongdong:'',staffTasks:''};
  const [salesRows,setSalesRows]=useState([]),[salesLoading,setSalesLoading]=useState(true),[salesError,setSalesError]=useState('');
  const [platformExpenseRows,setPlatformExpenseRows]=useState([]),[platformExpenseLoading,setPlatformExpenseLoading]=useState(true),[platformExpenseError,setPlatformExpenseError]=useState('');
- const [expenseYear,setExpenseYear]=useState(today.slice(0,4)),[expenseMonth,setExpenseMonth]=useState('ALL'),[expensePlatform,setExpensePlatform]=useState('ALL');
  const [meeting,setMeeting]=useState(empty),[meetingLoading,setMeetingLoading]=useState(true);
  const [saving,setSaving]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  const [events,setEvents]=useState([]),[eventDate,setEventDate]=useState(today),[eventTitle,setEventTitle]=useState(''),[eventNote,setEventNote]=useState(''),[eventSaving,setEventSaving]=useState(false);
  const canEdit=['admin','editor'].includes(membership?.role);
  const canViewPlatformCosts=canEdit||membership?.can_view_management===true;
- const monthEnd=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
- useEffect(()=>{let alive=true;(async()=>{setSalesLoading(true);const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');if(!alive)return;if(error){setSalesError(error.message);setSalesRows([]);}else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));setSalesLoading(false);})();return()=>{alive=false;};},[supabase]);
- useEffect(()=>{if(!canViewPlatformCosts){setPlatformExpenseRows([]);setPlatformExpenseLoading(false);return;}let alive=true;(async()=>{setPlatformExpenseLoading(true);const {data,error}=await supabase.rpc('get_platform_expense_items');if(!alive)return;if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}setPlatformExpenseLoading(false);})();return()=>{alive=false;};},[supabase,canViewPlatformCosts]);
- useEffect(()=>{let alive=true;(async()=>{setMeetingLoading(true);setMessage('');setError('');const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();if(!alive)return;if(error){setError(error.message);setMeeting(empty);}else setMeeting({...empty,...(data?.content||{}),onlineAds:{...empty.onlineAds,...(data?.content?.onlineAds||{})}});setMeetingLoading(false);})();return()=>{alive=false;};},[supabase,weekStart]);
- async function loadEvents(){const {data,error}=await supabase.from('weekly_meeting_events').select('id,event_date,title,note').gte('event_date',monthStart).lte('event_date',monthEnd).order('event_date').order('created_at');if(error)setError(error.message);else setEvents(data||[]);}
- useEffect(()=>{loadEvents();},[supabase,monthStart,monthEnd]);
-
- const monthRows=salesRows.filter(x=>x.sale_date>=monthStart&&x.sale_date<=today);
- const saleDates=monthRows.map(x=>x.sale_date).sort(),lastSaleDate=saleDates[saleDates.length-1]||'—',coveredDays=new Set(saleDates).size;
- const sum=(list,key)=>list.reduce((n,x)=>n+Number(x[key]||0),0);
- const totalSales=sum(monthRows,'amount'),totalQty=sum(monthRows,'qty');
- const platforms=[{key:'tmall',name:'天猫',match:'天猫'},{key:'jd',name:'京东',match:'京东'},{key:'xhs',name:'小红书',match:'小红书'},{key:'douyin',name:'抖音',match:'抖音'}];
- const platformRows=platforms.map(p=>{const list=monthRows.filter(x=>String(x.customer||'').includes(p.match));return {...p,amount:sum(list,'amount'),qty:sum(list,'qty'),lines:list.length};});
- const onlineSales=sum(platformRows,'amount');
- const expenseYears=[...new Set(platformExpenseRows.map(x=>String(x.month_start||'').slice(0,4)).filter(Boolean))].sort();
- const activeExpenseYear=expenseYears.includes(expenseYear)?expenseYear:(expenseYears[expenseYears.length-1]||today.slice(0,4));
- const expenseMonths=[...new Set(platformExpenseRows.filter(x=>String(x.month_start||'').startsWith(activeExpenseYear)).map(x=>String(x.month_start).slice(0,7)))].sort();
- const latestExpenseMonth=expenseMonths[expenseMonths.length-1]||'';
- const selectedExpenseMonths=expenseMonth==='ALL'?expenseMonths:expenseMonths.filter(m=>m===expenseMonth);
- const selectedExpenseRowsAll=platformExpenseRows.filter(x=>selectedExpenseMonths.includes(String(x.month_start||'').slice(0,7)));
- const selectedSalesRowsAll=salesRows.filter(x=>selectedExpenseMonths.includes(String(x.sale_date||'').slice(0,7)));
- const selectedPlatformSalesRowsAll=selectedSalesRowsAll.filter(x=>platforms.some(p=>String(x.customer||'').includes(p.match)));
- const activePlatforms=expensePlatform==='ALL'?platforms:platforms.filter(p=>p.name===expensePlatform);
- const selectedExpenseRows=expensePlatform==='ALL'?selectedExpenseRowsAll:selectedExpenseRowsAll.filter(x=>x.platform===expensePlatform);
- const selectedSalesRows=expensePlatform==='ALL'?selectedPlatformSalesRowsAll:selectedPlatformSalesRowsAll.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform));
- const selectedExpenseTotal=sum(selectedExpenseRows,'amount');
- const selectedSalesTotal=sum(selectedSalesRows,'amount');
- const selectedExpenseRate=selectedSalesTotal?selectedExpenseTotal/selectedSalesTotal*100:null;
- const platformExpenseSummary=activePlatforms.map(p=>{
-  const costRows=selectedExpenseRowsAll.filter(x=>x.platform===p.name);
-  const saleRows=selectedSalesRowsAll.filter(x=>String(x.customer||'').includes(p.match));
-  const revenue=sum(saleRows,'amount'),cost=sum(costRows,'amount');
-  return {...p,revenue,cost,rate:revenue?cost/revenue*100:null,lines:costRows.length,qty:sum(saleRows,'qty')};
- });
- const expenseCategories=[...new Set(selectedExpenseRows.map(x=>x.expense_type||'其他平台费用'))].sort();
- const categorySummary=activePlatforms.flatMap(p=>expenseCategories.map(category=>{
-  const list=selectedExpenseRows.filter(x=>x.platform===p.name&&(x.expense_type||'其他平台费用')===category);
-  const revenue=sum(selectedSalesRowsAll.filter(x=>String(x.customer||'').includes(p.match)),'amount');
-  const amount=sum(list,'amount');
-  return {platform:p.name,category,amount,lines:list.length,rate:revenue?amount/revenue*100:null};
- }).filter(x=>x.lines));
- const monthlyTrend=selectedExpenseMonths.map(month=>{
-  const costRows=selectedExpenseRowsAll.filter(x=>String(x.month_start).slice(0,7)===month);
-  const saleRows=selectedSalesRowsAll.filter(x=>String(x.sale_date).slice(0,7)===month);
-  const cost=expensePlatform==='ALL'?sum(costRows,'amount'):sum(costRows.filter(x=>x.platform===expensePlatform),'amount');
-  const revenue=expensePlatform==='ALL'?sum(saleRows.filter(x=>platforms.some(p=>String(x.customer||'').includes(p.match))),'amount'):sum(saleRows.filter(x=>String(x.customer||'').includes(platforms.find(p=>p.name===expensePlatform)?.match||expensePlatform)),'amount');
-  return {month,cost,revenue,rate:revenue?cost/revenue*100:null};
- });
- const maxMonthlyCost=Math.max(1,...monthlyTrend.map(x=>x.cost));
- const setField=(k,v)=>setMeeting(p=>({...p,[k]:v}));
- const setAd=(k,v)=>setMeeting(p=>({...p,onlineAds:{...(p.onlineAds||empty.onlineAds),[k]:v}}));
- async function save(){if(!canEdit||saving)return;setSaving(true);setError('');setMessage('');const {error}=await supabase.from('weekly_meetings').upsert({week_start:weekStart,week_end:weekEnd,content:meeting,updated_by:session?.user?.id,updated_at:new Date().toISOString()},{onConflict:'week_start'});if(error)setError(error.message);else setMessage(tr('本周会议内容已保存','이번 주 회의 내용이 저장되었습니다.'));setSaving(false);}
- async function addEvent(e){e.preventDefault();if(!canEdit||!eventTitle.trim())return;setEventSaving(true);setError('');const {error}=await supabase.from('weekly_meeting_events').insert({event_date:eventDate,title:eventTitle.trim(),note:eventNote.trim(),created_by:session.user.id});if(error)setError(error.message);else{setEventTitle('');setEventNote('');await loadEvents();}setEventSaving(false);}
- async function deleteEvent(id){if(!canEdit)return;const {error}=await supabase.from('weekly_meeting_events').delete().eq('id',id);if(error)setError(error.message);else await loadEvents();}
+ const platforms=[{key:'tmall',name:'天猫',match:'天猫'},{key:'jd',name:'京东',match:'京东'},{key:'douyin',name:'抖音',match:'抖音'},{key:'xhs',name:'小红书',match:'小红书'}];
+ const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
  const moneyText=v=>'¥'+money(v);
- const daysInMonth=new Date(Number(today.slice(0,4)),Number(today.slice(5,7)),0).getDate();
- const firstWeekday=new Date(Number(today.slice(0,4)),Number(today.slice(5,7))-1,1).getDay();
+ const classifyExpense=row=>{
+  const s=(String(row.expense_type||'')+' '+String(row.item_name||'')).toLowerCase();
+  if(/广告|推广|千牛|千帆|聚光|直通车|信息流|投放|投流/.test(s))return 'ads';
+  if(/佣金|手续费|服务费|服务|扣点|保险|平台费|技术服务/.test(s))return 'fees';
+  return 'other';
+ };
+ const summarizeExpense=rows=>({
+  ads:sum(rows.filter(x=>classifyExpense(x)==='ads'),'amount'),
+  fees:sum(rows.filter(x=>classifyExpense(x)==='fees'),'amount'),
+  other:sum(rows.filter(x=>classifyExpense(x)==='other'),'amount'),
+  total:sum(rows,'amount')
+ });
+ useEffect(()=>{let alive=true;(async()=>{
+  setSalesLoading(true);
+  const {data,error}=await supabase.rpc('get_weekly_meeting_sales_data');
+  if(!alive)return;
+  if(error){setSalesError(error.message);setSalesRows([]);}
+  else setSalesRows((data?.sales||[]).map(x=>({...x,sale_date:String(x.sale_date||'').slice(0,10),amount:Number(x.amount||0),qty:Number(x.qty||0)})));
+  setSalesLoading(false);
+ })();return()=>{alive=false;};},[supabase]);
+ useEffect(()=>{if(!canViewPlatformCosts){setPlatformExpenseRows([]);setPlatformExpenseLoading(false);return;}let alive=true;(async()=>{
+  setPlatformExpenseLoading(true);
+  const {data,error}=await supabase.rpc('get_platform_expense_items');
+  if(!alive)return;
+  if(error){setPlatformExpenseError(error.message);setPlatformExpenseRows([]);}
+  else{setPlatformExpenseRows(data||[]);setPlatformExpenseError('');}
+  setPlatformExpenseLoading(false);
+ })();return()=>{alive=false;};},[supabase,canViewPlatformCosts]);
+ useEffect(()=>{let alive=true;(async()=>{
+  setMeetingLoading(true);setMessage('');setError('');
+  const {data,error}=await supabase.from('weekly_meetings').select('content').eq('week_start',weekStart).maybeSingle();
+  if(!alive)return;
+  if(error){setError(error.message);setMeeting(empty);}
+  else setMeeting({...empty,...(data?.content||{}),onlineAds:{...empty.onlineAds,...(data?.content?.onlineAds||{})}});
+  setMeetingLoading(false);
+ })();return()=>{alive=false;};},[supabase,weekStart]);
+ const monthEnd=new Date(Date.UTC(Number(year),Number(today.slice(5,7)),0)).toISOString().slice(0,10);
+ async function loadEvents(){
+  const {data,error}=await supabase.from('weekly_meeting_events').select('id,event_date,title,note').gte('event_date',monthStart).lte('event_date',monthEnd).order('event_date').order('created_at');
+  if(error)setError(error.message);else setEvents(data||[]);
+ }
+ useEffect(()=>{loadEvents();},[supabase,monthStart,monthEnd]);
+ const monthRows=salesRows.filter(x=>x.sale_date>=monthStart&&x.sale_date<=today);
+ const yearRows=salesRows.filter(x=>x.sale_date>=yearStart&&x.sale_date<=today);
+ const lastSaleDate=monthRows.map(x=>x.sale_date).sort().slice(-1)[0]||'—';
+ const coveredDays=new Set(monthRows.map(x=>x.sale_date)).size;
+ const totalMonthSales=sum(monthRows,'amount'),totalYearSales=sum(yearRows,'amount');
+ const monthPlatformSummary=platforms.map(p=>{
+  const sales=monthRows.filter(x=>String(x.customer||'').includes(p.match));
+  const expenses=platformExpenseRows.filter(x=>String(x.month_start||'').slice(0,7)===month&&x.platform===p.name);
+  const cost=summarizeExpense(expenses);
+  return {...p,sales:sum(sales,'amount'),qty:sum(sales,'qty'),...cost,hasExpense:expenses.length>0,expenseLines:expenses.length};
+ });
+ const yearExpenseRows=platformExpenseRows.filter(x=>String(x.month_start||'').startsWith(year));
+ const yearExpenseMonths=[...new Set(yearExpenseRows.map(x=>String(x.month_start||'').slice(0,7)).filter(Boolean))].sort();
+ const latestExpenseMonth=yearExpenseMonths[yearExpenseMonths.length-1]||'';
+ const matchedYearSales=latestExpenseMonth?yearRows.filter(x=>String(x.sale_date||'').slice(0,7)<=latestExpenseMonth):[];
+ const yearPlatformSummary=platforms.map(p=>{
+  const sales=yearRows.filter(x=>String(x.customer||'').includes(p.match));
+  const matchedSales=matchedYearSales.filter(x=>String(x.customer||'').includes(p.match));
+  const expenses=yearExpenseRows.filter(x=>x.platform===p.name);
+  const cost=summarizeExpense(expenses);
+  return {...p,sales:sum(sales,'amount'),matchedSales:sum(matchedSales,'amount'),qty:sum(sales,'qty'),...cost,hasExpense:expenses.length>0,expenseLines:expenses.length};
+ });
+ const monthOnlineSales=sum(monthPlatformSummary,'sales');
+ const yearOnlineSales=sum(yearPlatformSummary,'sales');
+ const yearMatchedPlatformSales=sum(yearPlatformSummary,'matchedSales');
+ const monthExpenseTotal=sum(monthPlatformSummary,'total');
+ const yearExpenseTotal=sum(yearPlatformSummary,'total');
+ const monthExpenseReady=monthPlatformSummary.some(x=>x.hasExpense);
+ const yearExpenseReady=yearPlatformSummary.some(x=>x.hasExpense);
+ const monthExpenseRate=monthExpenseReady&&monthOnlineSales?monthExpenseTotal/monthOnlineSales*100:null;
+ const yearExpenseRate=yearExpenseReady&&yearMatchedPlatformSales?yearExpenseTotal/yearMatchedPlatformSales*100:null;
+ const setField=(k,v)=>setMeeting(p=>({...p,[k]:v}));
+ async function save(){
+  if(!canEdit||saving)return;
+  setSaving(true);setError('');setMessage('');
+  const {error}=await supabase.from('weekly_meetings').upsert({week_start:weekStart,week_end:weekEnd,content:meeting,updated_by:session?.user?.id,updated_at:new Date().toISOString()},{onConflict:'week_start'});
+  if(error)setError(error.message);else setMessage(tr('本周会议内容已保存','이번 주 회의 내용이 저장되었습니다.'));
+  setSaving(false);
+ }
+ async function addEvent(e){
+  e.preventDefault();if(!canEdit||!eventTitle.trim())return;
+  setEventSaving(true);setError('');
+  const {error}=await supabase.from('weekly_meeting_events').insert({event_date:eventDate,title:eventTitle.trim(),note:eventNote.trim(),created_by:session.user.id});
+  if(error)setError(error.message);else{setEventTitle('');setEventNote('');await loadEvents();}
+  setEventSaving(false);
+ }
+ async function deleteEvent(id){if(!canEdit)return;const {error}=await supabase.from('weekly_meeting_events').delete().eq('id',id);if(error)setError(error.message);else await loadEvents();}
+ const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} onInput={e=>{e.currentTarget.style.height='auto';e.currentTarget.style.height=e.currentTarget.scrollHeight+'px';}} placeholder={placeholder} rows={Math.max(rows,Math.min(20,(meeting[key]||'').split('\n').length+1))} disabled={!canEdit}/>;
+ const topics=[
+  {no:'01',title:tr('2027年度目标与线下渠道','2027년 목표 및 오프라인 채널'),desc:tr('确认明年销售目标、费用与广告预算；讨论经销商合同模板，以及 KKV、三福、话梅、WOW COLOR、胖东来等渠道推进路径。','내년 매출 목표·비용·광고 예산을 확정하고, 대리상 계약서와 KKV·三福·话梅·WOW COLOR·胖东来 등 오프라인 채널 추진 방향을 논의.'),ask:tr('目标、渠道优先级、负责人和预算边界','목표·채널 우선순위·담당자·예산 범위 결정'),date:'12/17',url:'https://app.notion.com/p/4393ad813a5180c38ee7fa6d8090b943'},
+  {no:'02',title:tr('杭州展会与置换广告合同','항저우 전시회 및 광고 교환 계약'),desc:tr('先审置换广告合同与明年3月杭州展会合同；落实展会分工、预算、宣传视频，以及痘痘贴线上线下价格和消费习惯调研。','광고 교환 계약과 내년 3월 항저우 전시회 계약을 우선 검토하고, 전시회 역할·예산·홍보 영상 및 여드름 패치 온·오프라인 가격·소비 습관 조사를 정리.'),ask:tr('合同审查结果、展会负责人和下周启动事项','계약 검토 결과·전시회 담당자·다음 주 착수 업무 확정'),date:'12/17–18',url:'https://app.notion.com/p/4393ad813a5180319156eb27d7e8ac5f'},
+  {no:'03',title:tr('四个平台费用与广告投入核对','4개 플랫폼 비용 및 광고비 대조'),desc:tr('核算2026年1–11月天猫、京东、小红书、抖音费用明细；销售数据与广告投入下载后由 Nancy、郑总共同复核，并纳入明年预算。','2026년 1~11월 天猫·京东·小红书·抖音 비용 명세를 대조하고, 매출·광고 투입 자료를 내려받아 Nancy·郑总과 함께 검토한 뒤 내년 예산에 반영.'),ask:tr('确认平台费用口径、差异处理和2027预算','플랫폼 비용 기준·차이 처리·2027년 예산 반영 결정'),date:'12/17',url:'https://app.notion.com/p/4393ad813a5180c38ee7fa6d8090b943'},
+  {no:'04',title:tr('韩国出差与总部协作','한국 출장 및 본사 협업'),desc:tr('12月23–25日：Jubik内容拍摄与业务沟通；12月24日与 COTDE 讨论中国市场产品设计支持、样品及工厂生产问题，并召开月度会议。','12월 23~25일 쥬빅 콘텐츠 촬영·업무 협의, 24일 COTDE와 중국 시장 제품 디자인 지원·샘플·공장 생산 이슈를 논의하고 월간 회의 진행.'),ask:tr('会前资料、样品、需总部确认的事项及责任人','회의 자료·샘플·본사 확인 사항·담당자 확정'),date:'12/16',url:'https://app.notion.com/p/42e3ad813a518137acf7c731f77b86be'},
+  {no:'05',title:tr('产品生产、包装与交期','제품 생산·패키지·납기'),desc:tr('跟进弘生痘痘贴合同与生产准备、玖虹/弘生花盒定稿、辅料到货和船期；确认现场检查后的整改及发货节点。','弘生 여드름 패치 계약·생산 준비, 玖虹/弘生 단상자 확정, 부자재 입고와 선적 일정을 확인하고 현장 점검 후 수정·출고 일정을 정리.'),ask:tr('逐项确认完成状态、缺口、责任人和交期','항목별 완료 상태·미비점·담당자·납기 확인'),date:'12/15–18',url:'https://app.notion.com/p/4373ad813a51800b94a4f892c200411c'}
+ ];
+ const daysInMonth=new Date(Number(year),Number(today.slice(5,7)),0).getDate();
+ const firstWeekday=new Date(Number(year),Number(today.slice(5,7))-1,1).getDay();
  const calendarCells=[...Array(firstWeekday).fill(null),...Array.from({length:daysInMonth},(_,i)=>i+1)];
  const eventsByDate=events.reduce((a,x)=>{(a[x.event_date]??=[]).push(x);return a;},{});
- const textArea=(key,placeholder,rows=3)=><textarea value={meeting[key]||''} onChange={e=>setField(key,e.target.value)} onInput={e=>{e.currentTarget.style.height='auto';e.currentTarget.style.height=e.currentTarget.scrollHeight+'px';}} placeholder={placeholder} rows={Math.max(rows,Math.min(20,(meeting[key]||'').split('\\n').length+1))} disabled={!canEdit} style={{width:'100%',minWidth:0,boxSizing:'border-box',resize:'none',overflow:'hidden',overflowWrap:'anywhere',padding:'9px 11px',border:'1px solid #e5e7eb',borderRadius:8,fontSize:14,fontFamily:'inherit',lineHeight:1.5,background:canEdit?'#fff':'#fafafa'}}/>;
- return <div className="management-dashboard">
-  <div className="section-head"><div><h2>{tr('周例会 · 月度累计与工作安排','주간회의 · 월 누계 및 업무 관리')}</h2><p>{tr('金蝶销售利润表按本月1日至最新已导入日期累计公司销售收入与数量；成本数据仅在管理层月报中查看。线上平台收入单独列示，不重复加总。','金蝶 로데이터 기준 당월 1일부터 최신 업로드일까지 누계 · 온라인 매출은 별도 표시하며 중복 합산하지 않습니다.')}</p></div><span className="tag">{today.slice(0,7)} · {monthStart} ~ {lastSaleDate}</span></div>
-  {!salesLoading&&<div className="upload-note" style={{marginBottom:14}}><b>{tr('数据更新范围','데이터 반영 범위')}</b><span>{tr('本月已导入','당월 반영')} {coveredDays} {tr('个销售日期，最新销售日期：','개 판매일 · 최신 판매일: ')}{lastSaleDate}。{tr('仅统计已上传的实际日期，不估算未上传日期。','업로드된 실제 날짜만 집계하며 미업로드 날짜는 추정하지 않습니다.')}</span></div>}
-  {salesError&&<div className="error">{tr('金蝶销售数据读取失败：','金蝶 매출 데이터 읽기 실패: ')}{salesError}</div>}{error&&<div className="error">{tr('保存或读取失败：','저장 또는 읽기 실패: ')}{error}</div>}
-  {salesLoading?<div className="empty-panel">{tr('正在读取金蝶销售利润表…','金蝶 판매손익표를 읽는 중…')}</div>:<>
-
-   <section className="metrics executive-kpis">
-    <Metric label={tr('公司本月销售收入（不含税）','회사 당월 매출(부가세 제외)')} value={moneyText(totalSales)} hint={tr('金蝶销售利润表 · 本月1日至最新上传日','金蝶 판매손익표 · 당월 1일부터 최신 업로드일까지')}/>
-    <Metric label={tr('四个平台本月销售收入','4개 플랫폼 당월 매출')} value={moneyText(onlineSales)} hint={tr('包含在公司销售额中，不重复相加','회사 매출에 포함되므로 중복 합산하지 않음')}/>
-    {canViewPlatformCosts&&<>
-     <Metric label={tr('选定期间平台投入','선택 기간 플랫폼 투입')} value={platformExpenseLoading?'读取中…':moneyText(selectedExpenseTotal)} hint={tr('自动扣款 + 广告投放 + 达人费用；不含税','자동 차감 + 광고 + 인플루언서 비용 · 부가세 제외')}/>
-     <Metric label={tr('对应平台销售收入','동일 기간 플랫폼 매출')} value={platformExpenseLoading?'读取中…':moneyText(selectedSalesTotal)} hint={tr('与费用筛选年度、月份及平台保持一致','비용과 동일한 연도·월·플랫폼 기준')}/>
-     <Metric label={tr('平台投入 / 销售额','플랫폼 투입 / 매출 비중')} value={selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'} hint={tr('平台费用 ÷ 对应平台金蝶销售收入','플랫폼 비용 ÷ 해당 플랫폼 金蝶 매출')}/>
-    </>}
-   </section>
-   {canViewPlatformCosts&&<>
-   <section className="panel">
-    <div className="panel-head"><div><h2>{tr('平台投入效率分析','플랫폼 투입 효율 분석')}</h2><p>{tr('管理层视图：按同一统计期间匹配金蝶平台销售收入与平台费用，识别投入强度及结构。周会不将月度费用摊分为单周金额。','경영진용: 동일 기간의 金蝶 플랫폼 매출과 플랫폼 비용을 맞춰 투입 강도와 구조를 분석합니다. 월별 비용을 주간 금액으로 임의 배분하지 않습니다.')}</p></div><span className="tag">{tr('不含税 RMB','부가세 제외 RMB')}</span></div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:12,marginBottom:16}}>
-     <label style={{display:'grid',gap:6,fontSize:12,color:'#64748b'}}>{tr('统计年度','통계 연도')}<select value={activeExpenseYear} onChange={e=>{setExpenseYear(e.target.value);setExpenseMonth('ALL');}} style={{padding:'9px 10px',border:'1px solid #dbe1e8',borderRadius:8,background:'#fff'}}>{expenseYears.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
-     <label style={{display:'grid',gap:6,fontSize:12,color:'#64748b'}}>{tr('统计月份','통계 월')}<select value={expenseMonth==='ALL'||expenseMonths.includes(expenseMonth)?expenseMonth:'ALL'} onChange={e=>setExpenseMonth(e.target.value)} style={{padding:'9px 10px',border:'1px solid #dbe1e8',borderRadius:8,background:'#fff'}}><option value="ALL">{tr('累计至最新费用月份','최신 비용 월까지 누계')} {latestExpenseMonth?'('+latestExpenseMonth+')':''}</option>{expenseMonths.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
-     <label style={{display:'grid',gap:6,fontSize:12,color:'#64748b'}}>{tr('平台筛选','플랫폼 필터')}<select value={expensePlatform} onChange={e=>setExpensePlatform(e.target.value)} style={{padding:'9px 10px',border:'1px solid #dbe1e8',borderRadius:8,background:'#fff'}}><option value="ALL">{tr('全部平台','전체 플랫폼')}</option>{platforms.map(p=><option key={p.key} value={p.name}>{p.name}</option>)}</select></label>
+ const renderPeriodTable=(rows,period)=>{
+  const isYear=period==='year';
+  const hasData=isYear?yearExpenseReady:monthExpenseReady;
+  const totalSales=isYear?yearOnlineSales:monthOnlineSales;
+  const totalCost=isYear?yearExpenseTotal:monthExpenseTotal;
+  const rate=isYear?yearExpenseRate:monthExpenseRate;
+  const expenseLabel=isYear?(latestExpenseMonth?tr('费用覆盖：1月至','비용 반영 기간: 1월~')+latestExpenseMonth.slice(5)+'月':tr('暂无费用数据','비용 자료 없음')):month;
+  return <div className="weekly-platform-table-wrap">
+   <table className="weekly-platform-table"><thead><tr>
+    <th>{tr('平台','플랫폼')}</th><th>{tr('平台销售额','플랫폼 매출')}</th><th>{tr('广告','광고')}</th><th>{tr('佣金/手续费','수수료')}</th><th>{tr('其他','기타')}</th><th>{tr('平台支出合计','플랫폼 지출 합계')}</th><th>{tr('支出/销售','지출/매출')}</th>
+   </tr></thead><tbody>{rows.map(p=><tr key={p.key}>
+    <td><b>{p.name}</b></td><td>{moneyText(p.sales)}</td>
+    <td>{hasData&&p.hasExpense?moneyText(p.ads):'—'}</td><td>{hasData&&p.hasExpense?moneyText(p.fees):'—'}</td><td>{hasData&&p.hasExpense?moneyText(p.other):'—'}</td>
+    <td className="weekly-table-total">{hasData&&p.hasExpense?moneyText(p.total):'—'}</td>
+    <td>{hasData&&p.hasExpense&&p.sales?((p.total/p.sales)*100).toFixed(2)+'%':'—'}</td>
+   </tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>{moneyText(totalSales)}</th><th>{hasData?moneyText(sum(rows,'ads')):'—'}</th><th>{hasData?moneyText(sum(rows,'fees')):'—'}</th><th>{hasData?moneyText(sum(rows,'other')):'—'}</th><th>{hasData?moneyText(totalCost):'—'}</th><th>{rate===null?'—':rate.toFixed(2)+'%'}</th></tr></tfoot></table>
+   {!hasData&&<div className="weekly-data-warning">{isYear?tr('平台费用尚未导入。年度费用和费用率不会按零计算。','플랫폼 비용 자료가 아직 반영되지 않아 연간 비용·비중은 0으로 처리하지 않았습니다.'):tr('本月平台费用尚未导入；销售数据正常显示，费用栏暂不显示为零。','당월 플랫폼 비용 자료가 아직 반영되지 않았습니다. 매출은 표시하고 비용은 0원이 아닌 미반영으로 표시합니다.')}</div>}
+   {hasData&&<div className="weekly-table-footnote">{isYear?tr('年度销售额截至','연간 매출 기준일')+' '+today+' · '+expenseLabel+tr('费用与同期间销售额匹配计算投入率',' 비용과 동일 기간 매출을 맞춰 투입률 계산'):tr('销售统计截至','매출 집계 기준일')+' '+lastSaleDate+' · '+tr('金额不含税','금액은 부가세 제외')}</div>}
+  </div>;
+ };
+ return <div className="management-dashboard weekly-clean-dashboard">
+  <div className="section-head weekly-clean-head"><div><h2>{tr('周例会经营速览','주간 회의 경영 요약')}</h2><p>{tr('先看本月，再看全年；销售以金蝶销售利润表为准，平台费用按统一费用明细汇总。','이번 달 현황을 먼저 보고 연간 누계를 이어서 확인합니다. 매출은 金蝶 판매손익표, 플랫폼 지출은 통합 비용 명세 기준입니다.')}</p></div><span className="tag">{today} · {tr('管理层摘要','경영진 요약')}</span></div>
+  {salesError&&<div className="error">{tr('金蝶销售数据读取失败：','金蝶 매출 데이터 읽기 실패: ')}{salesError}</div>}
+  {platformExpenseError&&canViewPlatformCosts&&<div className="error">{tr('平台费用读取失败：','플랫폼 비용 읽기 실패: ')}{platformExpenseError}</div>}
+  {error&&<div className="error">{tr('保存或读取失败：','저장 또는 읽기 실패: ')}{error}</div>}
+  {salesLoading?<div className="empty-panel">{tr('正在读取经营数据…','경영 데이터를 불러오는 중…')}</div>:<>
+   <section className="weekly-period-section">
+    <div className="weekly-period-heading"><div><span className="weekly-period-kicker">{tr('MONTH TO DATE','당월 누계')}</span><h2>{tr('当月累计','당월 누계')}</h2><p>{month} · {tr('截至','기준일')} {lastSaleDate} · {tr('已覆盖','반영')} {coveredDays} {tr('个销售日期','개 판매일')}</p></div><span className="weekly-period-stamp">{tr('本月经营状态','이번 달 상태')}</span></div>
+    <div className="weekly-summary-grid">
+     <div className="weekly-summary-card"><small>{tr('公司销售额','회사 매출')}</small><strong>{moneyText(totalMonthSales)}</strong><span>{tr('金蝶 · 不含税','金蝶 · 부가세 제외')}</span></div>
+     <div className="weekly-summary-card"><small>{tr('四个平台销售额','4개 플랫폼 매출')}</small><strong>{moneyText(monthOnlineSales)}</strong><span>{tr('天猫 / 京东 / 小红书 / 抖音','天猫 / 京东 / 小红书 / 抖音')}</span></div>
+     {canViewPlatformCosts&&<div className="weekly-summary-card"><small>{tr('平台支出合计','플랫폼 지출 합계')}</small><strong>{platformExpenseLoading?'…':monthExpenseReady?moneyText(monthExpenseTotal):'—'}</strong><span>{monthExpenseReady?tr('广告 + 佣金手续费 + 其他','광고 + 수수료 + 기타'):tr('本月费用数据待导入','당월 비용 자료 미반영')}</span></div>}
+     {canViewPlatformCosts&&<div className="weekly-summary-card weekly-summary-card-accent"><small>{tr('平台支出 / 平台销售额','플랫폼 지출 / 플랫폼 매출')}</small><strong>{platformExpenseLoading?'…':monthExpenseRate===null?'—':monthExpenseRate.toFixed(2)+'%'}</strong><span>{tr('只按已导入费用计算，不将缺失月份视为零','업로드된 비용만 계산, 미반영 월은 0으로 간주하지 않음')}</span></div>}
     </div>
-    {platformExpenseError&&<div className="error">{platformExpenseError}</div>}
-    {platformExpenseLoading?<div className="empty-panel compact">{tr('正在读取统一平台费用数据…','공통 플랫폼 비용 데이터를 읽는 중…')}</div>:<>
-     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:12,marginBottom:18}}>
-      {platformExpenseSummary.map(p=><article key={p.key} style={{border:'1px solid #e5eaf0',borderRadius:10,padding:14,background:'#fff'}}>
-       <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}><b>{p.name}</b><span style={{fontSize:12,color:'#64748b'}}>{p.rate===null?'—':p.rate.toFixed(2)+'%'}</span></div>
-       <div style={{fontSize:21,fontWeight:750,margin:'8px 0 4px'}}>¥{money(p.cost)}</div>
-       <div style={{fontSize:12,color:'#64748b'}}>{tr('销售收入','매출')} ¥{money(p.revenue)}</div>
-       <div style={{height:7,background:'#edf1f5',borderRadius:99,overflow:'hidden',marginTop:11}}><div style={{height:'100%',width:(p.rate===null?0:Math.min(100,p.rate))+'%',background:'#315f8c',borderRadius:99}}/></div>
-      </article>)}
-     </div>
-     <div className="panel-head" style={{marginTop:8}}><div><h3>{tr('月度投入趋势与销售占比','월별 투입 추이 및 매출 대비 비중')}</h3><p>{tr('每月费用与同月金蝶平台销售收入对照；空白月份不推定为零。','월별 비용과 같은 달 金蝶 플랫폼 매출을 비교합니다. 자료가 없는 달을 0으로 간주하지 않습니다.')}</p></div></div>
-     {monthlyTrend.length?<div style={{marginBottom:18}}>
-      <div style={{display:'grid',gridTemplateColumns:'62px minmax(90px,1fr) 110px 110px 72px',gap:10,alignItems:'center',padding:'0 0 7px',fontSize:11,color:'#64748b'}}><span>{tr('月份','월')}</span><span>{tr('费用趋势','비용 추이')}</span><span style={{textAlign:'right'}}>{tr('销售收入','매출')}</span><span style={{textAlign:'right'}}>{tr('投入费用','투입 비용')}</span><span style={{textAlign:'right'}}>{tr('投入率','투입률')}</span></div>
-      <div style={{display:'grid',gap:10}}>{monthlyTrend.map(m=><div key={m.month} style={{display:'grid',gridTemplateColumns:'62px minmax(90px,1fr) 110px 110px 72px',gap:10,alignItems:'center'}}>
-       <b style={{fontSize:13}}>{m.month.slice(5)}月</b>
-       <div style={{height:12,background:'#edf1f5',borderRadius:99,overflow:'hidden'}}><div style={{height:'100%',width:(m.cost/maxMonthlyCost*100)+'%',background:'#315f8c',borderRadius:99}}/></div>
-       <span style={{fontSize:12,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>¥{money(m.revenue)}</span>
-       <span style={{fontSize:12,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>¥{money(m.cost)}</span>
-       <b style={{fontSize:12,textAlign:'right',color:m.rate===null?'#94a3b8':m.rate>=30?'#a34b37':'#315f8c'}}>{m.rate===null?'—':m.rate.toFixed(1)+'%'}</b>
-      </div>)}</div></div>:<div className="empty-panel compact">{tr('当前筛选范围暂无费用记录。','현재 필터 범위에 비용 기록이 없습니다.')}</div>}
-     <div className="panel-head"><div><h3>{tr('平台投入结构','플랫폼 투입 구조')}</h3><p>{tr('平台销售额、费用总额及投入率并列；分类明细可定位费用来源。','플랫폼 매출·비용·투입률을 함께 보고, 분류별 명세로 비용 원인을 확인합니다.')}</p></div></div>
-     <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('金蝶销售收入','金蝶 매출')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('投入率','투입률')}</th><th>{tr('费用明细数','비용 건수')}</th></tr></thead><tbody>{platformExpenseSummary.map(p=><tr key={p.key}><td>{p.name}</td><td>¥{money(p.revenue)}</td><td className="strong-cell">¥{money(p.cost)}</td><td>{p.rate===null?'—':p.rate.toFixed(2)+'%'}</td><td>{count(p.lines)}</td></tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>¥{money(selectedSalesTotal)}</th><th>¥{money(selectedExpenseTotal)}</th><th>{selectedExpenseRate===null?'—':selectedExpenseRate.toFixed(2)+'%'}</th><th>{count(selectedExpenseRows.length)}</th></tr></tfoot></table></div>
-     <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用分类明细','비용 분류별 상세')}</h3><p>{tr('同一费用分类在各平台之间横向比较。','동일 비용 분류를 플랫폼별로 비교합니다.')}</p></div></div>
-     {categorySummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('费用分类','비용 분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th><th>{tr('占该平台销售额','해당 플랫폼 매출 대비')}</th><th>{tr('明细数','건수')}</th></tr></thead><tbody>{categorySummary.map(x=><tr key={x.platform+'|'+x.category}><td>{x.platform}</td><td>{x.category}</td><td>¥{money(x.amount)}</td><td>{x.rate===null?'—':x.rate.toFixed(2)+'%'}</td><td>{count(x.lines)}</td></tr>)}</tbody></table></div>:<div className="empty-panel compact">—</div>}
-     <div className="panel-head" style={{marginTop:18}}><div><h3>{tr('费用原始明细','비용 원본 명세')}</h3><p>{tr('保留平台、月份、原始项目和核对状态，供管理层追溯。','플랫폼·월·원본 항목·대조 상태를 유지해 경영진이 추적할 수 있습니다.')}</p></div></div>
-     <div className="table-wrap"><table className="sales-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用项目','비용 항목')}</th><th>{tr('分类','분류')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>{selectedExpenseRows.slice().sort((a,b)=>String(b.month_start).localeCompare(String(a.month_start))).map((x,i)=><tr key={x.source_row_ref+'|'+x.month_start+'|'+i}><td>{String(x.month_start).slice(0,7)}</td><td>{x.platform}</td><td>{x.item_name}</td><td>{x.expense_type}</td><td>¥{money(x.amount)}</td></tr>)}</tbody></table></div>
-    </>}
+    {canViewPlatformCosts&&<div className="weekly-period-detail"><div className="weekly-subheading"><div><h3>{tr('平台经营结构','플랫폼별 운영 구조')}</h3><p>{tr('销售收入与广告、佣金手续费、其他支出并列查看','매출과 광고·수수료·기타 지출을 플랫폼별로 비교')}</p></div></div>{platformExpenseLoading?<div className="empty-panel compact">{tr('正在读取平台费用…','플랫폼 비용을 불러오는 중…')}</div>:renderPeriodTable(monthPlatformSummary,'month')}</div>}
    </section>
-   </>}
+   <section className="weekly-period-section weekly-year-section">
+    <div className="weekly-period-heading"><div><span className="weekly-period-kicker">{tr('YEAR TO DATE','연간 누계')}</span><h2>{tr('年度累计','연간 누계')}</h2><p>{yearStart} ~ {today} · {tr('销售按已导入日期累计','업로드된 매출 날짜 기준 누계')}</p></div><span className="weekly-period-stamp">{tr('全年经营状态','연간 상태')}</span></div>
+    <div className="weekly-summary-grid">
+     <div className="weekly-summary-card"><small>{tr('公司年度销售额','회사 연간 매출')}</small><strong>{moneyText(totalYearSales)}</strong><span>{tr('金蝶 · 不含税','金蝶 · 부가세 제외')}</span></div>
+     <div className="weekly-summary-card"><small>{tr('四个平台年度销售额','4개 플랫폼 연간 매출')}</small><strong>{moneyText(yearOnlineSales)}</strong><span>{tr('截至','기준일')} {today}</span></div>
+     {canViewPlatformCosts&&<div className="weekly-summary-card"><small>{tr('平台年度支出','플랫폼 연간 지출')}</small><strong>{platformExpenseLoading?'…':yearExpenseReady?moneyText(yearExpenseTotal):'—'}</strong><span>{latestExpenseMonth?tr('费用数据截至','비용 자료 기준')+' '+latestExpenseMonth:tr('费用数据待导入','비용 자료 미반영')}</span></div>}
+     {canViewPlatformCosts&&<div className="weekly-summary-card weekly-summary-card-accent"><small>{tr('平台支出 / 同期平台销售额','플랫폼 지출 / 동일 기간 매출')}</small><strong>{platformExpenseLoading?'…':yearExpenseRate===null?'—':yearExpenseRate.toFixed(2)+'%'}</strong><span>{latestExpenseMonth?tr('按费用覆盖月份匹配销售额','비용 반영 월과 동일한 매출로 계산'):tr('暂无可匹配费用期间','비용 비교 기간 없음')}</span></div>}
+    </div>
+    {canViewPlatformCosts&&<div className="weekly-period-detail"><div className="weekly-subheading"><div><h3>{tr('年度平台累计结构','연간 플랫폼 누계 구조')}</h3><p>{tr('平台销售额累计至今日；费用率按费用已覆盖月份匹配，避免跨期间比较。','플랫폼 매출은 오늘까지 누계. 비용 비중은 비용이 반영된 월과 동일한 기간의 매출로 계산해 기간 차이를 방지합니다.')}</p></div></div>{platformExpenseLoading?<div className="empty-panel compact">{tr('正在读取平台费用…','플랫폼 비용을 불러오는 중…')}</div>:renderPeriodTable(yearPlatformSummary,'year')}</div>}
+   </section>
   </>}
-  <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('管理层先看整体工作与决策，再查看各负责人交付事项','전체 업무와 의사결정 사항을 먼저 확인한 뒤 담당자별 실행 내용을 확인')}</p></div><span className="tag">{tr('本周','금주')} · {weekStart} ~ {weekEnd}</span></div>
-   {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,360px),1fr))',gap:12,alignItems:'start'}}>
-     <div style={{padding:'10px 12px',minWidth:0,border:'1px solid #e5e7eb',borderRadius:9,background:'#fff'}}>
-      <label style={{display:'block',fontWeight:750,marginBottom:7}}>{tr('本周主要工作','금주 주요업무')}</label>
-      {textArea('thisWeekPlan',tr('按产品供应、市场渠道、品牌与数据、运营管理分类填写…','제품·생산, 마케팅·채널, 브랜드·데이터, 운영관리 순으로 정리…'),5)}
-     </div>
-     <div style={{padding:'12px 14px',border:'1px solid #f0d4d8',borderLeft:'4px solid #c51f35',borderRadius:9,background:'#fff8f8'}}>
-      <label style={{display:'block',fontWeight:750,marginBottom:7,color:'#a7192d'}}>{tr('本周重点及决策事项','금주 중점 및 의사결정 사항')}</label>
-      {textArea('priority',tr('填写本周优先推进、需要协调或由管理层决定的事项…','이번 주 우선 추진·조율 또는 경영진 결정이 필요한 사항…'),5)}
-     </div>
-    </div>
-    <div style={{marginTop:14}}>
-     <div style={{fontWeight:750,fontSize:14,marginBottom:9}}>{tr('责任人工作安排','담당자별 업무')}</div>
-     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,220px),1fr))',gap:12}}>
-      <div style={{padding:'10px 11px',minWidth:0,border:'1px solid #e5e7eb',borderRadius:9}}>
-       <label style={{display:'block',fontWeight:700,marginBottom:7}}>赵冬雪</label>
-       {textArea('xiaoxue',tr('供应链、供应商排产、工厂生产、出货及进口跟进…','공급망, 협력사 생산계획, 공장 생산, 출고 및 수입 진행사항…'),4)}
-      </div>
-      <div style={{padding:'11px 12px',border:'1px solid #e5e7eb',borderRadius:9}}>
-       <label style={{display:'block',fontWeight:700,marginBottom:7}}>周晓琴</label>
-       {textArea('zhouXiaoqin',tr('填写本人负责事项、当前进度、交付内容及完成时间…','담당 업무, 현재 진행상황, 결과물 및 완료 예정일…'),4)}
-      </div>
-      <div style={{padding:'11px 12px',border:'1px solid #e5e7eb',borderRadius:9}}>
-       <label style={{display:'block',fontWeight:700,marginBottom:7}}>张冬冬</label>
-       {textArea('zhangDongdong',tr('填写本人负责事项、当前进度、交付内容及完成时间…','담당 업무, 현재 진행상황, 결과물 및 완료 예정일…'),4)}
-      </div>
-     </div>
-    </div>
-   </>}
-   {canEdit&&<div style={{display:'flex',alignItems:'center',gap:12,marginTop:12,flexWrap:'wrap'}}><button onClick={save} disabled={saving||meetingLoading}>{saving?tr('保存中…','저장 중…'):tr('保存本周会议内容','이번 주 회의 내용 저장')}</button>{message&&<span style={{color:'#287a4b',fontSize:13}}>{message}</span>}</div>}
+  <section className="panel weekly-agenda-panel">
+   <div className="panel-head"><div><span className="weekly-period-kicker">{tr('MEETING AGENDA','회의 안건')}</span><h2>{tr('本周会议重点议题','주간 회의 주요 안건')}</h2><p>{tr('从 Notion 最近工作记录、待办事项和项目记录中提取，会议重点放在需要确认和决策的事项。','Notion 최근 업무 기록·할 일·프로젝트 기록에서 추린 안건입니다. 확인과 의사결정이 필요한 항목 중심으로 정리했습니다.')}</p></div><span className="tag">{tr('5项重点','핵심 5건')}</span></div>
+   <div className="weekly-agenda-grid">{topics.map(t=><article className="weekly-agenda-card" key={t.no}>
+    <div className="weekly-agenda-card-top"><span>{t.no}</span><small>{t.date}</small></div><h3>{t.title}</h3><p>{t.desc}</p><div className="weekly-agenda-decision"><b>{tr('会议确认','회의 확인사항')}</b><span>{t.ask}</span></div><a href={t.url} target="_blank" rel="noreferrer">{tr('查看 Notion 原记录','Notion 원문 보기')} ↗</a>
+   </article>)}</div>
   </section>
-  <details style={{marginTop:14}}><summary style={{cursor:'pointer',padding:'10px 14px',fontWeight:700,border:'1px solid #e5e7eb',borderRadius:8,background:'#fff'}}>{tr('展开查看本月重要日程','펼쳐서 이번 달 주요 일정 확인')}</summary><div style={{marginTop:10}}>  <section className="panel"><div className="panel-head"><div><h2>{tr(today.slice(5,7)+'月重要日程',Number(today.slice(5,7))+'월 중요 일정')}</h2><p>{tr('管理员登记日期、事项与说明，保存后全体员工共享查看','관리자가 날짜·일정·설명을 등록하면 전 직원에게 공유됩니다.')}</p></div><span className="tag">{today.slice(0,7)}</span></div>
-   {canEdit&&<form onSubmit={addEvent} style={{display:'grid',gridTemplateColumns:'160px minmax(160px,1fr) minmax(180px,1fr) auto',gap:9,marginBottom:16}}><input type="date" value={eventDate} min={monthStart} max={monthEnd} onChange={e=>setEventDate(e.target.value)} required style={{padding:10,border:'1px solid #ddd',borderRadius:7}}/><input value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder={tr('重要日程 / 会议 / 截止事项','중요 일정 / 회의 / 마감 업무')} required style={{padding:10,border:'1px solid #ddd',borderRadius:7}}/><input value={eventNote} onChange={e=>setEventNote(e.target.value)} placeholder={tr('说明（可选）','설명(선택)')} style={{padding:10,border:'1px solid #ddd',borderRadius:7}}/><button type="submit" disabled={eventSaving}>{eventSaving?tr('保存中…','저장 중…'):tr('添加日程','일정 추가')}</button></form>}
-   <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gap:6}}>{['日','一','二','三','四','五','六'].map((d)=><div key={d} style={{textAlign:'center',fontSize:11,color:'#999',padding:7}}>{d}</div>)}{calendarCells.map((day,i)=>{const date=day?today.slice(0,7)+'-'+String(day).padStart(2,'0'):null;const dayEvents=date?(eventsByDate[date]||[]):[];return <div key={i} style={{minHeight:74,padding:6,border:'1px solid #eee',borderRadius:7,background:date===today?'#fff6f7':'#fff'}}>{day&&<><b style={{fontSize:12,color:date===today?'#a91e30':'#555'}}>{day}</b>{dayEvents.map(ev=><div key={ev.id} title={ev.note||ev.title} style={{marginTop:4,padding:'3px 4px',borderRadius:4,background:'#f8e9ec',color:'#9d2435',fontSize:9,overflowWrap:'anywhere'}}>{ev.title}{canEdit&&<button type="button" onClick={()=>deleteEvent(ev.id)} style={{float:'right',border:0,background:'transparent',color:'#9d2435',cursor:'pointer'}}>×</button>}</div>)}</>}</div>})}</div>
-   {events.length===0&&<div className="empty-panel compact" style={{marginTop:12}}>{tr('本月尚无已登记的重要日程','이번 달 등록된 중요 일정이 없습니다.')}</div>}
-  </section></div></details>
+  <details className="weekly-edit-details"><summary>{tr('展开：本周执行计划与负责人汇报','펼치기: 주간 실행계획 및 담당자 보고')}</summary>
+   <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('记录本周执行事项、需要管理层决策的内容及负责人进度','금주 실행 업무, 경영진 결정사항, 담당자별 진행상황 기록')}</p></div><span className="tag">{weekStart} ~ {weekEnd}</span></div>
+    {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
+     <div className="weekly-edit-grid">
+      <div className="weekly-edit-box"><label>{tr('本周主要工作','금주 주요업무')}</label>{textArea('thisWeekPlan',tr('按产品供应、市场渠道、品牌与数据、运营管理分类填写…','제품·생산, 마케팅·채널, 브랜드·데이터, 운영관리 순으로 정리…'),5)}</div>
+      <div className="weekly-edit-box weekly-edit-priority"><label>{tr('本周重点及决策事项','금주 중점 및 의사결정 사항')}</label>{textArea('priority',tr('填写本周优先推进、需要协调或由管理层决定的事项…','이번 주 우선 추진·조율 또는 경영진 결정이 필요한 사항…'),5)}</div>
+     </div>
+     <div className="weekly-owner-grid"><div className="weekly-edit-box"><label>赵冬雪</label>{textArea('xiaoxue',tr('供应链、供应商排产、工厂生产、出货及进口跟进…','공급망, 협력사 생산계획, 공장 생산, 출고 및 수입 진행사항…'),4)}</div><div className="weekly-edit-box"><label>周晓琴</label>{textArea('zhouXiaoqin',tr('填写本人负责事项、当前进度、交付内容及完成时间…','담당 업무, 현재 진행상황, 결과물 및 완료 예정일…'),4)}</div><div className="weekly-edit-box"><label>张冬冬</label>{textArea('zhangDongdong',tr('填写本人负责事项、当前进度、交付内容及完成时间…','담당 업무, 현재 진행상황, 결과물 및 완료 예정일…'),4)}</div></div>
+    </>}
+    {canEdit&&<div className="weekly-save-row"><button onClick={save} disabled={saving||meetingLoading}>{saving?tr('保存中…','저장 중…'):tr('保存本周会议内容','이번 주 회의 내용 저장')}</button>{message&&<span>{message}</span>}</div>}
+   </section>
+  </details>
+  <details className="weekly-edit-details"><summary>{tr('展开：本月重要日程','펼치기: 이번 달 중요 일정')}</summary>
+   <section className="panel"><div className="panel-head"><div><h2>{tr(month.slice(5)+'月重要日程',Number(month.slice(5))+'월 중요 일정')}</h2><p>{tr('管理员登记日期、事项与说明，保存后全体员工共享查看','관리자가 날짜·일정·설명을 등록하면 전 직원에게 공유됩니다.')}</p></div><span className="tag">{month}</span></div>
+    {canEdit&&<form onSubmit={addEvent} className="weekly-event-form"><input type="date" value={eventDate} min={monthStart} max={monthEnd} onChange={e=>setEventDate(e.target.value)} required/><input value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder={tr('重要日程 / 会议 / 截止事项','중요 일정 / 회의 / 마감 업무')} required/><input value={eventNote} onChange={e=>setEventNote(e.target.value)} placeholder={tr('说明（可选）','설명(선택)')}/><button type="submit" disabled={eventSaving}>{eventSaving?tr('保存中…','저장 중…'):tr('添加日程','일정 추가')}</button></form>}
+    <div className="weekly-calendar-grid">{['日','一','二','三','四','五','六'].map(d=><div className="weekly-calendar-day-name" key={d}>{d}</div>)}{calendarCells.map((day,i)=>{const date=day?month+'-'+String(day).padStart(2,'0'):null;const dayEvents=date?(eventsByDate[date]||[]):[];return <div className={'weekly-calendar-cell'+(date===today?' is-today':'')} key={i}>{day&&<><b>{day}</b>{dayEvents.map(ev=><div className="weekly-calendar-event" key={ev.id} title={ev.note||ev.title}>{ev.title}{canEdit&&<button type="button" onClick={()=>deleteEvent(ev.id)}>×</button>}</div>)}</>}</div>})}</div>
+    {events.length===0&&<div className="empty-panel compact">{tr('本月尚无已登记的重要日程','이번 달 등록된 중요 일정이 없습니다.')}</div>}
+   </section>
+  </details>
  </div>;
 }
 function AnnualReport({supabase}) {
