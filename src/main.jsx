@@ -1341,7 +1341,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const coveredDays=new Set(monthRows.map(x=>x.sale_date)).size;
  const totalMonthSales=sum(monthRows,'amount'),totalYearSales=sum(yearRows,'amount');
  const monthPlatformSummary=platforms.map(p=>{
-  const sales=monthRows.filter(x=>String(x.customer||'').includes(p.match));
+  const sales=monthRows.filter(x=>String(x.channel||'')===p.name);
   const expenses=platformExpenseRows.filter(x=>String(x.month_start||'').slice(0,7)===month&&x.platform===p.name);
   const cost=summarizeExpense(expenses);
   return {...p,sales:sum(sales,'amount'),qty:sum(sales,'qty'),...cost,hasExpense:expenses.length>0,expenseLines:expenses.length};
@@ -1351,8 +1351,8 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const latestExpenseMonth=yearExpenseMonths[yearExpenseMonths.length-1]||'';
  const matchedYearSales=latestExpenseMonth?yearRows.filter(x=>String(x.sale_date||'').slice(0,7)<=latestExpenseMonth):[];
  const yearPlatformSummary=platforms.map(p=>{
-  const sales=yearRows.filter(x=>String(x.customer||'').includes(p.match));
-  const matchedSales=matchedYearSales.filter(x=>String(x.customer||'').includes(p.match));
+  const sales=yearRows.filter(x=>String(x.channel||'')===p.name);
+  const matchedSales=matchedYearSales.filter(x=>String(x.channel||'')===p.name);
   const expenses=yearExpenseRows.filter(x=>x.platform===p.name);
   const cost=summarizeExpense(expenses);
   return {...p,sales:sum(sales,'amount'),matchedSales:sum(matchedSales,'amount'),qty:sum(sales,'qty'),...cost,hasExpense:expenses.length>0,expenseLines:expenses.length};
