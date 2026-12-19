@@ -1296,7 +1296,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const classifyExpense=row=>{
   const s=(String(row.expense_type||'')+' '+String(row.item_name||'')).toLowerCase();
   if(/广告|推广|千牛|千帆|聚光|直通车|信息流|投放|投流/.test(s))return 'ads';
-  if(/佣金|手续费|服务费|服务|扣点|保险|平台费|技术服务/.test(s))return 'fees';
+  if(/佣金|手续费|服务费|服务|扣点|平台费|技术服务/.test(s))return 'fees';
   return 'other';
  };
  const summarizeExpense=rows=>({
