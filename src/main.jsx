@@ -1294,9 +1294,15 @@ function WeeklyReport({supabase,session,membership,lang}) {
  const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
  const moneyText=v=>'¥'+money(v);
  const classifyExpense=row=>{
-  const s=(String(row.expense_type||'')+' '+String(row.item_name||'')).toLowerCase();
-  if(/广告|推广|千牛|千帆|聚光|直通车|信息流|投放|投流/.test(s))return 'ads';
-  if(/佣金|手续费|服务费|服务|扣点|平台费|技术服务/.test(s))return 'fees';
+  // The database expense_type is authoritative. Do not let keywords in item_name
+  // (e.g. 千帆 in a settlement deduction) override a confirmed fee classification.
+  const type=String(row.expense_type||'').trim();
+  if(/佣金|手续费|平台服务费|短信服务/.test(type))return 'fees';
+  if(/广告投放|广告及服务费/.test(type))return 'ads';
+  if(type&&type!=='其他平台费用')return 'other';
+  const name=String(row.item_name||'').toLowerCase();
+  if(/广告|推广|千牛|聚光|直通车|信息流|投放|投流/.test(name))return 'ads';
+  if(/佣金|手续费|服务费|服务|扣点|平台费|技术服务/.test(name))return 'fees';
   return 'other';
  };
  const summarizeExpense=rows=>({
