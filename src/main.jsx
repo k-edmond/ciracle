@@ -1441,12 +1441,6 @@ function WeeklyReport({supabase,session,membership,lang}) {
     {canViewPlatformCosts&&<div className="weekly-period-detail"><div className="weekly-subheading"><div><h3>{tr('年度平台累计结构','연간 플랫폼 누계 구조')}</h3><p>{tr('平台销售额累计至今日；费用率按费用已覆盖月份匹配，避免跨期间比较。','플랫폼 매출은 오늘까지 누계. 비용 비중은 비용이 반영된 월과 동일한 기간의 매출로 계산해 기간 차이를 방지합니다.')}</p></div></div>{platformExpenseLoading?<div className="empty-panel compact">{tr('正在读取平台费用…','플랫폼 비용을 불러오는 중…')}</div>:renderPeriodTable(yearPlatformSummary,'year')}</div>}
    </section>
   </>}
-  <section className="panel weekly-agenda-panel">
-   <div className="panel-head"><div><span className="weekly-period-kicker">{tr('MEETING AGENDA','회의 안건')}</span><h2>{tr('本周会议重点议题','주간 회의 주요 안건')}</h2><p>{tr('从 Notion 最近工作记录、待办事项和项目记录中提取，会议重点放在需要确认和决策的事项。','Notion 최근 업무 기록·할 일·프로젝트 기록에서 추린 안건입니다. 확인과 의사결정이 필요한 항목 중심으로 정리했습니다.')}</p></div><span className="tag">{tr('5项重点','핵심 5건')}</span></div>
-   <div className="weekly-agenda-grid">{topics.map(t=><article className="weekly-agenda-card" key={t.no}>
-    <div className="weekly-agenda-card-top"><span>{t.no}</span><small>{t.date}</small></div><h3>{t.title}</h3><p>{t.desc}</p><div className="weekly-agenda-decision"><b>{tr('会议确认','회의 확인사항')}</b><span>{t.ask}</span></div><a href={t.url} target="_blank" rel="noreferrer">{tr('查看 Notion 原记录','Notion 원문 보기')} ↗</a>
-   </article>)}</div>
-  </section>
   <details className="weekly-edit-details"><summary>{tr('展开：本周执行计划与负责人汇报','펼치기: 주간 실행계획 및 담당자 보고')}</summary>
    <section className="panel weekly-work-panel"><div className="panel-head"><div><h2>{tr('本周工作安排','금주 업무')}</h2><p>{tr('记录本周执行事项、需要管理层决策的内容及负责人进度','금주 실행 업무, 경영진 결정사항, 담당자별 진행상황 기록')}</p></div><span className="tag">{weekStart} ~ {weekEnd}</span></div>
     {meetingLoading?<div className="empty-panel compact">{tr('正在读取会议记录…','회의 기록을 읽는 중…')}</div>:<>
