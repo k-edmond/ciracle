@@ -1345,7 +1345,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
   const cost=summarizeExpense(expenses);
   return {...p,sales:sum(sales,'amount'),qty:sum(sales,'qty'),...cost,hasExpense:expenses.length>0,expenseLines:expenses.length};
  });
- const yearExpenseRows=platformExpenseRows.filter(x=>String(x.month_start||'').startsWith(year));
+ const yearExpenseRows=platformExpenseRows.filter(x=>String(x.month_start||'').startsWith(year)&&String(x.month_start||'').slice(0,7)<=month);
  const yearExpenseMonths=[...new Set(yearExpenseRows.map(x=>String(x.month_start||'').slice(0,7)).filter(Boolean))].sort();
  const latestExpenseMonth=yearExpenseMonths[yearExpenseMonths.length-1]||'';
  const matchedYearSales=latestExpenseMonth?yearRows.filter(x=>String(x.sale_date||'').slice(0,7)<=latestExpenseMonth):[];
@@ -1407,7 +1407,7 @@ function WeeklyReport({supabase,session,membership,lang}) {
     <td><b>{p.name}</b></td><td>{moneyText(p.sales)}</td>
     <td>{hasData&&p.hasExpense?moneyText(p.ads):'—'}</td><td>{hasData&&p.hasExpense?moneyText(p.fees):'—'}</td><td>{hasData&&p.hasExpense?moneyText(p.other):'—'}</td>
     <td className="weekly-table-total">{hasData&&p.hasExpense?moneyText(p.total):'—'}</td>
-    <td>{hasData&&p.hasExpense&&p.sales?((p.total/p.sales)*100).toFixed(2)+'%':'—'}</td>
+    <td>{hasData&&p.hasExpense&&(isYear?p.matchedSales:p.sales)?((p.total/(isYear?p.matchedSales:p.sales))*100).toFixed(2)+'%':'—'}</td>
    </tr>)}</tbody><tfoot><tr><th>{tr('合计','합계')}</th><th>{moneyText(totalSales)}</th><th>{hasData?moneyText(sum(rows,'ads')):'—'}</th><th>{hasData?moneyText(sum(rows,'fees')):'—'}</th><th>{hasData?moneyText(sum(rows,'other')):'—'}</th><th>{hasData?moneyText(totalCost):'—'}</th><th>{rate===null?'—':rate.toFixed(2)+'%'}</th></tr></tfoot></table>
    {!hasData&&<div className="weekly-data-warning">{isYear?tr('平台费用尚未导入。年度费用和费用率不会按零计算。','플랫폼 비용 자료가 아직 반영되지 않아 연간 비용·비중은 0으로 처리하지 않았습니다.'):tr('本月平台费用尚未导入；销售数据正常显示，费用栏暂不显示为零。','당월 플랫폼 비용 자료가 아직 반영되지 않았습니다. 매출은 표시하고 비용은 0원이 아닌 미반영으로 표시합니다.')}</div>}
    {hasData&&<div className="weekly-table-footnote">{isYear?tr('年度销售额截至','연간 매출 기준일')+' '+today+' · '+expenseLabel+tr('费用与同期间销售额匹配计算投入率',' 비용과 동일 기간 매출을 맞춰 투입률 계산'):tr('销售统计截至','매출 집계 기준일')+' '+lastSaleDate+' · '+tr('金额不含税','금액은 부가세 제외')}</div>}
