@@ -54,6 +54,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const tr = (zh, kr) => ko ? kr : zh;
   const canEdit = ['admin', 'editor'].includes(membership?.role);
   const [overview, setOverview] = useState({ sales: [], profit: [], expenses: [] });
+  const [platformExpenses, setPlatformExpenses] = useState([]);
   const [contents, setContents] = useState([]);
   const [month, setMonth] = useState('2026-11-01');
   const [selectedProduct, setSelectedProduct] = useState('');
@@ -70,7 +71,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       setError('');
       const results = await Promise.all([
         supabase.rpc('get_management_overview_data'),
-        supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start')
+        supabase.from('monthly_meeting_content').select('month_start,content,updated_at').order('month_start'),
+        supabase.rpc('get_management_platform_expenses')
       ]);
       if (!alive) return;
       const failed = results.find(x => x.error);
@@ -85,6 +87,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         profit: (data.profit || []).map(x => ({ ...x, revenue: Number(x.revenue || 0), cost: Number(x.cost || 0), gross: Number(x.gross || 0), qty: Number(x.qty || 0), month: safeMonth(x.sale_date) })),
         expenses: data.expenses || []
       });
+      setPlatformExpenses((results[2].data || []).map(x => ({ ...x, amount: Number(x.amount || 0) })));
       const nextContents = (results[1].data || []).map(x => ({ month_start: x.month_start, content: x.content || {}, updated_at: x.updated_at }));
       setContents(nextContents);
       setLoading(false);
@@ -184,14 +187,11 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const targetInclVat = currentContent.targetSalesInclVat == null ? null : Number(currentContent.targetSalesInclVat);
   const targetExVat = currentContent.targetSalesExVat != null ? Number(currentContent.targetSalesExVat) : targetInclVat === null ? null : targetInclVat / 1.13;
   const targetAchievement = targetExVat && revenue ? revenue / targetExVat * 100 : null;
-  const marketingItems = overview.expenses.filter(x =>
-    x.category === 'marketing' &&
-    String(x.source_row_ref || '').startsWith('manual_input|') &&
-    String(x.source_row_ref || '').endsWith('|detail') &&
-    !['excluded', 'superseded'].includes(x.record_status)
+  const platformExpenseRows = targetMonth => platformExpenses.filter(x =>
+    safeMonth(x.month_start) === safeMonth(targetMonth) && x.amount_basis === 'ex_vat'
   );
   const monthlyAdTotal = targetMonth => {
-    const rows = marketingItems.filter(x => safeMonth(x.month_start) === safeMonth(targetMonth));
+    const rows = platformExpenseRows(targetMonth);
     return rows.length ? sum(rows, 'amount') : null;
   };
   const adTotalExVat = monthlyAdTotal(month);
@@ -202,15 +202,19 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const sales = sum(list, 'revenue');
     const cost = sum(list, 'cost');
     const gross = sum(list, 'gross') || sales - cost;
-    const adRows = marketingItems.filter(x =>
-      safeMonth(x.month_start) === safeMonth(targetMonth) &&
-      String(x.item_name || '').startsWith(p.label + '-')
-    );
-    const ad = adRows.length ? sum(adRows, 'amount') : null;
+    const expenses = platformExpenseRows(targetMonth).filter(x => x.platform === p.label);
+    const adRows = expenses.filter(x => x.expense_type === '广告投放');
+    const feeRows = expenses.filter(x => ['平台佣金/手续费', '平台服务费'].includes(x.expense_type));
+    const otherRows = expenses.filter(x => !['广告投放', '平台佣金/手续费', '平台服务费'].includes(x.expense_type));
+    const ad = expenses.length ? sum(adRows, 'amount') : null;
+    const platformFee = expenses.length ? sum(feeRows, 'amount') : null;
+    const otherExpense = expenses.length ? sum(otherRows, 'amount') : null;
+    const platformCost = expenses.length ? sum(expenses, 'amount') : null;
     return {
       ...p, sales, qty: sum(list, 'qty'), cogs: list.length ? cost : null,
       margin: list.length && sales ? gross / sales * 100 : null,
-      ad, adRatio: ad !== null && sales ? ad / sales * 100 : null,
+      ad, platformFee, otherExpense, platformCost,
+      adRatio: platformCost !== null && sales ? platformCost / sales * 100 : null,
       coverage: list.length ? 100 : null
     };
   });
@@ -437,10 +441,10 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
         <Kpi label={tr('经营费用率', '경영비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('经营费用 ÷ 销售收入', '경영비용 ÷ 매출')} />
         <Kpi label={tr('目标达成率', '목표 달성률')} value={targetAchievement === null ? '—' : targetAchievement.toFixed(1) + '%'} hint={tr('不含税目标口径', '부가세 제외 목표 기준')} />
-        <Kpi label={tr('平台营销及服务费用 · 不含税', '플랫폼 마케팅·서비스 비용 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('Excel 原表 ÷1.06', '엑셀 원본 ÷1.06')} change={changeRate(adTotalExVat, priorAd)} />
+        <Kpi label={tr('平台营销及服务费用 · 不含税', '플랫폼 마케팅·서비스 비용 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('平台费用明细合计', '플랫폼 비용 상세 합계')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{tr('费用按来源口径显示：2026年1–10月采用会议 Excel 原表，其中营销费用按6%税率折算不含税；2026年11月费用采用本月损益表确认的销售费用、管理费用、财务费用及税金及附加；平台广告明细独立展示，不重复计入。销售收入与产品成本统一来自金蝶销售利润表。经营结余仅作管理参考。', '비용은 원천 기준으로 표시: 2026년 1~10월 회의 Excel 원본을 사용하고 광고비는 6% 세금 제외 환산합니다. 2026년 11월 비용은 당월 손익표에서 확인한 판매비·관리비·재무비용·세금 및 부가금을 반영하고, 플랫폼 광고 상세는 중복 합산하지 않습니다. 매출과 제품원가는 金蝶销售利润表 기준입니다. 영업 잔액은 관리 참고치입니다.')}</div>
+      <div className="mm-footnote">{tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
       {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
         <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
         <div className="mm-expense-breakdown-content">
@@ -462,11 +466,11 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
-            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('平台费用', '플랫폼 비용')}</th><th>{tr('费用环比', '비용 전월비')}</th><th>{tr('费用率', '비용률')}</th><th>{tr('毛利率', '매출총이익률')}</th>
+            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投放', '광고비')}</th><th>{tr('平台佣金/手续费及服务费', '플랫폼 수수료·서비스비')}</th><th>{tr('其他平台费用', '기타 플랫폼 비용')}</th><th>{tr('平台费用合计', '플랫폼 비용 합계')}</th><th>{tr('费用环比', '비용 전월비')}</th><th>{tr('费用率', '비용률')}</th><th>{tr('毛利率', '매출총이익률')}</th>
           </tr></thead>
           <tbody>{platformRows.map(row => {
             const prior = priorPlatformRows.find(x => x.key === row.key);
-            const adChange = changeRate(row.ad, prior?.ad);
+            const adChange = changeRate(row.platformCost, prior?.platformCost);
             return <tr key={row.key}>
               <td><b>{ko ? row.ko : row.label}</b></td>
               <td>{row.sales ? MONEY(row.sales) : '—'}</td>
@@ -474,6 +478,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <td>{row.cogs === null ? '—' : MONEY(row.cogs)}</td>
               <td>{pct(changeRate(row.cogs, prior?.cogs))}</td>
               <td>{row.ad === null ? '—' : MONEY(row.ad)}</td>
+              <td>{row.platformFee === null ? '—' : MONEY(row.platformFee)}</td>
+              <td>{row.otherExpense === null ? '—' : MONEY(row.otherExpense)}</td>
+              <td>{row.platformCost === null ? '—' : MONEY(row.platformCost)}</td>
               <td><span className={'mm-change ' + (adChange > 0 ? 'up' : adChange < 0 ? 'down' : 'flat')}>{pct(adChange)}</span></td>
               <td>{row.adRatio === null ? '—' : row.adRatio.toFixed(1) + '%'}</td>
               <td>{row.margin === null ? '—' : row.margin.toFixed(1) + '%'}</td>
@@ -481,7 +488,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           })}</tbody>
         </table>
       </div>
-      <div className="mm-footnote">{tr('平台营销及服务费用取 finance_monthly_items 中各平台明细（已按6%税率折算不含税）；站外推广、第三方费用不分摊至四个平台。', '광고비는 finance_monthly_items의 플랫폼별 상세자료(6% 세금 제외)를 사용하며, 외부홍보·제3자 비용은 4개 플랫폼에 임의 배분하지 않습니다.')}</div>
+
       <div className="mm-chart-box mm-chart-short">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={platformRows}>
