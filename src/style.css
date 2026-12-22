@@ -359,3 +359,55 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .yer-loading{padding:24px;text-align:center;color:#999;font-size:12px}
 @media(max-width:900px){.yer-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.yer-budget-grid{grid-template-columns:1fr}.yer-challenge-grid{grid-template-columns:1fr}.yer-budget-hero{grid-template-columns:1fr 1fr}.yer-budget-hero>div:first-child{grid-column:1/-1}}
 @media(max-width:620px){.yer-hero{padding:22px 18px}.yer-hero-row{align-items:flex-start;flex-direction:column}.yer-hero h2{font-size:23px}.yer-hero-mark{font-size:18px}.yer-message{font-size:14px}.yer-section{padding:16px}.yer-success-grid,.yer-team-grid,.yer-priorities{grid-template-columns:1fr}.yer-budget-hero{grid-template-columns:1fr}.yer-budget-hero>div:first-child{grid-column:auto}.yer-budget-costs{grid-template-columns:repeat(2,minmax(0,1fr))}.yer-team-head{align-items:flex-start;flex-direction:column}.yer-actual-foot{gap:8px;flex-direction:column}}
+
+
+/* Year-end review: product/customer rankings and channel investment analysis */
+.yer-analysis-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:13px;margin-top:12px}
+.yer-analysis-panel,.yer-platform-chart{border:1px solid #efedef;border-radius:11px;padding:15px;background:#fff;min-width:0}
+.yer-analysis-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.yer-analysis-head h4{font-size:13px;margin:0;color:#342f34}
+.yer-analysis-head p{font-size:9px;color:#928a92;margin:5px 0 0}
+.yer-toggle{display:flex;gap:3px;background:#f4f1f2;padding:3px;border-radius:7px;flex-shrink:0}
+.yer-toggle button{border:0;background:transparent;color:#817880;padding:5px 8px;border-radius:5px;font-size:9px;cursor:pointer}
+.yer-toggle button.active{background:#fff;color:#a51f31;box-shadow:0 1px 4px #30203018;font-weight:700}
+.yer-rank-row{display:grid;grid-template-columns:25px minmax(0,1fr);gap:8px;align-items:center;margin:11px 0}
+.yer-rank-num{font-size:10px;font-weight:800;color:#a51f31;font-variant-numeric:tabular-nums}
+.yer-rank-main{min-width:0}
+.yer-rank-label{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.yer-rank-label b{font-size:10px;color:#4b454c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yer-rank-label span{font-size:10px;font-weight:700;color:#4c454c;white-space:nowrap}
+.yer-rank-track,.yer-customer-track{display:block;height:6px;border-radius:8px;background:#f1edef;overflow:hidden;margin-top:5px}
+.yer-rank-track i,.yer-customer-track i{display:block;height:100%;background:linear-gradient(90deg,#a51f31,#d48b96);border-radius:8px}
+.yer-rank-main small{display:block;font-size:8px;color:#a19aa1;margin-top:4px}
+.yer-customer-row{width:100%;display:grid;grid-template-columns:25px minmax(0,1fr) auto;gap:7px;align-items:center;text-align:left;padding:7px 5px;border:0;border-bottom:1px solid #f4f1f2;background:transparent;cursor:pointer}
+.yer-customer-row.selected{background:#fbf5f6;border-radius:6px}
+.yer-customer-name{font-size:9px;color:#514a52;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yer-customer-value{font-size:9px;font-weight:700;color:#514a52}
+.yer-customer-track{grid-column:2/-1;width:100%;margin:0 0 2px}
+.yer-customer-detail{margin-top:12px;padding:11px;background:#faf7f8;border-radius:8px}
+.yer-customer-detail>b{display:block;font-size:10px;color:#a51f31;margin-bottom:8px}
+.yer-customer-detail>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #eee8ea;font-size:9px;color:#6f6870}
+.yer-customer-detail strong{white-space:nowrap;color:#49424a}
+.yer-empty{padding:18px 8px;text-align:center;color:#aaa;font-size:10px}
+.yer-data-foot{font-size:9px;line-height:1.7;color:#989099;margin-top:10px}
+.yer-platform-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.yer-platform-card{border:1px solid #eee8ea;border-radius:10px;padding:12px;background:linear-gradient(155deg,#fff,#fcf8f9);min-width:0}
+.yer-platform-top{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.yer-platform-top b{font-size:12px;color:#453d45}
+.yer-platform-top span{font-size:15px;font-weight:800;color:#a51f31}
+.yer-platform-caption{font-size:8px;color:#a49ca4;margin-top:3px}
+.yer-platform-values{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.yer-platform-values small{display:block;font-size:8px;color:#9b949b}
+.yer-platform-values strong{display:block;font-size:10px;color:#514a52;margin-top:4px;overflow-wrap:anywhere}
+.yer-platform-bar{height:7px;background:#f0e9eb;border-radius:8px;margin-top:11px;overflow:hidden}
+.yer-platform-bar i{display:block;height:100%;background:linear-gradient(90deg,#a51f31,#d78c98);border-radius:8px}
+.yer-platform-split{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:8px;color:#8f8790}
+.yer-platform-chart{margin-top:12px}
+.yer-platform-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.yer-chart-legend{display:flex;gap:15px;justify-content:flex-end;font-size:9px;color:#88818a}
+.yer-chart-legend span{display:flex;align-items:center;gap:5px}
+.yer-chart-legend i{display:inline-block;width:10px;height:7px;border-radius:2px;background:#eadde0}
+.yer-chart-legend i.expense{background:#a51f31}
+.yer-customer-row:focus-visible,.yer-toggle button:focus-visible{outline:2px solid #a51f31;outline-offset:2px}
+@media(max-width:1000px){.yer-analysis-grid{grid-template-columns:1fr}.yer-platform-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.yer-platform-grid{grid-template-columns:1fr 1fr}.yer-analysis-panel,.yer-platform-chart{padding:11px}.yer-platform-top span{font-size:13px}.yer-rank-label b{max-width:65%}.yer-platform-chart svg{min-width:520px}.yer-platform-chart{overflow-x:auto}}
