@@ -705,6 +705,7 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
     if(dateRange.start){detectedStart=dateRange.start.slice(0,7)+'-01';detectedEnd=endOfMonth(dateRange.end.slice(0,7)+'-01');}
    }
    if(officialParsed?.period){detectedStart=officialParsed.period+'-01';detectedEnd=endOfMonth(detectedStart);}
+   if(docType==='inventory_balance'&&managementParsed?.as_of_date){detectedStart=managementParsed.as_of_date;detectedEnd=managementParsed.as_of_date;}
 
    const path='finance-raw/'+session.user.id+'/'+sha+'.v1.'+ext;
    const {error:storageError}=await supabase.storage.from('ciracle-private-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
@@ -776,8 +777,21 @@ function FinanceRawUpload({supabase,session,canEdit,onUploaded}) {
    }else{
     const parsed=managementParsed;
     if(docType==='inventory_balance'){
-     await supabase.from('import_batches').update({status:'committed',accepted_count:totalRows,validation_report:{stage:'archived_non_pnl_source',document_type:docType,detected_period_start:detectedStart,detected_period_end:detectedEnd,issues:parsed.issues,note:detectedStart?'库存快照期间由原始日期字段识别。':'未发现库存日期字段，已归档但不强行归属月份。'}}).eq('id',batch.id);
-     setMessage('已归档商品库存余额表。'+(detectedStart?'原始数据识别期间：'+periodLabel+'。':'原始数据未提供可识别的库存日期，暂不归属月份。')+'库存余额不会直接计入当月损益。');
+     if(!parsed.as_of_date||!parsed.inventoryRows?.length)throw new Error('库存原始文件已归档，但未识别到有效盘点日期或商品明细。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
+     const inventoryItems=parsed.inventoryRows.map(item=>({
+      as_of_date:parsed.as_of_date,product_code:item.product_code,product_name:item.product_name,
+      closing_qty:item.closing_qty,unit_cost:item.unit_cost,inventory_value:item.inventory_value,
+      source_file_name:file.name,source_file_id:source.id,uploaded_by:session.user.id
+     }));
+     const {error:inventoryError}=await supabase.from('inventory_balances').upsert(inventoryItems,{onConflict:'as_of_date,product_code_normalized'});
+     if(inventoryError)throw inventoryError;
+     await supabase.from('source_files').update({reporting_period_start:parsed.as_of_date,reporting_period_end:parsed.as_of_date}).eq('id',source.id);
+     await supabase.from('import_batches').update({
+      status:'committed',period_start:parsed.as_of_date,period_end:parsed.as_of_date,
+      accepted_count:inventoryItems.length,rejected_count:parsed.issues.length,
+      validation_report:{stage:'inventory_snapshot_committed',document_type:docType,as_of_date:parsed.as_of_date,parsed_items:inventoryItems.length,issues:parsed.issues,note:'库存快照已写入 inventory_balances；不计入当月损益。'}
+     }).eq('id',batch.id);
+     setMessage('商品库存余额表已归档并写入库存分析：盘点日 '+parsed.as_of_date+'，商品/物料 '+inventoryItems.length+' 项。库存余额不计入当月损益。'+(parsed.issues.length?' 待检查：'+parsed.issues.join('；'):''));
     }else{
      if(!parsed.items.length)throw new Error('原始文件已归档，但未能从销售日期/单据日期识别有效经营数据。'+(parsed.issues.length?' '+parsed.issues.join('；'):''));
      const sourceType='raw_data';
