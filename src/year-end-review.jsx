@@ -98,14 +98,16 @@ export default function YearEndReview({supabase,lang='zh'}) {
   const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
   const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
   const platformNames=['天猫','京东','抖音','小红书'];
+  const expenseMonths=[...new Set(platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')).map(r=>String(r.month_start).slice(0,7)))].sort();
+  const latestExpenseMonth=expenseMonths[expenseMonths.length-1]||'';
   const platformSummary=platformNames.map(name=>{
-    const s=platformSales.filter(r=>String(r.channel||'')===name&&String(r.sale_date||'').startsWith('2026-'));
-    const e=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&r.platform===name);
+    const s=platformSales.filter(r=>String(r.channel||'')===name&&String(r.sale_date||'').startsWith('2026-')&&(!latestExpenseMonth||String(r.sale_date||'').slice(0,7)<=latestExpenseMonth));
+    const e=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&(!latestExpenseMonth||String(r.month_start||'').slice(0,7)<=latestExpenseMonth)&&r.platform===name);
     const revenue=s.reduce((n,r)=>n+Number(r.amount||0),0);
     const expense=e.reduce((n,r)=>n+Number(r.amount||0),0);
     const ads=e.filter(r=>/广告|推广|投放|聚光|直通车/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
     const fees=e.filter(r=>/佣金|手续费|平台服务费|服务费|扣点/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
-    return {name,revenue,expense,ads,fees,hasExpense:e.length>0,rate:revenue?expense/revenue*100:null};
+    return {name,revenue,expense,ads,fees,hasExpense:e.length>0,rate:revenue&&e.length?expense/revenue*100:null};
   });
   const maxRank=Math.max(1,...rankedProducts.map(p=>rankingMode==='qty'?p.qty:p.amount));
   const maxCustomer=Math.max(1,...customers.slice(0,10).map(c=>c.amount));
@@ -159,7 +161,7 @@ export default function YearEndReview({supabase,lang='zh'}) {
       <div className="yer-data-foot">{tr('产品和客户排名均使用金蝶销售明细中的实际记录；产品毛利率仅在销售利润表存在对应产品成本时显示。','제품·거래처 순위는 金蝶 판매 상세의 실제 기록 기준이며, 제품 원가 데이터가 연결된 경우에만 매출총이익률을 표시합니다.')}</div>
     </Section>
 
-    <Section number="01-B" title={tr('四个平台投入产出分析','4개 플랫폼 매출 대비 비용 분석')} subtitle={tr('将平台销售额与平台费用按同一年度范围比较；费用明细未录入的平台不显示为零成本。','플랫폼 매출과 비용을 같은 연도 범위로 비교합니다. 비용 데이터가 없는 플랫폼은 비용 0원으로 처리하지 않습니다.')}>
+    <Section number="01-B" title={tr('四个平台投入产出分析','4개 플랫폼 매출 대비 비용 분석')} subtitle={tr('将平台销售额与平台费用按费用已覆盖的相同月份比较；费用明细未录入的平台不显示为零成本。','플랫폼 매출과 비용을 비용이 입력된 동일 기간으로 비교합니다. 비용 데이터가 없는 플랫폼은 비용 0원으로 처리하지 않습니다.')}>
       {platformLoadError&&<div className="yer-data-foot">{tr('平台数据读取提示：','플랫폼 데이터 조회 안내: ')}{platformLoadError}</div>}
       <div className="yer-platform-grid">
         {platformSummary.map((p,i)=><article className="yer-platform-card" key={p.name}>
@@ -177,7 +179,7 @@ export default function YearEndReview({supabase,lang='zh'}) {
         </svg>
         <div className="yer-chart-legend"><span><i className="sales"/> {tr('销售额','매출액')}</span><span><i className="expense"/> {tr('平台费用','플랫폼 비용')}</span></div>
       </div>
-      <div className="yer-data-foot">{tr('说明：平台费用来自平台费用明细 RPC，按已录入费用项目合计；当前费用类别按原始分类及项目名称识别，未匹配项目仍计入费用总额，不重复分摊。','설명: 플랫폼 비용은 플랫폼 비용 상세 자료의 입력 항목 합계입니다. 원래 분류와 항목명을 기준으로 광고·수수료를 구분하며, 미분류 항목도 전체 비용에는 포함하되 임의 배분하지 않습니다.')}</div>
+      <div className="yer-data-foot">{tr('说明：平台费用来自平台费用明细 RPC，按已录入费用项目合计；当前费用类别按原始分类及项目名称识别，未匹配项目仍计入费用总额，不重复分摊。','설명: 플랫폼 비용은 플랫폼 비용 상세 자료의 입력 항목 합계입니다. 비용 데이터가 있는 마지막 월까지 매출과 비용을 동일 기간으로 맞춰 비용률을 계산합니다. 원래 분류와 항목명을 기준으로 광고·수수료를 구분하며, 미분류 항목도 전체 비용에는 포함하되 임의 배분하지 않습니다.')}</div>
     </Section>
 
     <Section number="02" title={tr('今年值得肯定的成果','올해 잘한 일')} subtitle={tr('不是只列任务，而是说明公司因此留下了什么能力。','업무 목록이 아니라, 그 결과 회사에 어떤 역량이 남았는지를 보여줍니다.')}>
