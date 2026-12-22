@@ -754,23 +754,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
     </Panel>
 
-    {canEdit && <details className="mm-maintenance">
-      <summary>{tr('维护本月目标与广告预算（Excel 原始含税金额）', '월간 목표 및 광고비 기준자료 관리 (엑셀 원본 세금 포함 금액)')}</summary>
-      <div className="mm-maintenance-grid">
-        <label>{tr('月度目标销售额（含税）', '월간 목표매출 (세금 포함)')}
-          <input type="number" step="0.01" value={currentContent.targetSalesInclVat ?? ''} onChange={e => setContents(prev => {
-            const next = { ...currentContent, targetSalesInclVat: e.target.value === '' ? null : Number(e.target.value) };
-            return prev.some(x => x.month_start === month) ? prev.map(x => x.month_start === month ? { ...x, content: next } : x) : [...prev, { month_start: month, content: next }];
-          })} />
-        </label>
-        {['tmall','jd','qianchuan','offsite','total'].map(key => <label key={key}>{({tmall:'天猫',jd:'京东',qianchuan:'千川投流（抖音）',offsite:'站外推广',total:'广告费用合计'})[key]}（含税）
-          <input type="number" step="0.01" value={currentContent.marketingInclVat?.[key] ?? ''} onChange={e => {
-            const next = { ...currentContent, marketingInclVat: { ...(currentContent.marketingInclVat || {}), [key]: e.target.value === '' ? null : Number(e.target.value) } };
-            setContents(prev => prev.some(x => x.month_start === month) ? prev.map(x => x.month_start === month ? { ...x, content: next } : x) : [...prev, { month_start: month, content: next }]);
-          }} />
-        </label>)}
-      </div>
-      <div className="mm-save-row"><small>{tr('目标自动 ÷1.13；广告费用自动 ÷1.06。', '목표매출은 자동 ÷1.13, 광고비는 자동 ÷1.06.')}</small><button className="mm-primary-btn" onClick={() => saveContent(currentContent)} disabled={saving}>{saving ? tr('保存中…', '저장 중…') : tr('保存目标与广告数据', '목표·광고비 저장')}</button></div>
-    </details>}
+
   </div>;
 }
