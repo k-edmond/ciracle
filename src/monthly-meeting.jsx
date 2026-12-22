@@ -54,6 +54,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const tr = (zh, kr) => ko ? kr : zh;
   const canEdit = ['admin', 'editor'].includes(membership?.role);
   const [overview, setOverview] = useState({ sales: [], profit: [], expenses: [] });
+  const [inventoryRows, setInventoryRows] = useState([]);
+  const [inventorySales, setInventorySales] = useState([]);
+  const [inventoryAsOfDate, setInventoryAsOfDate] = useState('');
   const [platformExpenses, setPlatformExpenses] = useState([]);
   const [contents, setContents] = useState([]);
   const [month, setMonth] = useState('2026-11-01');
@@ -95,6 +98,37 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     load();
     return () => { alive = false; };
   }, [supabase]);
+
+  useEffect(() => {
+    let alive = true;
+    async function loadInventory() {
+      const selectedEnd = monthEnd(month);
+      const start = new Date(month + 'T00:00:00');
+      start.setMonth(start.getMonth() - 2, 1);
+      const startMonth = start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0') + '-01';
+      const [inventoryResult, salesResult] = await Promise.all([
+        supabase.from('inventory_balances')
+          .select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name')
+          .lte('as_of_date', selectedEnd)
+          .order('as_of_date', { ascending: false })
+          .limit(1000),
+        supabase.from('v_sales_monthly_product')
+          .select('month_start,product_code,product_name,sales_qty,gift_qty')
+          .gte('month_start', startMonth)
+          .lte('month_start', month)
+      ]);
+      if (!alive) return;
+      if (!inventoryResult.error) {
+        const rows = inventoryResult.data || [];
+        const latestDate = rows[0]?.as_of_date || '';
+        setInventoryAsOfDate(latestDate);
+        setInventoryRows(latestDate ? rows.filter(row => row.as_of_date === latestDate) : []);
+      }
+      if (!salesResult.error) setInventorySales(salesResult.data || []);
+    }
+    loadInventory();
+    return () => { alive = false; };
+  }, [supabase, month]);
 
   const months = useMemo(() => {
     const now = new Date();
@@ -277,6 +311,36 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     return { month: (i + 1) + '月', sales: s.reduce((n, x) => n + Number(x.amount || 0), 0), margin: p.length && p.reduce((n, x) => n + Number(x.revenue || 0), 0) ? p.reduce((n, x) => n + Number(x.gross || 0), 0) / p.reduce((n, x) => n + Number(x.revenue || 0), 0) * 100 : null };
   });
 
+  const inventoryMovement = new Map();
+  for (const row of inventorySales) {
+    const code = String(row.product_code || '').trim().toUpperCase();
+    if (!code) continue;
+    inventoryMovement.set(code, (inventoryMovement.get(code) || 0) + Number(row.sales_qty || 0) + Number(row.gift_qty || 0));
+  }
+  const inventoryProducts = inventoryRows
+    .filter(row => String(row.product_code || '').trim().toUpperCase().startsWith('C-'))
+    .map(row => {
+      const code = String(row.product_code || '').trim().toUpperCase();
+      const threeMonthOutflow = inventoryMovement.get(code) || 0;
+      const avgMonthlyOutflow = threeMonthOutflow / 3;
+      const closingQty = Number(row.closing_qty || 0);
+      return {
+        ...row, code, threeMonthOutflow, avgMonthlyOutflow,
+        safetyStock: threeMonthOutflow,
+        coverageMonths: avgMonthlyOutflow > 0 ? closingQty / avgMonthlyOutflow : null,
+        status: avgMonthlyOutflow <= 0 ? 'no_movement' : closingQty < threeMonthOutflow ? 'below_safety' : 'safe'
+      };
+    })
+    .sort((a, b) => {
+      const rank = x => x.status === 'below_safety' ? 0 : x.status === 'no_movement' ? 1 : 2;
+      return rank(a) - rank(b) || (b.coverageMonths || 0) - (a.coverageMonths || 0);
+    });
+  const inventoryTotalValue = sum(inventoryRows, 'inventory_value');
+  const finishedGoodsValue = sum(inventoryRows.filter(row => String(row.product_code || '').trim().toUpperCase().startsWith('C-')), 'inventory_value');
+  const materialValue = sum(inventoryRows.filter(row => String(row.product_code || '').trim().toUpperCase().startsWith('F-')), 'inventory_value');
+  const belowSafetyCount = inventoryProducts.filter(row => row.status === 'below_safety').length;
+  const noMovementCount = inventoryProducts.filter(row => row.status === 'no_movement').length;
+
   const contentDraft = currentContent;
   const saveContent = async patch => {
     if (!canEdit || saving) return;
@@ -439,6 +503,34 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
       <div className="mm-footnote">{tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
+    </Panel>
+
+    <Panel title={tr('库存与供应链｜月末盘点', '재고 및 공급망｜월말 재고')} sub={tr('按商品库存余额表期末数量，对照最近三个月销售及赠品出库；成品安全库存按三个月平均出库量计算。', '상품재고 잔액표의 기말 수량을 최근 3개월 판매·증정 출고량과 비교합니다. 완제품 안전재고는 3개월 평균 출고량 기준입니다.')}>
+      {!inventoryRows.length ? <div className="empty-panel compact">{tr('所选月份尚无对应库存盘点资料。', '선택한 월말 기준 재고 자료가 없습니다.')}</div> : <>
+        <div className="mm-kpi-grid">
+          <Kpi label={tr('库存总额', '재고 총액')} value={MONEY(inventoryTotalValue)} hint={inventoryAsOfDate} />
+          <Kpi label={tr('成品库存金额', '완제품 재고금액')} value={MONEY(finishedGoodsValue)} hint={tr('C- 商品', 'C- 제품')} />
+          <Kpi label={tr('辅料库存金额', '부자재 재고금액')} value={MONEY(materialValue)} hint={tr('F- 物料', 'F- 부자재')} />
+          <Kpi label={tr('低于3个月安全库存', '3개월 안전재고 미달')} value={NUMBER(belowSafetyCount)} hint={tr('仅统计有出库记录的成品', '출고 기록이 있는 완제품 기준')} />
+        </div>
+        <div className="mm-table-wrap">
+          <table className="mm-table">
+            <thead><tr>
+              <th>{tr('商品编码', '제품코드')}</th><th>{tr('商品名称', '제품명')}</th><th>{tr('期末库存', '기말재고')}</th><th>{tr('近3个月出库', '최근 3개월 출고')}</th><th>{tr('月均出库', '월평균 출고')}</th><th>{tr('安全库存（3个月）', '안전재고(3개월)')}</th><th>{tr('可支撑月数', '재고 보유개월')}</th><th>{tr('库存状态', '재고 상태')}</th>
+            </tr></thead>
+            <tbody>{inventoryProducts.map(row => <tr key={row.code}>
+              <td><b>{row.code}</b></td><td>{row.product_name || '—'}</td><td>{NUMBER(row.closing_qty)}</td>
+              <td>{row.threeMonthOutflow > 0 ? NUMBER(row.threeMonthOutflow) : '—'}</td>
+              <td>{row.avgMonthlyOutflow > 0 ? row.avgMonthlyOutflow.toFixed(1) : '—'}</td>
+              <td>{row.safetyStock > 0 ? NUMBER(row.safetyStock) : '—'}</td>
+              <td>{row.coverageMonths == null ? '—' : row.coverageMonths.toFixed(1) + tr('个月', '개월')}</td>
+              <td><span className={'mm-change ' + (row.status === 'below_safety' ? 'down' : row.status === 'no_movement' ? 'flat' : 'up')}>{row.status === 'below_safety' ? tr('低于安全库存', '안전재고 미달') : row.status === 'no_movement' ? tr('近3个月无动销', '최근 3개월 무동销') : tr('达到安全库存', '안전재고 충족')}</span></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <div className="mm-footnote">{tr('出库量 = 销售数量 + 赠品数量；无近3个月出库记录的商品单独标记，不把库存覆盖月数视为无限。辅料暂按库存金额展示，待建立产品BOM/领料关系后再计算安全库存。', '출고량 = 판매수량 + 증정수량입니다. 최근 3개월 출고가 없는 제품은 별도 표시하며 재고 보유기간을 무한대로 계산하지 않습니다. 부자재는 제품 BOM·불출 연결 전까지 재고금액만 표시합니다.')}</div>
+        {noMovementCount > 0 && <div className="mm-footnote">{tr('需确认近3个月无销售/赠品出库的成品数量：', '최근 3개월 판매·증정 출고가 없어 확인이 필요한 완제품: ')}{NUMBER(noMovementCount)}{tr('项。', '개.')}</div>}
+      </>}
     </Panel>
 
     <Panel title={tr('02 · 平台经营分析', '02 · 플랫폼별 경영분석')} sub={tr('平台销售收入、数量、产品成本均按金蝶销售利润表中的客户及产品明细直接汇总，不再二次折税或按其他平台数据分摊。', '플랫폼 매출·수량·제품원가는 金蝶 판매이윤표의 거래처·제품 상세를 직접 합산하며, 세금을 다시 차감하거나 다른 플랫폼 자료로 배분하지 않습니다.')}>
