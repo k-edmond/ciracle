@@ -274,3 +274,32 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .mm-company-summary-note{margin:12px 1px 0;color:#858d98;font-size:10px;line-height:1.65}
 @media(max-width:760px){.mm-company-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mm-summary-status{white-space:normal;text-align:center}}
 @media(max-width:460px){.mm-company-summary-grid{grid-template-columns:1fr}.mm-company-summary .mm-panel-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Platform expense share: compact executive donut + ranked breakdown */
+.mm-platform-cost-share{margin-top:22px;padding:20px 22px;border:1px solid #e8e9ec;border-radius:14px;background:linear-gradient(135deg,#fff 0%,#fbfbfc 100%)}
+.mm-platform-cost-share-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.mm-platform-cost-share-head h4{margin:0 0 5px;font-size:15px;font-weight:700;color:#26364a}
+.mm-platform-cost-share-head p{margin:0;color:#7b8491;font-size:12px;line-height:1.5}
+.mm-platform-cost-share-head>span{flex-shrink:0;padding:7px 11px;border-radius:8px;background:#f3f4f6;color:#4b5563;font-size:12px;font-weight:700}
+.mm-platform-cost-share-layout{display:grid;grid-template-columns:minmax(210px, .9fr) minmax(260px,1.3fr);align-items:center;gap:24px}
+.mm-platform-cost-donut{height:220px;max-width:280px;width:100%;position:relative;margin:0 auto}
+.mm-platform-cost-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.mm-platform-cost-center small{font-size:11px;color:#858d98;margin-bottom:5px}
+.mm-platform-cost-center b{font-size:17px;color:#26364a;font-variant-numeric:tabular-nums}
+.mm-platform-cost-share-list{display:flex;flex-direction:column;gap:15px}
+.mm-platform-cost-share-item{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:7px 12px;align-items:center}
+.mm-platform-cost-share-label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.mm-platform-cost-share-label span{display:flex;align-items:center;gap:8px;color:#3c4654;font-size:13px;font-weight:600}
+.mm-platform-cost-share-label span i{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+.mm-platform-cost-share-label b{font-size:13px;color:#26364a;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mm-platform-cost-share-track{height:7px;border-radius:99px;background:#eceef1;overflow:hidden}
+.mm-platform-cost-share-track i{display:block;height:100%;border-radius:99px}
+.mm-platform-cost-share-item small{grid-column:2;grid-row:2;text-align:right;color:#7b8491;font-size:12px;font-variant-numeric:tabular-nums}
+.mm-platform-cost-empty{padding:24px 10px;text-align:center;color:#89919c;font-size:13px}
+@media(max-width:680px){
+ .mm-platform-cost-share{padding:16px}
+ .mm-platform-cost-share-head{flex-direction:column}
+ .mm-platform-cost-share-layout{grid-template-columns:1fr;gap:12px}
+ .mm-platform-cost-donut{height:205px}
+}
