@@ -517,7 +517,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <td>{row.avgMonthlyOutflow > 0 ? row.avgMonthlyOutflow.toFixed(1) : '—'}</td>
               <td>{row.safetyStock > 0 ? NUMBER(row.safetyStock) : '—'}</td>
               <td>{row.coverageMonths == null ? '—' : row.coverageMonths.toFixed(1) + tr('个月', '개월')}</td>
-              <td><span className={'mm-change ' + (row.status === 'below_safety' ? 'down' : row.status === 'no_movement' ? 'flat' : 'up')}>{row.status === 'below_safety' ? tr('低于安全库存', '안전재고 미달') : row.status === 'no_movement' ? tr('近3个月无动销', '최근 3개월 무동销') : tr('达到安全库存', '안전재고 충족')}</span></td>
+              <td><span className={'mm-change ' + (row.status === 'below_safety' ? 'down' : row.status === 'no_movement' ? 'flat' : 'up')}>{row.status === 'below_safety' ? tr('低于安全库存', '안전재고 미달') : row.status === 'no_movement' ? tr('近3个月无动销', '최근 3개월 출고 없음') : tr('达到安全库存', '안전재고 충족')}</span></td>
             </tr>)}</tbody>
           </table>
         </div>
