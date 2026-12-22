@@ -320,6 +320,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       return {
         ...row, code, threeMonthOutflow, avgMonthlyOutflow,
         safetyStock: threeMonthOutflow,
+        safetyGap: Math.max(0, threeMonthOutflow - closingQty),
         coverageMonths: avgMonthlyOutflow > 0 ? closingQty / avgMonthlyOutflow : null,
         status: avgMonthlyOutflow <= 0 ? 'no_movement' : closingQty < threeMonthOutflow ? 'below_safety' : 'safe'
       };
@@ -509,15 +510,15 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-table-wrap">
           <table className="mm-table">
             <thead><tr>
-              <th>{tr('商品编码', '제품코드')}</th><th>{tr('商品名称', '제품명')}</th><th>{tr('期末库存', '기말재고')}</th><th>{tr('近3个月出库', '최근 3개월 출고')}</th><th>{tr('月均出库', '월평균 출고')}</th><th>{tr('安全库存（3个月）', '안전재고(3개월)')}</th><th>{tr('可支撑月数', '재고 보유개월')}</th><th>{tr('库存状态', '재고 상태')}</th>
+              <th>{tr('商品编码', '제품코드')}</th><th>{tr('商品名称', '제품명')}</th><th>{tr('期末库存', '기말재고')}</th><th>{tr('近3个月出库', '최근 3개월 출고')}</th><th>{tr('月均出库', '월평균 출고')}</th><th>{tr('安全库存（3个月）', '안전재고(3개월)')}</th><th>{tr('安全库存缺口', '안전재고 부족수량')}</th><th>{tr('可支撑月数', '재고 보유개월')}</th><th>{tr('库存状态', '재고 상태')}</th>
             </tr></thead>
             <tbody>{inventoryProducts.map(row => <tr key={row.code}>
               <td><b>{row.code}</b></td><td>{row.product_name || '—'}</td><td>{NUMBER(row.closing_qty)}</td>
               <td>{row.threeMonthOutflow > 0 ? NUMBER(row.threeMonthOutflow) : '—'}</td>
               <td>{row.avgMonthlyOutflow > 0 ? row.avgMonthlyOutflow.toFixed(1) : '—'}</td>
-              <td>{row.safetyStock > 0 ? NUMBER(row.safetyStock) : '—'}</td>
+              <td>{row.safetyStock > 0 ? NUMBER(row.safetyStock) : '—'}</td><td>{row.safetyGap > 0 ? NUMBER(row.safetyGap) : '—'}</td>
               <td>{row.coverageMonths == null ? '—' : row.coverageMonths.toFixed(1) + tr('个月', '개월')}</td>
-              <td><span className={'mm-change ' + (row.status === 'below_safety' ? 'down' : row.status === 'no_movement' ? 'flat' : 'up')}>{row.status === 'below_safety' ? tr('低于安全库存', '안전재고 미달') : row.status === 'no_movement' ? tr('近3个月无动销', '최근 3개월 출고 없음') : tr('达到安全库存', '안전재고 충족')}</span></td>
+              <td><span className={'mm-change ' + (row.status === 'below_safety' ? 'down' : row.status === 'no_movement' ? 'flat' : 'up')}>{row.status === 'below_safety' ? tr('低于安全库存', '안전재고 미달') : row.status === 'no_movement' ? tr('近3个月无动销', '최근 3개월 출고 없음') : tr('安全库存充足', '3개월 기준 충족')}</span></td>
             </tr>)}</tbody>
           </table>
         </div>
