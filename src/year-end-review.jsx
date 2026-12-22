@@ -47,12 +47,24 @@ export default function YearEndReview({supabase,lang='zh'}) {
   const [actual,setActual]=useState(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
+  const [platformSales,setPlatformSales]=useState([]);
+  const [platformExpenses,setPlatformExpenses]=useState([]);
+  const [platformLoadError,setPlatformLoadError]=useState('');
+  const [selectedCustomer,setSelectedCustomer]=useState('');
+  const [rankingMode,setRankingMode]=useState('amount');
   useEffect(()=>{
     let alive=true;
     async function load(){
       setLoading(true);setError('');
-      const {data,error:loadError}=await supabase.rpc('get_management_overview_data');
+      const [overviewResult,platformSalesResult,platformExpenseResult]=await Promise.all([
+        supabase.rpc('get_management_overview_data'),
+        supabase.rpc('get_weekly_meeting_sales_data'),
+        supabase.rpc('get_platform_expense_items')
+      ]);
+      const {data,error:loadError}=overviewResult;
       if(!alive)return;
+      if(platformSalesResult.error||platformExpenseResult.error){setPlatformLoadError([platformSalesResult.error?.message,platformExpenseResult.error?.message].filter(Boolean).join('；'));}
+      else {setPlatformSales(platformSalesResult.data?.sales||[]);setPlatformExpenses(platformExpenseResult.data||[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
       const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
       const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
@@ -67,12 +79,37 @@ export default function YearEndReview({supabase,lang='zh'}) {
       const completeSales=sales.filter(x=>months.includes(String(x.sale_date||'').slice(0,7)));
       const completeProfit=profit.filter(x=>months.includes(String(x.sale_date||'').slice(0,7)));
       const coveredRevenue=sum(completeSales,'amount'),coveredCost=sum(completeProfit,'cost');
-      setActual({revenue,qty,cost,gross,margin:revenue?gross/revenue*100:null,expenseTotal,expenseMonths:months.length,operatingProfit:months.length?coveredRevenue-coveredCost-expenseTotal:null,salesMonths:new Set(sales.map(x=>String(x.sale_date).slice(0,7))).size});
+      setActual({revenue,qty,cost,gross,margin:revenue?gross/revenue*100:null,expenseTotal,expenseMonths:months.length,operatingProfit:months.length?coveredRevenue-coveredCost-expenseTotal:null,salesMonths:new Set(sales.map(x=>String(x.sale_date).slice(0,7))).size,sales,profit});
       setLoading(false);
     }
     load();
     return ()=>{alive=false;};
   },[supabase]);
+  const salesRows=actual?.sales||[];
+  const profitRows=actual?.profit||[];
+  const productMap=new Map();
+  salesRows.forEach(r=>{const key=String(r.code||r.name||'未命名产品');const p=productMap.get(key)||{code:r.code||'',name:r.name||r.code||'未命名产品',spec:r.spec||'',qty:0,amount:0};p.qty+=Number(r.qty||0);p.amount+=Number(r.amount||0);productMap.set(key,p);});
+  const productProfit=new Map();
+  profitRows.forEach(r=>{const key=String(r.code||'');if(!key)return;const p=productProfit.get(key)||{cost:0,gross:0,revenue:0};p.cost+=Number(r.cost||0);p.gross+=Number(r.gross??(Number(r.revenue||0)-Number(r.cost||0)));p.revenue+=Number(r.revenue||0);productProfit.set(key,p);});
+  const products=[...productMap.values()].map(p=>{const pr=productProfit.get(String(p.code));return {...p,cost:pr?pr.cost:null,gross:pr?pr.gross:null,margin:pr&&pr.revenue?pr.gross/pr.revenue*100:null};}).sort((a,b)=>b.amount-a.amount);
+  const customersMap=new Map();
+  salesRows.forEach(r=>{const name=String(r.customer||'未注明交易方').replaceAll('上海哆薇贸易有限公司','上海煜磊国际贸易有限公司');const c=customersMap.get(name)||{name,amount:0,qty:0,products:new Map()};c.amount+=Number(r.amount||0);c.qty+=Number(r.qty||0);const key=String(r.code||r.name||'未命名产品');const p=c.products.get(key)||{name:r.name||r.code||'未命名产品',amount:0,qty:0};p.amount+=Number(r.amount||0);p.qty+=Number(r.qty||0);c.products.set(key,p);customersMap.set(name,c);});
+  const customers=[...customersMap.values()].sort((a,b)=>b.amount-a.amount);
+  const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
+  const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
+  const platformNames=['天猫','京东','抖音','小红书'];
+  const platformSummary=platformNames.map(name=>{
+    const s=platformSales.filter(r=>String(r.channel||'')===name&&String(r.sale_date||'').startsWith('2026-'));
+    const e=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&r.platform===name);
+    const revenue=s.reduce((n,r)=>n+Number(r.amount||0),0);
+    const expense=e.reduce((n,r)=>n+Number(r.amount||0),0);
+    const ads=e.filter(r=>/广告|推广|投放|聚光|直通车/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
+    const fees=e.filter(r=>/佣金|手续费|平台服务费|服务费|扣点/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
+    return {name,revenue,expense,ads,fees,hasExpense:e.length>0,rate:revenue?expense/revenue*100:null};
+  });
+  const maxRank=Math.max(1,...rankedProducts.map(p=>rankingMode==='qty'?p.qty:p.amount));
+  const maxCustomer=Math.max(1,...customers.slice(0,10).map(c=>c.amount));
+  const maxPlatform=Math.max(1,...platformSummary.map(p=>p.expense));
   const maxMonth=Math.max(...MONTH_SALES);
   const budget={
     sales:496.4697,cost:188.5567,gross:307.9133,margin:62.0205,
@@ -104,6 +141,43 @@ export default function YearEndReview({supabase,lang='zh'}) {
         <span>{tr('费用完整核对','비용 완전 대조')}：{actual?.expenseMonths||0}{tr('个月','개월')}</span>
         <span>{tr('经营结余（参考）','경영 잔액(참고)')}：{actual?.operatingProfit==null?'—':money(actual.operatingProfit)}</span>
       </div>}
+    </Section>
+
+
+    <Section number="01-A" title={tr('产品与客户贡献排名','제품·거래처 매출 TOP')} subtitle={tr('按2026年金蝶销售明细统计，帮助识别真正贡献销售的产品与客户。','2026년 金蝶 판매 상세 기준으로 매출을 견인한 제품과 거래처를 확인합니다.')}>
+      <div className="yer-analysis-grid">
+        <div className="yer-analysis-panel">
+          <div className="yer-analysis-head"><div><h4>{tr('产品销售 TOP 10','제품 매출 TOP 10')}</h4><p>{tr('可切换销售额与销售数量排名','매출액·판매수량 순위 전환')}</p></div><div className="yer-toggle"><button className={rankingMode==='amount'?'active':''} onClick={()=>setRankingMode('amount')}>{tr('销售额','매출액')}</button><button className={rankingMode==='qty'?'active':''} onClick={()=>setRankingMode('qty')}>{tr('数量','수량')}</button></div></div>
+          {rankedProducts.length?rankedProducts.map((p,i)=><div className="yer-rank-row" key={p.code||p.name}><div className="yer-rank-num">{String(i+1).padStart(2,'0')}</div><div className="yer-rank-main"><div className="yer-rank-label"><b>{p.name}</b><span>{rankingMode==='qty'?p.qty.toLocaleString('zh-CN')+' 件':money(p.amount)}</span></div><div className="yer-rank-track"><i style={{width:((rankingMode==='qty'?p.qty:p.amount)/maxRank*100)+'%'}}/></div><small>{p.spec||p.code||tr('规格未记录','규격 미기재')} · {tr('毛利率','매출총이익률')} {p.margin==null?'—':p.margin.toFixed(1)+'%'}</small></div></div>):<div className="yer-empty">{tr('暂无可用产品销售明细','제품별 판매 상세 데이터가 없습니다.')}</div>}
+        </div>
+        <div className="yer-analysis-panel">
+          <div className="yer-analysis-head"><div><h4>{tr('交易客户 TOP 10','거래처 매출 TOP 10')}</h4><p>{tr('选择客户查看其主力产品构成','거래처를 선택하면 주력 제품 구성을 확인할 수 있습니다.')}</p></div></div>
+          {customers.length?customers.slice(0,10).map((c,i)=><button className={'yer-customer-row '+((activeCustomer?.name===c.name)?'selected':'')} key={c.name} onClick={()=>setSelectedCustomer(c.name)}><span className="yer-rank-num">{String(i+1).padStart(2,'0')}</span><span className="yer-customer-name">{c.name}</span><span className="yer-customer-value">{money(c.amount)}</span><span className="yer-customer-track"><i style={{width:(c.amount/maxCustomer*100)+'%'}}/></span></button>):<div className="yer-empty">{tr('暂无可用客户销售明细','거래처별 판매 상세 데이터가 없습니다.')}</div>}
+          {activeCustomer&&<div className="yer-customer-detail"><b>{activeCustomer.name} · {tr('产品 TOP 5','제품 TOP 5')}</b>{[...activeCustomer.products.values()].sort((a,b)=>b.amount-a.amount).slice(0,5).map((p,i)=><div key={p.name}><span>{i+1}. {p.name}</span><strong>{money(p.amount)}</strong></div>)}</div>}
+        </div>
+      </div>
+      <div className="yer-data-foot">{tr('产品和客户排名均使用金蝶销售明细中的实际记录；产品毛利率仅在销售利润表存在对应产品成本时显示。','제품·거래처 순위는 金蝶 판매 상세의 실제 기록 기준이며, 제품 원가 데이터가 연결된 경우에만 매출총이익률을 표시합니다.')}</div>
+    </Section>
+
+    <Section number="01-B" title={tr('四个平台投入产出分析','4개 플랫폼 매출 대비 비용 분석')} subtitle={tr('将平台销售额与平台费用按同一年度范围比较；费用明细未录入的平台不显示为零成本。','플랫폼 매출과 비용을 같은 연도 범위로 비교합니다. 비용 데이터가 없는 플랫폼은 비용 0원으로 처리하지 않습니다.')}>
+      {platformLoadError&&<div className="yer-data-foot">{tr('平台数据读取提示：','플랫폼 데이터 조회 안내: ')}{platformLoadError}</div>}
+      <div className="yer-platform-grid">
+        {platformSummary.map((p,i)=><article className="yer-platform-card" key={p.name}>
+          <div className="yer-platform-top"><b>{p.name}</b><span>{p.rate==null?'—':p.rate.toFixed(1)+'%'}</span></div>
+          <div className="yer-platform-caption">{tr('费用 / 销售额','비용 / 매출')}</div>
+          <div className="yer-platform-values"><div><small>{tr('销售额','매출액')}</small><strong>{p.revenue?money(p.revenue):'—'}</strong></div><div><small>{tr('平台费用','플랫폼 비용')}</small><strong>{p.hasExpense?money(p.expense):'—'}</strong></div></div>
+          <div className="yer-platform-bar"><i style={{width:(p.rate==null?0:Math.min(100,p.rate))+'%'}}/></div>
+          <div className="yer-platform-split"><span>{tr('广告投入','광고비')} {p.hasExpense?money(p.ads):'—'}</span><span>{tr('佣金/服务费','수수료·서비스비')} {p.hasExpense?money(p.fees):'—'}</span></div>
+        </article>)}
+      </div>
+      <div className="yer-platform-chart">
+        <div className="yer-analysis-head"><div><h4>{tr('平台销售额与费用对比','플랫폼 매출·비용 비교')}</h4><p>{tr('条形图以平台销售额为基准，费用以叠加条显示。','매출액을 기준으로 비용 비중을 함께 표시합니다.')}</p></div></div>
+        <svg viewBox="0 0 760 220" role="img" aria-label="Platform sales and expense comparison">
+          {platformSummary.map((p,i)=>{const y=28+i*48;const scale=650/Math.max(1,...platformSummary.map(x=>x.revenue));return <g key={p.name}><text x="8" y={y+12} fontSize="12" fill="#625a62">{p.name}</text><rect x="92" y={y} width={Math.max(1,p.revenue*scale)} height="18" rx="5" fill="#eadde0"/><rect x="92" y={y} width={Math.max(0,p.expense*scale)} height="18" rx="5" fill="#a51f31"/><text x="750" y={y+13} fontSize="10" textAnchor="end" fill="#756d75">{p.revenue?money(p.revenue):'—'} / {p.hasExpense?money(p.expense):'—'}</text></g>})}
+        </svg>
+        <div className="yer-chart-legend"><span><i className="sales"/> {tr('销售额','매출액')}</span><span><i className="expense"/> {tr('平台费用','플랫폼 비용')}</span></div>
+      </div>
+      <div className="yer-data-foot">{tr('说明：平台费用来自平台费用明细 RPC，按已录入费用项目合计；当前费用类别按原始分类及项目名称识别，未匹配项目仍计入费用总额，不重复分摊。','설명: 플랫폼 비용은 플랫폼 비용 상세 자료의 입력 항목 합계입니다. 원래 분류와 항목명을 기준으로 광고·수수료를 구분하며, 미분류 항목도 전체 비용에는 포함하되 임의 배분하지 않습니다.')}</div>
     </Section>
 
     <Section number="02" title={tr('今年值得肯定的成果','올해 잘한 일')} subtitle={tr('不是只列任务，而是说明公司因此留下了什么能力。','업무 목록이 아니라, 그 결과 회사에 어떤 역량이 남았는지를 보여줍니다.')}>
