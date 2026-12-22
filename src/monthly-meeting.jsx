@@ -460,14 +460,14 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <div className="mm-company-summary-grid">
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计销售额', '누적 매출')}</small><strong>¥2,115,876.50</strong><span>{tr('金蝶销售利润表 · 公司口径', 'Kingdee 판매손익표 · 회사 기준')}</span></div>
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('费用合计', '비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('管理费用 + 销售费用 + 财务费用', '관리비용 + 판매비용 + 재무비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('期间费用合计', '기간비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('管理费用 + 销售费用 + 财务费用', '관리비용 + 판매비용 + 재무비용')}</span></div>
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>¥1,346,657.05</strong><span>{tr('销售收入 − 产品成本', '매출 − 제품원가')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>63.6%</strong><span>{tr('毛利润 ÷ 销售收入', '매출총이익 ÷ 매출')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('产品成本率', '제품 원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('销售费用（5601）', '판매비용(5601)')}</small><strong>¥805,374.54</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('管理费用（5602）', '관리비용(5602)')}</small><strong>¥937,318.64</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('财务费用', '재무비용')}</small><strong>¥18,132.27</strong><span>{tr('已核对的财务费用合计', '확인된 재무비용 합계')}</span></div>
-        <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润（参考）', '영업이익(참고)')}</small><strong>¥-414,168.40</strong><span>{tr('销售收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用', '매출 − 제품원가 − 판매비용 − 관리비용 − 재무비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润', '영업이익')}</small><strong>¥-414,168.40</strong><span>{tr('销售收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用', '매출 − 제품원가 − 판매비용 − 관리비용 − 재무비용')}</span></div>
       </div>
       <p className="mm-company-summary-note">{tr('费用为已核对的11个月数据；销售收入及产品成本的原始记录仍需完成最终复核。本区为管理层累计摘要，不改变下方月度分析及原有计算逻辑。', '비용은 확인된 11개월 누계이며, 매출과 제품원가의 원본 기록은 최종 대조가 필요합니다. 이 영역은 경영진용 누계 요약으로, 아래 월별 분석과 기존 계산 로직은 변경하지 않습니다.')}</p>
     </section>
@@ -492,7 +492,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <Legend />
               <Bar yAxisId="money" dataKey="target" name={tr('目标销售额', '월 매출목표')} fill="#d8dce2" radius={[3,3,0,0]} isAnimationActive={false} />
               <Bar yAxisId="money" dataKey="actual" name={tr('实际销售额', '실제매출')} fill="#b3263a" radius={[3,3,0,0]} isAnimationActive={false} />
-              <Bar yAxisId="money" dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#8b96a5" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Bar yAxisId="money" dataKey="cogs" name={tr('营业成本', '매출원가')} fill="#8b96a5" radius={[3,3,0,0]} isAnimationActive={false} />
               <Bar yAxisId="money" dataKey="expenses" name={tr('经营费用', '경영비용·지출')} fill="#c5a06b" radius={[3,3,0,0]} isAnimationActive={false} />
               <Line yAxisId="rate" type="monotone" dataKey="cumulativeAchievement" name={tr('累计达成率', '누계 달성률')} stroke="#26364a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
             </ComposedChart>
@@ -508,7 +508,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <div className="mm-table-wrap mm-executive-table">
         <table className="mm-table">
-          <thead><tr><th>{tr('月份', '월')}</th><th>{tr('目标', '목표')}</th><th>{tr('实际', '실제')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('经营费用 / 支出', '경영비용·지출')}</th><th>{tr('当月达成率', '당월 달성률')}</th><th>{tr('累计达成率', '누계 달성률')}</th></tr></thead>
+          <thead><tr><th>{tr('月份', '월')}</th><th>{tr('目标', '목표')}</th><th>{tr('实际', '실제')}</th><th>{tr('营业成本', '매출원가')}</th><th>{tr('经营费用 / 支出', '경영비용·지출')}</th><th>{tr('当月达成率', '당월 달성률')}</th><th>{tr('累计达成率', '누계 달성률')}</th></tr></thead>
           <tbody>{monthlyExecutiveWithYtd.map(row => <tr key={row.monthStart} className={row.monthStart === month ? 'selected' : ''}>
             <td><b>{row.month}</b></td><td>{row.target == null ? '—' : MONEY(row.target)}</td><td>{row.actual == null ? '—' : MONEY(row.actual)}</td><td>{row.cogs == null ? '—' : MONEY(row.cogs)}</td><td>{row.expenses == null ? '—' : MONEY(row.expenses)}</td><td>{row.attainment == null ? '—' : row.attainment.toFixed(1) + '%'}</td><td>{row.monthStart <= month && row.cumulativeAchievement != null ? row.cumulativeAchievement.toFixed(1) + '%' : '—'}</td>
           </tr>)}</tbody>
@@ -561,7 +561,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
-            <th>{tr('平台', '플랫폼')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('产品成本', '제품원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投放', '광고비')}</th><th>{tr('平台佣金/手续费及服务费', '플랫폼 수수료·서비스비')}</th><th>{tr('其他平台费用', '기타 플랫폼 비용')}</th><th>{tr('平台费用合计', '플랫폼 비용 합계')}</th><th>{tr('费用环比', '비용 전월비')}</th><th>{tr('费用率', '비용률')}</th><th>{tr('毛利率', '매출총이익률')}</th>
+            <th>{tr('平台', '플랫폼')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('环比', '전월비')}</th><th>{tr('营业成本', '매출원가')}</th><th>{tr('环比', '전월비')}</th><th>{tr('广告投放', '광고비')}</th><th>{tr('平台佣金/手续费及服务费', '플랫폼 수수료·서비스비')}</th><th>{tr('其他平台费用', '기타 플랫폼 비용')}</th><th>{tr('平台费用合计', '플랫폼 비용 합계')}</th><th>{tr('费用环比', '비용 전월비')}</th><th>{tr('费用率', '비용률')}</th><th>{tr('毛利率', '매출총이익률')}</th>
           </tr></thead>
           <tbody>{platformRows.map(row => {
             const prior = priorPlatformRows.find(x => x.key === row.key);
@@ -611,7 +611,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <XAxis dataKey="month" />
               <YAxis unit="%" />
               <Tooltip formatter={v => v == null ? '—' : Number(v).toFixed(1) + '%'} />
-              <Line type="monotone" dataKey="costRate" name={tr('产品成本率', '제품 원가율')} stroke="#b3263a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
+              <Line type="monotone" dataKey="costRate" name={tr('营业成本率', '매출원가율')} stroke="#b3263a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -628,7 +628,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-filter-row">
           <label>{tr('排名指标', '순위 기준')}
             <select value={productMetric} onChange={e => setProductMetric(e.target.value)}>
-              <option value="sales">{tr('销售额', '매출액')}</option>
+              <option value="sales">{tr('营业收入', '매출액')}</option>
               <option value="qty">{tr('销售数量', '판매수량')}</option>
               <option value="margin">{tr('毛利率', '이익률')}</option>
               <option value="cost">{tr('成本率', '원가율')}</option>
@@ -642,7 +642,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </div>
         <div className="mm-table-wrap">
           <table className="mm-table">
-            <thead><tr><th>#</th><th>{tr('商品编码 / 名称', '제품코드 / 제품명')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('成本率', '원가율')}</th><th>{tr('毛利率', '이익률')}</th></tr></thead>
+            <thead><tr><th>#</th><th>{tr('商品编码 / 名称', '제품코드 / 제품명')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('成本率', '원가율')}</th><th>{tr('毛利率', '이익률')}</th></tr></thead>
             <tbody>{rankedProducts.map((p, i) => <tr key={p.code} className={selected?.code === p.code ? 'selected' : ''} onClick={() => setSelectedProduct(p.code)}>
               <td>{i + 1}</td><td><b>{p.code}</b><small>{p.name}</small></td><td>{NUMBER(p.qty)}</td><td>{MONEY(p.sales)}</td><td>{p.costRate == null ? '—' : p.costRate.toFixed(1) + '%'}</td><td>{p.margin == null ? '—' : p.margin.toFixed(1) + '%'}</td>
             </tr>)}</tbody>
@@ -651,8 +651,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         {selected && <div className="mm-product-detail">
           <div><small>{tr('选中产品', '선택 제품')}</small><b>{selected.code} · {selected.name}</b></div>
           <div className="mm-product-select-metrics">
-            <span>{tr('销售额', '매출액')} <b>{MONEY(selected.sales)}</b></span>
-            <span>{tr('产品成本', '제품원가')} <b>{selected.cogs == null ? '—' : MONEY(selected.cogs)}</b></span>
+            <span>{tr('营业收入', '매출액')} <b>{MONEY(selected.sales)}</b></span>
+            <span>{tr('营业成本', '매출원가')} <b>{selected.cogs == null ? '—' : MONEY(selected.cogs)}</b></span>
             <span>{tr('毛利率', '이익률')} <b>{selected.margin == null ? '—' : selected.margin.toFixed(1) + '%'}</b></span>
           </div>
           <div className="mm-chart-box mm-chart-small">
@@ -664,7 +664,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
                 <YAxis yAxisId="right" orientation="right" unit="%" />
                 <Tooltip />
                 <Legend />
-                <Line yAxisId="left" type="monotone" dataKey="sales" name={tr('销售额', '매출액')} stroke="#b3263a" strokeWidth={2} isAnimationActive={false} />
+                <Line yAxisId="left" type="monotone" dataKey="sales" name={tr('营业收入', '매출액')} stroke="#b3263a" strokeWidth={2} isAnimationActive={false} />
                 <Line yAxisId="right" type="monotone" dataKey="margin" name={tr('毛利率', '이익률')} stroke="#667085" strokeWidth={2} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -674,7 +674,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <Panel title={tr('06 · 客户销售 TOP 10', '06 · 거래처 매출 TOP 10')} sub="">
         <div className="mm-table-wrap">
           <table className="mm-table">
-            <thead><tr><th>#</th><th>{tr('客户 / 업체', '거래처')}</th><th>{tr('销售额', '매출액')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('销售占比', '매출비중')}</th></tr></thead>
+            <thead><tr><th>#</th><th>{tr('客户 / 업체', '거래처')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('销售占比', '매출비중')}</th></tr></thead>
             <tbody>{topCustomers.map((c, i) => <tr key={c.name}><td>{i + 1}</td><td><b>{c.name}</b></td><td>{MONEY(c.sales)}</td><td>{NUMBER(c.qty)}</td><td>{revenue ? (c.sales / revenue * 100).toFixed(1) + '%' : '—'}</td></tr>)}</tbody>
           </table>
         </div>
