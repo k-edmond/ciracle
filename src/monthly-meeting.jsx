@@ -389,6 +389,27 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <span className="mm-confirmed"><i />{tr('月度数据 · 已结账', '월 실적 · 확정')}</span>
       </div>
     </div>
+    <section className="mm-panel mm-company-summary">
+      <div className="mm-panel-head">
+        <div>
+          <h3>{tr('公司经营总览', '회사 경영 종합')}</h3>
+          <p>{tr('2026年1–11月累计 · 公司整体口径 · 人民币 · 不含增值税', '2026년 1~11월 누계 · 회사 전체 기준 · 위안화 · 부가세 제외')}</p>
+        </div>
+        <span className="mm-summary-status">{tr('销售及产品成本原始凭证待最终复核', '매출·제품원가 원본 최종 대조 필요')}</span>
+      </div>
+      <div className="mm-company-summary-grid">
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计销售额', '누적 매출')}</small><strong>¥2,115,876.50</strong><span>{tr('金蝶销售利润表 · 公司口径', 'Kingdee 판매손익표 · 회사 기준')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('费用合计', '비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('管理费用 + 销售费用 + 财务费用', '관리비용 + 판매비용 + 재무비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>¥1,346,657.05</strong><span>{tr('销售收入 − 产品成本', '매출 − 제품원가')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>63.6%</strong><span>{tr('毛利润 ÷ 销售收入', '매출총이익 ÷ 매출')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('产品成本率', '제품 원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('销售费用（5601）', '판매비용(5601)')}</small><strong>¥805,374.54</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('管理费用（5602）', '관리비용(5602)')}</small><strong>¥937,318.64</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('财务费用', '재무비용')}</small><strong>¥18,132.27</strong><span>{tr('已核对的财务费用合计', '확인된 재무비용 합계')}</span></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润（参考）', '영업이익(참고)')}</small><strong>¥-414,168.40</strong><span>{tr('销售收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用', '매출 − 제품원가 − 판매비용 − 관리비용 − 재무비용')}</span></div>
+      </div>
+      <p className="mm-company-summary-note">{tr('费用为已核对的11个月数据；销售收入及产品成本的原始记录仍需完成最终复核。本区为管理层累计摘要，不改变下方月度分析及原有计算逻辑。', '비용은 확인된 11개월 누계이며, 매출과 제품원가의 원본 기록은 최종 대조가 필요합니다. 이 영역은 경영진용 누계 요약으로, 아래 월별 분석과 기존 계산 로직은 변경하지 않습니다.')}</p>
+    </section>
     {error && <div className="error">{error}</div>}
     {message && <div className="success">{message}</div>}
     
