@@ -105,8 +105,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
 
   useEffect(() => {
     if (months.length && !months.includes(month)) {
-      const complete = contents.filter(x => x.content?.expensesExcel).map(x => x.month_start).sort();
-      setMonth(complete[complete.length - 1] || months[months.length - 1]);
+      setMonth(months[months.length - 1]);
     }
   }, [months, month, contents]);
 
@@ -126,54 +125,29 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const grossProfit = currentProfit.length ? (sum(currentProfit, 'gross') || sum(currentProfit, 'revenue') - cogs) : null;
   const priorGrossProfit = priorProfit.length ? (sum(priorProfit, 'gross') || sum(priorProfit, 'revenue') - priorCogs) : null;
 
-  const getExpenses = (content, monthStart) => {
-    // Callers may pass either YYYY-MM or YYYY-MM-DD. Normalize before comparing.
+  const getExpenses = (_content, monthStart) => {
     const normalizedMonth = safeMonth(monthStart);
-    if (normalizedMonth >= '2026-11') {
-      const rows = overview.expenses.filter(x => safeMonth(x.month_start) === normalizedMonth && String(x.source_row_ref || '').endsWith('|period_total'));
-      const wanted = ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'];
-      if (normalizedMonth === '2026-11') wanted.push('tax_surcharge');
-      const found = rows.filter(x => wanted.includes(x.category));
-      const coreFound = found.filter(x => ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category));
-      const labels = {
-        sales_expense_total: '销售费用',
-        admin_expense_total: '管理费用',
-        finance_cost_total: '财务费用',
-        tax_surcharge: '税金及附加'
-      };
-      return found.length ? {
-        total: found.reduce((n, x) => n + Number(x.amount || 0), 0),
-        detail: Array.isArray(content?.expenseBreakdown)
-          ? content.expenseBreakdown.map(x => ({
-              label: ko ? ({
-                '工资及社保': '급여 및 사회보험',
-                '物流仓储': '물류/창고',
-                '推广费': '마케팅비',
-                '服务费': '대행수수료',
-                '业务报销': '사무비용',
-                '其他': '기타',
-                '税金及附加（单列）': '세금 및 부가세',
-                '税金及附加': '세금 및 부가세'
-              }[x.label] || x.label) : x.label,
-              amount: Number(x.amount || 0)
-            }))
-          : found.map(x => ({ label: ko ? ({
-              '销售费用': '판매비',
-              '管理费用': '관리비',
-              '财务费用': '재무비용',
-              '税金及附加': '세금 및 부가세'
-            }[labels[x.category]] || labels[x.category] || x.item_name) : (labels[x.category] || x.item_name), amount: Number(x.amount || 0) })),
-        source: normalizedMonth === '2026-11' ? '金蝶损益表费用确认·六项管理分类' : '金蝶损益表费用确认',
-        ready: coreFound.length === 3
-      } : { total: null, detail: [], source: '费用数据待补充', ready: false };
-    }
-    const e = content?.expensesExcel;
-    if (!e) return { total: null, detail: [], source: tr('Excel 비용자료 없음', '엑셀 비용자료 없음'), ready: false };
-    const detail = [
-      ['物流费用', e.logistics], ['营销费用（不含税）', e.marketing == null ? null : Number(e.marketing) / 1.06], ['个人报销费用', e.reimbursement],
-      ['检测及备案', e.testingFiling], ['工资及保险', e.payrollInsurance], ['其他', e.other]
-    ].filter(x => x[1] !== null && x[1] !== undefined).map(x => ({ label: x[0], amount: Number(x[1] || 0) }));
-    return { total: detail.reduce((n, x) => n + x.amount, 0), detail, source: 'Excel 原表', ready: true };
+    const rows = overview.expenses.filter(x =>
+      safeMonth(x.month_start) === normalizedMonth &&
+      String(x.source_row_ref || '').endsWith('|period_total') &&
+      x.record_status === 'reconciled' &&
+      ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category)
+    );
+    const categories = [
+      ['sales_expense_total', '销售费用', '판매비용（5601）'],
+      ['admin_expense_total', '管理费用', '관리비용（5602）'],
+      ['finance_cost_total', '财务费用', '재무비용']
+    ];
+    const detail = categories
+      .map(([category, labelZh, labelKo]) => {
+        const item = rows.find(x => x.category === category);
+        return item ? { label: ko ? labelKo : labelZh, amount: Number(item.amount || 0) } : null;
+      })
+      .filter(Boolean);
+    const ready = categories.every(([category]) => rows.filter(x => x.category === category).length === 1);
+    return ready
+      ? { total: detail.reduce((n, x) => n + x.amount, 0), detail, source: '金蝶销售利润表', ready: true }
+      : { total: null, detail: [], source: '金蝶费用数据待核对', ready: false };
   };
   const currentExpenses = getExpenses(currentContent, month);
   const priorExpenses = getExpenses(priorContent, priorMonth);
@@ -220,6 +194,11 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   });
   const platformRows = aggregatePlatforms(currentProfit, month);
   const priorPlatformRows = aggregatePlatforms(priorProfit, priorMonth);
+  const platformExpenseTotal = platformRows.reduce((n, row) => n + Number(row.platformCost || 0), 0);
+  const platformExpenseShareRows = platformRows
+    .filter(row => row.platformCost !== null && row.platformCost > 0)
+    .map(row => ({ ...row, share: platformExpenseTotal ? Number(row.platformCost) / platformExpenseTotal * 100 : 0 }))
+    .sort((a, b) => b.platformCost - a.platformCost);
 
   const productMap = new Map();
   for (const row of currentSales) {
@@ -522,6 +501,39 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
+      </div>
+
+      <div className="mm-platform-cost-share">
+        <div className="mm-platform-cost-share-head">
+          <div>
+            <h4>{tr('平台费用合计占比', '플랫폼별 비용 합계 비중')}</h4>
+            <p>{tr('按当前所选月份已归属平台的费用合计计算，不含未分配费用。', '현재 선택한 월의 플랫폼 귀속 비용만으로 계산하며, 미배분 비용은 포함하지 않습니다.')}</p>
+          </div>
+          <span>{tr('费用总额', '플랫폼 비용 합계')} · {MONEY(platformExpenseTotal)}</span>
+        </div>
+        {platformExpenseShareRows.length ? <div className="mm-platform-cost-share-layout">
+          <div className="mm-platform-cost-donut">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={platformExpenseShareRows} dataKey="platformCost" nameKey={ko ? 'ko' : 'label'} innerRadius="65%" outerRadius="88%" paddingAngle={3} stroke="none" isAnimationActive={false}>
+                  {platformExpenseShareRows.map((row, i) => <Cell key={row.key} fill={['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4]} />)}
+                </Pie>
+                <Tooltip formatter={v => MONEY(v)} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="mm-platform-cost-center">
+              <small>{tr('平台费用总额', '플랫폼 비용 합계')}</small>
+              <b>{MONEY(platformExpenseTotal)}</b>
+            </div>
+          </div>
+          <div className="mm-platform-cost-share-list">
+            {platformExpenseShareRows.map((row, i) => <div className="mm-platform-cost-share-item" key={row.key}>
+              <div className="mm-platform-cost-share-label"><span><i style={{ background: ['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4] }} />{ko ? row.ko : row.label}</span><b>{MONEY(row.platformCost)}</b></div>
+              <div className="mm-platform-cost-share-track"><i style={{ width: row.share.toFixed(2) + '%', background: ['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4] }} /></div>
+              <small>{row.share.toFixed(1)}%</small>
+            </div>)}
+          </div>
+        </div> : <div className="mm-platform-cost-empty">{tr('当前月份暂无可归属的平台费用数据。', '선택한 월에 플랫폼별로 집계할 비용 자료가 없습니다.')}</div>}
       </div>
     </Panel>
 
