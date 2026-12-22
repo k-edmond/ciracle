@@ -258,3 +258,19 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .weekly-calendar-event button{float:right;border:0;background:transparent;color:#92283a;cursor:pointer}
 @media(max-width:900px){.weekly-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-agenda-grid{grid-template-columns:1fr}.weekly-owner-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:650px){.weekly-period-section{padding:15px 12px}.weekly-period-heading{align-items:flex-start}.weekly-period-heading h2{font-size:18px}.weekly-period-stamp{font-size:9px;padding:6px 8px}.weekly-summary-grid{gap:7px}.weekly-summary-card{padding:11px 10px}.weekly-summary-card strong{font-size:17px}.weekly-summary-card span{font-size:9px}.weekly-agenda-panel{padding:14px 12px}.weekly-edit-grid,.weekly-owner-grid{grid-template-columns:1fr}.weekly-event-form{grid-template-columns:1fr 1fr}.weekly-event-form input:nth-child(2),.weekly-event-form input:nth-child(3){grid-column:span 2}.weekly-event-form button{grid-column:span 2}.weekly-calendar-cell{min-height:52px;padding:4px}}
+
+/* Company-wide YTD summary at the top of the Korea meeting report */
+.mm-company-summary{border-color:#e3e6eb;box-shadow:0 3px 14px rgba(20,25,35,.04)}
+.mm-company-summary .mm-panel-head{align-items:center}
+.mm-summary-status{display:inline-flex;align-items:center;border:1px solid #ead9b9;background:#fffaf0;color:#8b6b32;border-radius:20px;padding:7px 10px;font-size:10px;font-weight:700;white-space:nowrap}
+.mm-company-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mm-company-summary-card{display:flex;flex-direction:column;gap:7px;min-width:0;padding:14px;border:1px solid #edf0f3;border-radius:9px;background:#fafbfc}
+.mm-company-summary-card small{font-size:11px;color:#747d89;font-weight:700}
+.mm-company-summary-card strong{font-size:clamp(16px,1.65vw,22px);line-height:1.2;color:#252a32;font-weight:800;letter-spacing:-.025em;white-space:nowrap}
+.mm-company-summary-card span{font-size:10px;line-height:1.45;color:#9299a3}
+.mm-company-summary-card.mm-summary-primary{background:#f7f8fa;border-color:#e7eaf0}
+.mm-company-summary-card.mm-summary-result{background:#fff8f8;border-color:#f0dfe2}
+.mm-company-summary-card.mm-summary-result strong{color:#a52a3c}
+.mm-company-summary-note{margin:12px 1px 0;color:#858d98;font-size:10px;line-height:1.65}
+@media(max-width:760px){.mm-company-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mm-summary-status{white-space:normal;text-align:center}}
+@media(max-width:460px){.mm-company-summary-grid{grid-template-columns:1fr}.mm-company-summary .mm-panel-head{align-items:flex-start;flex-direction:column}}
