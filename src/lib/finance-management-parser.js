@@ -47,6 +47,8 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
   const fallbackYear = Number(String(selectedPeriod).slice(0,4)) || new Date().getFullYear();
   const byKey = new Map();
   const issues = [];
+  const inventoryRows = [];
+  let inventoryAsOfDate = null;
   const add = (monthStart, category, itemName, value, basis, rowRef) => {
     if (!monthStart || !Number.isFinite(value) || value === 0) return;
     const key = [monthStart, category, basis, itemName].join('|');
@@ -162,12 +164,61 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
     }
     if(!found) issues.push('手动经营损益表未识别到项目列和月份列');
   } else if (documentType === 'inventory_balance') {
-    issues.push('库存余额表已保留原始数据；库存余额是资产存量，不会直接计入当月损益。');
+    for (const sheet of sheets) {
+      const rows = sheet.rows || [];
+      const hi = headerIndex(rows, [['商品编号'], ['商品名称'], ['商品类别']]);
+      if (hi < 0) continue;
+      const header = rows[hi] || [];
+      const subHeader = rows[hi + 1] || [];
+      const codeCol = colIndex(header, ['商品编号']);
+      const nameCol = colIndex(header, ['商品名称']);
+      const categoryCol = colIndex(header, ['商品类别']);
+      const specCol = colIndex(header, ['规格型号']);
+      const unitCol = colIndex(header, ['基本单位']);
+      const qtyCol = colIndex(subHeader, ['基本数量']);
+      const unitCostCol = colIndex(subHeader, ['单位成本']);
+      const valueCol = colIndex(subHeader, ['成本']);
+      if ([codeCol, nameCol, qtyCol, unitCostCol, valueCol].some(x => x < 0)) {
+        issues.push('库存表未识别到商品编号、商品名称、基本数量、单位成本及成本列：' + sheet.name);
+        continue;
+      }
+      for (const row of rows) {
+        for (const cell of row || []) {
+          const raw = String(cell ?? '');
+          const rangeEnd = raw.match(/(?:至|到)\\s*(20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2})/);
+          if (rangeEnd) inventoryAsOfDate = dateValue(rangeEnd[1]) || inventoryAsOfDate;
+          const dateMatches = [...raw.matchAll(/20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2}/g)];
+          for (const match of dateMatches) {
+            const parsed = dateValue(match[0]);
+            if (parsed && (!inventoryAsOfDate || parsed > inventoryAsOfDate)) inventoryAsOfDate = parsed;
+          }
+        }
+      }
+      for (let i = hi + 2; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const productCode = String(row[codeCol] ?? '').trim();
+        const productName = String(row[nameCol] ?? '').trim();
+        if (!productCode || !productName || clean(productCode) === '合计') continue;
+        inventoryRows.push({
+          product_code: productCode,
+          product_name: productName,
+          closing_qty: amount(row[qtyCol]),
+          unit_cost: amount(row[unitCostCol]),
+          inventory_value: amount(row[valueCol]),
+          source_row_ref: sheet.name + '|row=' + (i + 1),
+          product_category: categoryCol >= 0 ? String(row[categoryCol] ?? '').trim() : null,
+          spec: specCol >= 0 ? String(row[specCol] ?? '').trim() : null,
+          unit: unitCol >= 0 ? String(row[unitCol] ?? '').trim() : null
+        });
+      }
+    }
+    if (!inventoryRows.length) issues.push('未识别到库存商品明细行，请检查商品编号及库存数量列。');
+    if (!inventoryAsOfDate) issues.push('未能从库存表原始日期范围识别盘点基准日；不会使用上传日期推断。');
   } else {
     issues.push('该资料类型尚未配置内部经营损益解析规则');
   }
 
   const items=[...byKey.values()].map(item=>({...item,source_period_start:item.month_start,source_period_end:monthEnd(item.month_start)}));
   const months=[...new Set(items.map(x=>x.month_start))].sort();
-  return {items,issues,months,document_type:documentType,selected_period:selectedPeriod};
+  return {items,inventoryRows,as_of_date:inventoryAsOfDate,issues,months,document_type:documentType,selected_period:selectedPeriod};
 }
