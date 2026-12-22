@@ -113,7 +113,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           .order('as_of_date', { ascending: false })
           .limit(1000),
         supabase.from('v_sales_monthly_product')
-          .select('month_start,product_code,product_name,sales_qty,gift_qty')
+          .select('month_start,product_code,product_name,quantity,gift_qty')
           .gte('month_start', startMonth)
           .lte('month_start', month)
       ]);
@@ -315,7 +315,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   for (const row of inventorySales) {
     const code = String(row.product_code || '').trim().toUpperCase();
     if (!code) continue;
-    inventoryMovement.set(code, (inventoryMovement.get(code) || 0) + Number(row.sales_qty || 0) + Number(row.gift_qty || 0));
+    inventoryMovement.set(code, (inventoryMovement.get(code) || 0) + Number(row.quantity || 0) + Number(row.gift_qty || 0));
   }
   const inventoryProducts = inventoryRows
     .filter(row => String(row.product_code || '').trim().toUpperCase().startsWith('C-'))
