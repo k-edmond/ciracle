@@ -185,9 +185,9 @@ export function parseManagementFinanceWorkbook(sheets, documentType, selectedPer
       for (const row of rows) {
         for (const cell of row || []) {
           const raw = String(cell ?? '');
-          const rangeEnd = raw.match(/(?:至|到)\\s*(20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2})/);
+          const rangeEnd = raw.match(/(?:至|到)\s*(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})/);
           if (rangeEnd) inventoryAsOfDate = dateValue(rangeEnd[1]) || inventoryAsOfDate;
-          const dateMatches = [...raw.matchAll(/20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2}/g)];
+          const dateMatches = [...raw.matchAll(/20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}/g)];
           for (const match of dateMatches) {
             const parsed = dateValue(match[0]);
             if (parsed && (!inventoryAsOfDate || parsed > inventoryAsOfDate)) inventoryAsOfDate = parsed;
