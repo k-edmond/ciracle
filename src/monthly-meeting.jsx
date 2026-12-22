@@ -163,7 +163,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     const detail = categories
       .map(([category, labelZh, labelKo]) => {
         const item = rows.find(x => x.category === category);
-        return item ? { label: ko ? labelKo : labelZh, amount: Number(item.amount || 0) } : null;
+        return item ? { category, label: ko ? labelKo : labelZh, amount: Number(item.amount || 0) } : null;
       })
       .filter(Boolean);
     const ready = categories.every(([category]) => rows.filter(x => x.category === category).length === 1);
@@ -173,8 +173,38 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   };
   const currentExpenses = getExpenses(currentContent, month);
   const priorExpenses = getExpenses(priorContent, priorMonth);
-  const operatingProfit = currentExpenses.ready ? revenue - cogs - currentExpenses.total : null;
-  const priorOperatingProfit = priorExpenses.ready ? priorRevenue - priorCogs - priorExpenses.total : null;
+  const sellingAdminExpense = currentExpenses.ready ? currentExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
+  const priorSellingAdminExpense = priorExpenses.ready ? priorExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
+  const financeExpense = currentExpenses.ready ? currentExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
+  const priorFinanceExpense = priorExpenses.ready ? priorExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
+  const operatingProfit = currentExpenses.ready ? revenue - cogs - sellingAdminExpense : null;
+  const priorOperatingProfit = priorExpenses.ready ? priorRevenue - priorCogs - priorSellingAdminExpense : null;
+  const profitBeforeTax = operatingProfit !== null ? operatingProfit - financeExpense : null;
+  const priorProfitBeforeTax = priorOperatingProfit !== null ? priorOperatingProfit - priorFinanceExpense : null;
+  const operatingProfitRate = operatingProfit !== null && revenue ? operatingProfit / revenue * 100 : null;
+  const priorOperatingProfitRate = priorOperatingProfit !== null && priorRevenue ? priorOperatingProfit / priorRevenue * 100 : null;
+
+  const isOnlineChannelCustomer = value => /天猫|京东|抖音|小红书/.test(String(value || '')) || String(value || '').includes('杭州花町');
+  const currentOnlineRevenue = sum(currentSales.filter(x => isOnlineChannelCustomer(x.customer)), 'amount');
+  const priorOnlineRevenue = sum(priorSales.filter(x => isOnlineChannelCustomer(x.customer)), 'amount');
+  const currentOfflineRevenue = revenue - currentOnlineRevenue;
+  const priorOfflineRevenue = priorRevenue - priorOnlineRevenue;
+  const offlineCostByCustomer = rows => {
+    const grouped = new Map();
+    for (const row of rows) {
+      const customer = String(row.customer || '').trim() || '未分类';
+      if (isOnlineChannelCustomer(customer)) continue;
+      const item = grouped.get(customer) || { customer, cogs: 0, revenue: 0 };
+      item.cogs += Number(row.cost || 0);
+      item.revenue += Number(row.revenue || 0);
+      grouped.set(customer, item);
+    }
+    return [...grouped.values()].sort((a, b) => b.cogs - a.cogs);
+  };
+  const offlineCostRows = offlineCostByCustomer(currentProfit);
+  const priorOfflineCostRows = offlineCostByCustomer(priorProfit);
+  const onlineShare = revenue ? currentOnlineRevenue / revenue * 100 : null;
+  const offlineShare = revenue ? currentOfflineRevenue / revenue * 100 : null;
 
   const costRate = revenue && currentProfit.length ? cogs / revenue * 100 : null;
   const priorCostRate = priorRevenue && priorProfit.length ? priorCogs / priorRevenue * 100 : null;
@@ -554,26 +584,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </table>
       </div>
 
-      <div className="mm-platform-unified-chart">
-        <div className="mm-platform-unified-chart-head">
-          <b>{tr('平台销售与成本对比', '플랫폼별 매출·원가·비용 통합 비교')}</b>
-          <span>{tr('金额单位：人民币', '단위: 위안화')}</span>
-        </div>
-        <div className="mm-chart-box mm-chart-short">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={platformRows} margin={{ top: 8, right: 12, left: 4, bottom: 2 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey={ko ? 'ko' : 'label'} />
-              <YAxis tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
-              <Tooltip formatter={v => MONEY(v)} />
-              <Legend />
-              <Bar dataKey="sales" name={tr('销售额', '매출액')} fill="#b3263a" radius={[4,4,0,0]} isAnimationActive={false} />
-              <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} isAnimationActive={false} />
-              <Bar dataKey="platformCost" name={tr('平台费用合计', '플랫폼 비용 합계')} fill="#c5a06b" radius={[4,4,0,0]} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
     </Panel>
 
     <div className="mm-two-col">
@@ -670,6 +680,46 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </div>
       </Panel>
     </div>
+
+    <Panel title={tr('06A · 线下重点渠道成本分析', '06A · 오프라인 주요 채널 매출원가 분석')} sub={tr('按金蝶销售利润表客户维度汇总，列示本月成本及环比变化；线上平台及杭州花町不纳入本表。', '金蝶 판매이윤표의 거래처별 매출원가를 집계합니다. 당월 원가와 전월 대비 증감을 표시하며, 온라인 플랫폼과 杭州花町은 제외합니다.')}>
+      <div className="mm-table-wrap">
+        <table className="mm-table">
+          <thead><tr>
+            <th>{tr('客户名称', '거래처명')}</th><th>{tr('本月营业成本', '당월 매출원가')}</th><th>{tr('上月营业成本', '전월 매출원가')}</th><th>{tr('环比金额', '전월 대비 증감액')}</th><th>{tr('环比幅度', '전월 대비 증감률')}</th>
+          </tr></thead>
+          <tbody>{offlineCostRows.slice(0, 12).map(row => {
+            const prior = priorOfflineCostRows.find(x => x.customer === row.customer);
+            const delta = row.cogs - Number(prior?.cogs || 0);
+            return <tr key={row.customer}>
+              <td><b>{row.customer}</b></td><td>{MONEY(row.cogs)}</td><td>{prior ? MONEY(prior.cogs) : '—'}</td>
+              <td>{prior ? MONEY(delta) : '—'}</td><td>{prior ? pct(changeRate(row.cogs, prior.cogs)) : '—'}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </Panel>
+
+    <Panel title={tr('06B · 经营成果与渠道结构分析', '06B · 경영실적 및 채널 구성 분석')} sub={tr('按标准财务口径分析营业收入、营业成本、期间费用、营业利润及利润率。杭州花町仅在本区渠道结构分析中归入拼多多线上渠道。', '재무제표 표준 용어로 매출액·매출원가·판매비와관리비·영업이익 및 영업이익률을 분석합니다. 杭州花町은 이 영역의 채널 비중 계산에서만 핀둬둬 온라인으로 분류합니다.')}>
+      <div className="mm-kpi-grid">
+        <Kpi label={tr('营业收入', '매출액')} value={MONEY(revenue)} hint={tr('不含增值税', '부가세 제외')} />
+        <Kpi label={tr('营业成本', '매출원가')} value={MONEY(cogs)} hint={tr('金蝶销售利润表', '金蝶 판매이윤표')} />
+        <Kpi label={tr('销售及管理费用', '판매비와관리비')} value={sellingAdminExpense === null ? '—' : MONEY(sellingAdminExpense)} hint={tr('销售费用 + 管理费用', '판매비 + 관리비')} />
+        <Kpi label={tr('财务费用', '금융비용')} value={financeExpense === null ? '—' : MONEY(financeExpense)} hint={tr('单独列示，不计入营业利润', '영업이익과 구분 표시')} />
+        <Kpi label={tr('营业利润', '영업이익')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('营业收入 − 营业成本 − 销售及管理费用', '매출액 − 매출원가 − 판매비와관리비')} />
+        <Kpi label={tr('营业利润率', '영업이익률')} value={operatingProfitRate === null ? '—' : operatingProfitRate.toFixed(1) + '%'} hint={tr('营业利润 ÷ 营业收入', '영업이익 ÷ 매출액')} />
+        <Kpi label={tr('利润总额（财务费用后参考）', '법인세차감전순이익(금융비용 차감 후 참고)')} value={profitBeforeTax === null ? '—' : MONEY(profitBeforeTax)} hint={tr('营业利润 − 财务费用', '영업이익 − 금융비용')} />
+      </div>
+      <div className="mm-table-wrap">
+        <table className="mm-table">
+          <thead><tr><th>{tr('渠道类别', '채널 구분')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('收入占比', '매출비중')}</th><th>{tr('上月收入', '전월 매출액')}</th><th>{tr('环比', '전월비')}</th></tr></thead>
+          <tbody>
+            <tr><td><b>{tr('线上（含拼多多）', '온라인(핀둬둬 포함)')}</b></td><td>{MONEY(currentOnlineRevenue)}</td><td>{onlineShare === null ? '—' : onlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOnlineRevenue) : '—'}</td><td>{pct(changeRate(currentOnlineRevenue, priorOnlineRevenue))}</td></tr>
+            <tr><td><b>{tr('线下重点渠道', '오프라인 주요 채널')}</b></td><td>{MONEY(currentOfflineRevenue)}</td><td>{offlineShare === null ? '—' : offlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOfflineRevenue) : '—'}</td><td>{pct(changeRate(currentOfflineRevenue, priorOfflineRevenue))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="mm-footnote">{tr('线上收入按天猫、京东、抖音、小红书客户名称识别，并仅在本区将杭州花町并入拼多多；其他客户计入线下。营业利润率以营业利润为分子，财务费用另行列示。', '온라인 매출은 티몰·징둥·더우인·샤오홍슈 거래처명으로 분류하고, 이 영역에서만 杭州花町을 핀둬둬에 포함합니다. 그 외 거래처는 오프라인으로 집계합니다. 영업이익률은 영업이익 기준이며 금융비용은 별도 표시합니다.')}</div>
+    </Panel>
 
     <Panel title={tr('07 · 经营总结、发展方向与重点问题', '07 · 경영 총결·향후 방향·주요 현안')} sub={tr('围绕经营结果、年度重点和需协调事项形成闭环管理。', '경영실적, 연간 중점과 협의 필요 사안을 중심으로 관리.')} >
       <div className="mm-agenda-layout">
