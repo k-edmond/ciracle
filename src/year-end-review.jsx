@@ -132,7 +132,7 @@ export default function YearEndReview({supabase,lang='zh'}) {
       </div>
       <div className="yer-budget-grid">
         <div className="yer-budget-panel"><h4>{tr('客户及渠道目标','거래처·채널 목표')}</h4>{CHANNELS.map(([name,value,desc])=><div className="yer-channel" key={name}><div><b>{name}</b><small>{desc}</small></div><strong>{fmtWan(value)}</strong><div className="yer-track"><i style={{width:(value/150*100)+'%'}}/></div></div>)}</div>
-        <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('11月为全年预算高峰，需提前安排新品上市、备货、营销与渠道活动。','11월이 연간 예산의 최고 매출월이므로 신제품 출시, 재고, 마케팅, 채널 행사를 미리 준비해야 합니다.')}</p></div>
+        <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('1—4月预算税前利润为负，5月起转正；11月为全年销售高峰。必须提前安排上半年现金流、新品上市、备货、营销与渠道活动。','1~4월 예산 세전손익은 적자이고 5월부터 흑자 전환하며, 11월이 연간 매출 최고점입니다. 상반기 현금흐름과 신제품 출시·재고·마케팅·채널 행사를 미리 준비해야 합니다.')}</p></div>
       </div>
       <div className="yer-budget-costs">
         <div><span>{tr('管理费用','관리비용')}</span><b>{fmtWan(budget.admin)}</b></div>
