@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ResponsiveContainer, BarChart, Bar, ComposedChart, LineChart, Line, XAxis, YAxis,
-  CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell
+  CartesianGrid, Tooltip, Legend
 } from 'recharts';
 
 const PLATFORMS = [
@@ -194,12 +194,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   });
   const platformRows = aggregatePlatforms(currentProfit, month);
   const priorPlatformRows = aggregatePlatforms(priorProfit, priorMonth);
-  const platformExpenseTotal = platformRows.reduce((n, row) => n + Number(row.platformCost || 0), 0);
-  const platformExpenseShareRows = platformRows
-    .filter(row => row.platformCost !== null && row.platformCost > 0)
-    .map(row => ({ ...row, share: platformExpenseTotal ? Number(row.platformCost) / platformExpenseTotal * 100 : 0 }))
-    .sort((a, b) => b.platformCost - a.platformCost);
-
   const productMap = new Map();
   for (const row of currentSales) {
     const code = String(row.code || '').trim().toUpperCase();
@@ -445,21 +439,6 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
       <div className="mm-footnote">{tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
-      {currentExpenses.detail.length > 0 && <div className="mm-expense-breakdown">
-        <div className="mm-expense-breakdown-title">{tr('经营费用构成', '경영비용 구성')}</div>
-        <div className="mm-expense-breakdown-content">
-          <div className="mm-expense-list">{currentExpenses.detail.map((item, i) => <div className="mm-expense-item" key={item.label}>
-            <span><i style={{ background: ['#b3263a','#7f8794','#c5a06b','#8c9f8a','#8e7c9f','#7c9db1'][i % 6] }} />{item.label}</span>
-            <b>{MONEY(item.amount)}</b>
-            <small>{currentExpenses.total ? (item.amount / currentExpenses.total * 100).toFixed(1) + '%' : '—'}</small>
-          </div>)}</div>
-          <div className="mm-expense-pie"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={currentExpenses.detail} dataKey="amount" nameKey="label" innerRadius="57%" outerRadius="82%" paddingAngle={2} isAnimationActive={false}>
-              {currentExpenses.detail.map((item, i) => <Cell key={item.label} fill={['#b3263a','#7f8794','#c5a06b','#8c9f8a','#8e7c9f','#7c9db1'][i % 6]} />)}
-            </Pie><Tooltip formatter={v => MONEY(v)} /></PieChart>
-          </ResponsiveContainer></div>
-        </div>
-      </div>}
     </Panel>
 
     <Panel title={tr('02 · 平台经营分析', '02 · 플랫폼별 경영분석')} sub={tr('平台销售收入、数量、产品成本均按金蝶销售利润表中的客户及产品明细直接汇总，不再二次折税或按其他平台数据分摊。', '플랫폼 매출·수량·제품원가는 金蝶 판매이윤표의 거래처·제품 상세를 직접 합산하며, 세금을 다시 차감하거나 다른 플랫폼 자료로 배분하지 않습니다.')}>
@@ -489,51 +468,25 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </table>
       </div>
 
-      <div className="mm-chart-box mm-chart-short">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={platformRows}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey={ko ? 'ko' : 'label'} />
-            <YAxis tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
-            <Tooltip formatter={v => MONEY(v)} />
-            <Legend />
-            <Bar dataKey="sales" name={tr('销售额', '매출액')} fill="#b3263a" radius={[4,4,0,0]} isAnimationActive={false} />
-            <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="mm-platform-cost-share">
-        <div className="mm-platform-cost-share-head">
-          <div>
-            <h4>{tr('平台费用合计占比', '플랫폼별 비용 합계 비중')}</h4>
-            <p>{tr('按当前所选月份已归属平台的费用合计计算，不含未分配费用。', '현재 선택한 월의 플랫폼 귀속 비용만으로 계산하며, 미배분 비용은 포함하지 않습니다.')}</p>
-          </div>
-          <span>{tr('费用总额', '플랫폼 비용 합계')} · {MONEY(platformExpenseTotal)}</span>
+      <div className="mm-platform-unified-chart">
+        <div className="mm-platform-unified-chart-head">
+          <b>{tr('平台销售与成本对比', '플랫폼별 매출·원가·비용 통합 비교')}</b>
+          <span>{tr('金额单位：人民币', '단위: 위안화')}</span>
         </div>
-        {platformExpenseShareRows.length ? <div className="mm-platform-cost-share-layout">
-          <div className="mm-platform-cost-donut">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={platformExpenseShareRows} dataKey="platformCost" nameKey={ko ? 'ko' : 'label'} innerRadius="65%" outerRadius="88%" paddingAngle={3} stroke="none" isAnimationActive={false}>
-                  {platformExpenseShareRows.map((row, i) => <Cell key={row.key} fill={['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4]} />)}
-                </Pie>
-                <Tooltip formatter={v => MONEY(v)} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="mm-platform-cost-center">
-              <small>{tr('平台费用总额', '플랫폼 비용 합계')}</small>
-              <b>{MONEY(platformExpenseTotal)}</b>
-            </div>
-          </div>
-          <div className="mm-platform-cost-share-list">
-            {platformExpenseShareRows.map((row, i) => <div className="mm-platform-cost-share-item" key={row.key}>
-              <div className="mm-platform-cost-share-label"><span><i style={{ background: ['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4] }} />{ko ? row.ko : row.label}</span><b>{MONEY(row.platformCost)}</b></div>
-              <div className="mm-platform-cost-share-track"><i style={{ width: row.share.toFixed(2) + '%', background: ['#b3263a','#c5a06b','#7c9db1','#8c9f8a'][i % 4] }} /></div>
-              <small>{row.share.toFixed(1)}%</small>
-            </div>)}
-          </div>
-        </div> : <div className="mm-platform-cost-empty">{tr('当前月份暂无可归属的平台费用数据。', '선택한 월에 플랫폼별로 집계할 비용 자료가 없습니다.')}</div>}
+        <div className="mm-chart-box mm-chart-short">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={platformRows} margin={{ top: 8, right: 12, left: 4, bottom: 2 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey={ko ? 'ko' : 'label'} />
+              <YAxis tickFormatter={v => '¥' + Math.round(v / 1000) + 'k'} />
+              <Tooltip formatter={v => MONEY(v)} />
+              <Legend />
+              <Bar dataKey="sales" name={tr('销售额', '매출액')} fill="#b3263a" radius={[4,4,0,0]} isAnimationActive={false} />
+              <Bar dataKey="cogs" name={tr('产品成本', '제품원가')} fill="#9aa3af" radius={[4,4,0,0]} isAnimationActive={false} />
+              <Bar dataKey="platformCost" name={tr('平台费用合计', '플랫폼 비용 합계')} fill="#c5a06b" radius={[4,4,0,0]} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     </Panel>
 
