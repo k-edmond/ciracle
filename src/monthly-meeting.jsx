@@ -501,7 +501,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>{ytdActual ? ((ytdActual-ytdCogs)/ytdActual*100).toFixed(1)+'%' : '—'}</strong></div>
         <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>{ytdActual ? (ytdCogs/ytdActual*100).toFixed(1)+'%' : '—'}</strong></div>
         <div className="mm-company-summary-card"><small>{tr('营业成本以外费用合计', '매출원가 외 비용 합계')}</small><strong>{MONEY(ytdExpenses)}</strong></div>
-        <div className="mm-company-summary-card mm-summary-result"><small>{tr('费用扣除后损益（管理参考）', '비용 차감 후 손익(관리참고)')}</small><strong>{MONEY(ytdActual-ytdCogs-ytdExpenses)}</strong></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('费用扣除后损益（管理参考）', '매출원가 외 비용 차감 후 손익(관리참고)')}</small><strong>{MONEY(ytdActual-ytdCogs-ytdExpenses)}</strong></div>
       </div>
 
     </section> : <>
@@ -515,7 +515,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <div className="mm-company-summary-grid">
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计销售额', '누적 매출')}</small><strong>¥2,115,876.50</strong><span>{tr('金蝶销售利润表 · 公司口径', 'Kingdee 판매손익표 · 회사 기준')}</span></div>
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('销售及管理费用与财务费用合计', '판매비와관리비 및 금융비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('销售费用 + 管理费用 + 财务费用', '판매비 + 관리비 + 금융비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('销售及管理费用与财务费用合计', '판매비와관리비 및 금융비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('销售费用 + 管理费用 + 税金及附加 + 财务费用', '판매비 + 관리비 + 세금과공과 + 금융비용')}</span></div>
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>¥1,346,657.05</strong><span>{tr('销售收入 − 产品成本', '매출 − 제품원가')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>63.6%</strong><span>{tr('毛利润 ÷ 销售收入', '매출총이익 ÷ 매출')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
@@ -686,7 +686,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             <select value={productMetric} onChange={e => setProductMetric(e.target.value)}>
               <option value="sales">{tr('营业收入', '매출액')}</option>
               <option value="qty">{tr('销售数量', '판매수량')}</option>
-              <option value="margin">{tr('毛利率', '이익률')}</option>
+              <option value="margin">{tr('毛利率', '매출총이익률')}</option>
               <option value="cost">{tr('成本率', '원가율')}</option>
             </select>
           </label>
