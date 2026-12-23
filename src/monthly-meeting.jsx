@@ -479,32 +479,31 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       <div>
         <div className="mm-eyebrow">CIRACLE · MONTHLY EXECUTIVE REVIEW</div>
         <h2>{legacyReportMode ? tr('2026年11月经营业绩报告', '2026년 11월 경영실적 보고') : tr('月度经营会议', '월간 경영회의')}</h2>
-        <p>{legacyReportMode ? tr('临时报告 · 1–10月采用历史手动 Excel，11月沿用当前月度韩国会议数据', '임시보고 · 1~10월은 기존 수동 엑셀, 11월은 현재 월간 한국회의 데이터 사용') : tr('韩国总部 × 中国法人 · 月度经营复盘与决策', '한국 본사 × 중국 법인 · 월간 경영실적 분석 및 의사결정')}</p>
+        {!legacyReportMode && <p>{tr('韩国总部 × 中国法人 · 月度经营复盘与决策', '한국 본사 × 중국 법인 · 월간 경영실적 분석 및 의사결정')}</p>}
       </div>
-      <div className="mm-title-controls">
+      {!legacyReportMode && <div className="mm-title-controls">
         <label>{tr('회의 대상 월', '회의 대상 월')}
           <select value={month} disabled={legacyReportMode} onChange={e => setMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </label>
         <span className="mm-confirmed"><i />{legacyReportMode ? tr('临时报告 · 历史数据独立', '임시보고 · 과거자료 별도 적용') : tr('月度数据 · 已结账', '월 실적 · 확정')}</span>
-      </div>
+      </div>}
     </div>
     {legacyReportMode ? <section className="mm-panel mm-company-summary">
       <div className="mm-panel-head">
-        <div><h3>{tr('公司经营总览', '회사 경영 종합')}</h3><p>{tr('2026年1–11月累计 · 1–10月历史手动数据 + 11月当前月度会议数据', '2026년 1~11월 누계 · 1~10월 기존 수동자료 + 11월 현재 월간회의 자료')}</p></div>
-        <span className="mm-summary-status">{tr('临时报告', '임시보고')}</span>
+        <div><h3>{tr('经营业绩摘要', '경영실적 요약')}</h3></div>
       </div>
       <div className="mm-company-summary-grid">
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业收入', '누적 매출액')}</small><strong>{MONEY(ytdActual)}</strong><span>{tr('1–10月手动 Excel + 11月当前月报', '1~10월 수동 엑셀 + 11월 현재 월간회의')}</span></div>
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业成本', '누적 매출원가')}</small><strong>{MONEY(ytdCogs)}</strong><span>{tr('历史 Excel 原值 + 11月当前月报', '과거 엑셀 원값 + 11월 현재 월간회의')}</span></div>
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>{MONEY(ytdActual-ytdCogs)}</strong><span>{tr('营业收入 − 营业成本', '매출액 − 매출원가')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>{ytdActual ? ((ytdActual-ytdCogs)/ytdActual*100).toFixed(1)+'%' : '—'}</strong><span>{tr('毛利润 ÷ 营业收入', '매출총이익 ÷ 매출액')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>{ytdActual ? (ytdCogs/ytdActual*100).toFixed(1)+'%' : '—'}</strong><span>{tr('营业成本 ÷ 营业收入', '매출원가 ÷ 매출액')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('累计经营费用', '누적 경영비용')}</small><strong>{MONEY(ytdExpenses)}</strong><span>{tr('历史 Excel 费用合计（不含产品成本）+ 11月当前月报', '과거 엑셀 비용 합계(제품원가 제외) + 11월 현재 월간회의')}</span></div>
-        <div className="mm-company-summary-card mm-summary-result"><small>{tr('累计经营结余 · 参考', '누적 영업손익 · 참고')}</small><strong>{MONEY(ytdActual-ytdCogs-ytdExpenses)}</strong><span>{tr('营业收入 − 营业成本 − 经营费用', '매출액 − 매출원가 − 경영비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业收入', '누적 매출액')}</small><strong>{MONEY(ytdActual)}</strong></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业成本', '누적 매출원가')}</small><strong>{MONEY(ytdCogs)}</strong></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>{MONEY(ytdActual-ytdCogs)}</strong></div>
+        <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>{ytdActual ? ((ytdActual-ytdCogs)/ytdActual*100).toFixed(1)+'%' : '—'}</strong></div>
+        <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>{ytdActual ? (ytdCogs/ytdActual*100).toFixed(1)+'%' : '—'}</strong></div>
+        <div className="mm-company-summary-card"><small>{tr('营业成本以外费用合计', '매출원가 외 비용 합계')}</small><strong>{MONEY(ytdExpenses)}</strong></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('费用扣除后损益（管理参考）', '비용 차감 후 손익(관리참고)')}</small><strong>{MONEY(ytdActual-ytdCogs-ytdExpenses)}</strong></div>
       </div>
-      <p className="mm-company-summary-note">{tr('本页面为临时报告。1–10月按历史手动 Excel 原值录入；11月沿用当前月度韩国会议数据。历史资料未拆分销售费用、管理费用及财务费用，因此不虚构其分类。', '본 화면은 임시보고용입니다. 1~10월은 과거 수동 엑셀 원본 금액을 적용하고, 11월은 현재 월간 한국회의 데이터를 사용합니다. 과거 자료에서 판매비·관리비·금융비용을 구분하지 않아 임의 분류하지 않았습니다.')}</p>
+
     </section> : <>
     <section className="mm-panel mm-company-summary">
       <div className="mm-panel-head">
