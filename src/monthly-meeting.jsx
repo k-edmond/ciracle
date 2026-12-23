@@ -172,8 +172,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       (legacyReportMode ? ['sales_expense_total', 'admin_expense_total', 'finance_cost_total', 'tax_surcharge'] : ['sales_expense_total', 'admin_expense_total', 'finance_cost_total']).includes(x.category)
     );
     const categories = [
-      ['sales_expense_total', '销售费用', '판매비용（5601）'],
-      ['admin_expense_total', '管理费用', '관리비용（5602）'],
+      ['sales_expense_total', '销售费用', '판매비（5601）'],
+      ['admin_expense_total', '管理费用', '관리비（5602）'],
       ['finance_cost_total', '财务费用', '금융비용'],
       ...(legacyReportMode ? [['tax_surcharge', '税金及附加', '세금과공과']] : [])
     ];
@@ -515,14 +515,14 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <div className="mm-company-summary-grid">
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计销售额', '누적 매출')}</small><strong>¥2,115,876.50</strong><span>{tr('金蝶销售利润表 · 公司口径', 'Kingdee 판매손익표 · 회사 기준')}</span></div>
-        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('期间费用合计', '기간비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('管理费用 + 销售费用 + 财务费用', '관리비용 + 판매비용 + 재무비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('销售及管理费用与财务费用合计', '판매비와관리비 및 금융비용 합계')}</small><strong>¥1,760,825.45</strong><span>{tr('销售费用 + 管理费用 + 财务费用', '판매비 + 관리비 + 금융비용')}</span></div>
         <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>¥1,346,657.05</strong><span>{tr('销售收入 − 产品成本', '매출 − 제품원가')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>63.6%</strong><span>{tr('毛利润 ÷ 销售收入', '매출총이익 ÷ 매출')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('销售费用（5601）', '판매비용(5601)')}</small><strong>¥805,374.54</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('管理费用（5602）', '관리비용(5602)')}</small><strong>¥937,318.64</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('销售费用（5601）', '판매비(5601)')}</small><strong>¥805,374.54</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('管理费用（5602）', '관리비(5602)')}</small><strong>¥937,318.64</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('财务费用', '재무비용')}</small><strong>¥18,132.27</strong><span>{tr('已核对的财务费用合计', '확인된 재무비용 합계')}</span></div>
-        <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润', '영업이익')}</small><strong>¥-414,168.40</strong><span>{tr('销售收入 − 产品成本 − 销售费用 − 管理费用 − 财务费用', '매출 − 제품원가 − 판매비용 − 관리비용 − 재무비용')}</span></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润', '영업이익')}</small><strong>¥-414,168.40</strong><span>{tr('营业收入 − 营业成本 − 销售费用 − 管理费用 − 财务费用', '매출액 − 매출원가 − 판매비 − 관리비 − 금융비용')}</span></div>
       </div>
       <p className="mm-company-summary-note">{tr('费用为已核对的11个月数据；销售收入及产品成本的原始记录仍需完成最终复核。本区为管理层累计摘要，不改变下方月度分析及原有计算逻辑。', '비용은 확인된 11개월 누계이며, 매출과 제품원가의 원본 기록은 최종 대조가 필요합니다. 이 영역은 경영진용 누계 요약으로, 아래 월별 분석과 기존 계산 로직은 변경하지 않습니다.')}</p>
     </section>
@@ -534,7 +534,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
       <div className="mm-executive-chart">
         <div className="mm-executive-chart-head">
-          <div><b>{tr('月度经营指标总览', '월별 경영실적 추이')}</b><small>{legacyReportMode ? tr('1–10月采用历史 Excel 原始金额；11月采用当前月度会议数据', '1~10월은 과거 엑셀 원본 금액, 11월은 현재 월간회의 데이터') : tr('金额均为不含税口径；累计达成率按所选月份截止计算', '금액은 부가세 제외 기준이며 누계 달성률은 선택 월까지 계산')}</small></div>
+          <div><b>{tr('月度经营指标总览', '월별 경영실적 추이')}</b>{!legacyReportMode && <small>{tr('金额均为不含税口径；累计达成率按所选月份截止计算', '금액은 부가세 제외 기준이며 누계 달성률은 선택 월까지 계산')}</small>}</div>
           <strong>{selectedMonthLabel}</strong>
         </div>
         <div className="mm-chart-box mm-chart-executive">
@@ -549,7 +549,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
               <Bar yAxisId="money" dataKey="target" name={tr('目标销售额', '월 매출목표')} fill="#d8dce2" radius={[3,3,0,0]} isAnimationActive={false} />
               <Bar yAxisId="money" dataKey="actual" name={tr('实际销售额', '실제매출')} fill="#b3263a" radius={[3,3,0,0]} isAnimationActive={false} />
               <Bar yAxisId="money" dataKey="cogs" name={tr('营业成本', '매출원가')} fill="#8b96a5" radius={[3,3,0,0]} isAnimationActive={false} />
-              <Bar yAxisId="money" dataKey="expenses" name={tr('经营费用', '경영비용·지출')} fill="#c5a06b" radius={[3,3,0,0]} isAnimationActive={false} />
+              <Bar yAxisId="money" dataKey="expenses" name={tr('营业成本以外费用', '매출원가 외 비용')} fill="#c5a06b" radius={[3,3,0,0]} isAnimationActive={false} />
               <Line yAxisId="rate" type="monotone" dataKey="cumulativeAchievement" name={tr('累计达成率', '누계 달성률')} stroke="#26364a" strokeWidth={3} connectNulls={false} dot={{ r: 3 }} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -559,12 +559,12 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div><small>{tr('累计目标', '누계 목표')}</small><b>{MONEY(ytdTarget)}</b></div>
         <div><small>{tr('累计实际', '누계 실제')}</small><b>{MONEY(ytdActual)}</b></div>
         <div><small>{tr('累计产品成本', '누계 제품원가')}</small><b>{MONEY(ytdCogs)}</b></div>
-        <div><small>{tr('累计经营费用', '누계 경영비용·지출')}</small><b>{MONEY(ytdExpenses)}</b></div>
+        <div><small>{tr('营业成本以外费用合计', '매출원가 외 비용 합계')}</small><b>{MONEY(ytdExpenses)}</b></div>
         <div><small>{tr('累计目标达成率', '누계 목표 달성률')}</small><b>{ytdAchievement == null ? '—' : ytdAchievement.toFixed(1) + '%'}</b></div>
       </div>
       <div className="mm-table-wrap mm-executive-table">
         <table className="mm-table">
-          <thead><tr><th>{tr('月份', '월')}</th><th>{tr('目标', '목표')}</th><th>{tr('实际', '실제')}</th><th>{tr('营业成本', '매출원가')}</th><th>{tr('经营费用 / 支出', '경영비용·지출')}</th><th>{tr('当月达成率', '당월 달성률')}</th><th>{tr('累计达成率', '누계 달성률')}</th></tr></thead>
+          <thead><tr><th>{tr('月份', '월')}</th><th>{tr('目标', '목표')}</th><th>{tr('实际', '실제')}</th><th>{tr('营业成本', '매출원가')}</th><th>{tr('营业成本以外费用', '매출원가 외 비용')}</th><th>{tr('当月达成率', '당월 달성률')}</th><th>{tr('累计达成率', '누계 달성률')}</th></tr></thead>
           <tbody>{monthlyExecutiveWithYtd.map(row => <tr key={row.monthStart} className={row.monthStart === month ? 'selected' : ''}>
             <td><b>{row.month}</b></td><td>{row.target == null ? '—' : MONEY(row.target)}</td><td>{row.actual == null ? '—' : MONEY(row.actual)}</td><td>{row.cogs == null ? '—' : MONEY(row.cogs)}</td><td>{row.expenses == null ? '—' : MONEY(row.expenses)}</td><td>{row.attainment == null ? '—' : row.attainment.toFixed(1) + '%'}</td><td>{row.monthStart <= month && row.cumulativeAchievement != null ? row.cumulativeAchievement.toFixed(1) + '%' : '—'}</td>
           </tr>)}</tbody>
@@ -575,14 +575,14 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('产品销售成本', '제품 판매원가')} value={MONEY(cogs)} hint="" change={changeRate(cogs, priorCogs)} />
         <Kpi label={tr('赠品数量', '증정수량')} value={NUMBER(giftQty)} hint="" />
         <Kpi label={tr('销售毛利', '매출총이익')} value={grossProfit === null ? '—' : MONEY(grossProfit)} hint="" change={changeRate(grossProfit, priorGrossProfit)} />
-        <Kpi label={tr('经营费用', '경영비용')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={currentExpenses.source} change={expenseChange} />
-        <Kpi label={tr('经营结余 · 参考', '경상 잔액 · 참고')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('销售收入－产品成本－经营费用', '매출－제품원가－경영비용')} change={changeRate(operatingProfit, priorOperatingProfit)} />
-        <Kpi label={tr('经营费用率', '경영비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('经营费用 ÷ 销售收入', '경영비용 ÷ 매출')} />
+        <Kpi label={tr('营业成本以外费用合计', '매출원가 외 비용 합계')} value={currentExpenses.total === null ? '—' : MONEY(currentExpenses.total)} hint={legacyReportMode ? '' : currentExpenses.source} change={expenseChange} />
+        <Kpi label={tr('营业利润', '영업이익')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('营业收入－营业成本－销售及管理费用', '매출액－매출원가－판매비와관리비')} change={changeRate(operatingProfit, priorOperatingProfit)} />
+        <Kpi label={tr('营业成本以外费用率', '매출원가 외 비용률')} value={revenue && currentExpenses.total !== null ? (currentExpenses.total / revenue * 100).toFixed(1) + '%' : '—'} hint={tr('营业成本以外费用 ÷ 营业收入', '매출원가 외 비용 ÷ 매출액')} />
         <Kpi label={tr('目标达成率', '목표 달성률')} value={targetAchievement === null ? '—' : targetAchievement.toFixed(1) + '%'} hint={tr('不含税目标口径', '부가세 제외 목표 기준')} />
         <Kpi label={tr('平台营销及服务费用 · 不含税', '플랫폼 마케팅·서비스 비용 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('平台费用明细合计', '플랫폼 비용 상세 합계')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{legacyReportMode ? tr('临时报告口径：1–10月金额直接采用历史 Excel 原值，不进行税额换算；11月数据沿用当前月度韩国会议画面。', '임시보고 기준: 1~10월은 과거 엑셀 원본 금액을 그대로 적용하고 세금 환산하지 않습니다. 11월은 현재 월간 한국회의 화면 데이터를 사용합니다.') : tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
+      {!legacyReportMode && <div className="mm-footnote">{tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>}
     </Panel>
 
     <Panel title={tr('库存与供应链｜月末盘点', '재고 및 공급망｜월말 재고')} sub={tr('按商品库存余额表期末数量，对照最近三个月销售及赠品出库；成品安全库存按三个月平均出库量计算。', '상품재고 잔액표의 기말 수량을 최근 3개월 판매·증정 출고량과 비교합니다. 완제품 안전재고는 3개월 평균 출고량 기준입니다.')}>
@@ -657,7 +657,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <div className="mm-footnote">{legacyReportMode ? tr('目标与实际数据按历史手动 Excel 原值录入，不进行税额换算。', '목표와 실적은 과거 수동 엑셀의 원본 숫자를 그대로 적용하며 세금 환산하지 않습니다.') : tr('目标数据取自会议 Excel 的“目标合计”行，原始含税金额保留在资料中。', '목표는 회의 엑셀의 목표 합계 행 기준이며 원본 세금 포함 금액을 보존.')}</div>
+        {!legacyReportMode && <div className="mm-footnote">{tr('目标数据取自会议 Excel 的“目标合计”行，原始含税金额保留在资料中。', '목표는 회의 엑셀의 목표 합계 행 기준이며 원본 세금 포함 금액을 보존.')}</div>}
       </Panel>
       <Panel title={tr('04 · 产品成本率趋势', '04 · 제품 원가율 추이')} sub="">
         <div className="mm-chart-box">
