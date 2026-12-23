@@ -17,9 +17,10 @@ const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabase
 
 const money = (value) => Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const count = (value) => Number(value || 0).toLocaleString('zh-CN');
-const displayCompanyName = (value) => {
+const displayCompanyName = (value, lang = 'zh') => {
  const text = String(value ?? '');
- return /(哆薇|煜磊)/.test(text) ? text.replace(/上海哆薇贸易有限公司|上海煜磊贸易有限公司|上海煜磊国际贸易有限公司|哆薇|煜磊/g, '上海煜磊国际贸易有限公司') : text;
+ if (/(哆薇|煜磊)/.test(text)) return lang === 'ko' ? '율아이' : '上海煜磊国际贸易有限公司';
+ return text;
 };
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
 const productNames = {
@@ -40,6 +41,8 @@ const productNames = {
  'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 데이-나이트 수딩 애크니 패치' },
  'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 앱솔루트 딥 클렌징 오일' }
 };
+const productSpecs = {"C-05":"16ml","C-06":"16ml","C-13":"5ml*1","C-64":"5ml*5","C-65":"5ml*10","C-77":"2ml","C-59":"5ml","C-69":"2ml","C-30":"2ml","C-101":"5ml","C-102":"50g","C-901":"5ml+2ml","C-902":"5ml+5ml","C-904":"2ml+2ml","C-103":"24+15贴","F-31":"30B-1","C-13-1":"5ml*1","F-17":"5支/袋","F-02":"50片/包","F-65":"—","F-20":"AD,AF,AG,AH"};
+const productSpecFor = (code, fallback = '') => productSpecs[String(code || '').trim().toUpperCase()] || fallback || '—';
 const productNameFor = (code, fallback, lang) => {
  const item = productNames[String(code || '').trim().toUpperCase()];
  return item ? item[lang === 'ko' ? 'ko' : 'zh'] : (fallback || '—');
@@ -232,9 +235,9 @@ function App() {
   if (loading) return <div className="center-page"><div className="loading">正在验证账户权限…</div></div>;
   if (membership?.denied) return <div className="center-page"><section className="login-card"><Brand/><h1>账户尚未授权</h1><p>该登录账户尚未加入 CIRACLE Sales Compass。请由系统管理员将此账户加入成员名单。</p><button className="secondary" onClick={signOut}>退出登录</button></section></div>;
   if (legacyReportViewerMode) {
-    const legacyReportAllowed = ['linka', 'david ahn', 'tanosie'].includes(String(membership?.display_name || '').trim().toLowerCase());
-    if (!legacyReportAllowed) return <div className="center-page"><section className="login-card"><Brand/><h1>접근 권한이 없습니다</h1><p>2026년 11월 경영실적 임시보고는 linka, David Ahn, Tanosie 계정에만 공개됩니다.</p><button className="secondary" onClick={signOut}>로그아웃</button></section></div>;
-    return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · TEMPORARY MANAGEMENT REPORT</div><h1>{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</h1><p>{lang==='ko'?'기존 수동자료 기준 임시 보고 화면':'按历史手动资料制作的临时报告'}</p></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/">{lang==='ko'?'월간 한국회의':'月度韩国会议'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={displayCompanyName} legacyReportMode/><footer>CIRACLE · TEMPORARY MANAGEMENT REPORT</footer></div>;
+    const legacyReportAllowed = membership?.role === 'admin' || ['linka', 'david ahn', 'tanosie'].includes(String(membership?.display_name || '').trim().toLowerCase());
+    if (!legacyReportAllowed) return <div className="center-page"><section className="login-card"><Brand/><h1>접근 권한이 없습니다</h1><p>2026년 11월 경영실적 보고에 접근할 권한이 없습니다.</p><button className="secondary" onClick={signOut}>로그아웃</button></section></div>;
+    return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><h1>{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</h1></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/">{lang==='ko'?'월간 한국회의':'月度韩国会议'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={(value)=>displayCompanyName(value,lang)} productNameFor={productNameFor} legacyReportMode/><footer>CIRACLE</footer></div>;
   }
   if (membership?.can_view_korea_meeting) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · MONTHLY KOREA MEETING</div><h1>{lang==='ko'?'월간 한국회의':'月度韩国会议'}</h1></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><a className="view-link" href="/?view=legacy-november">{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={displayCompanyName}/><footer>CIRACLE · MONTHLY KOREA MEETING</footer></div>;
 
