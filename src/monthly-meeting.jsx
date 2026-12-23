@@ -50,7 +50,7 @@ function Panel({ title, sub, right, children, className = '' }) {
   </section>;
 }
 
-export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName, legacyReportMode = false }) {
+export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName, productNameFor, legacyReportMode = false }) {
   const ko = lang === 'ko';
   const tr = (zh, kr) => ko ? kr : zh;
   const canEdit = !legacyReportMode && ['admin', 'editor'].includes(membership?.role);
@@ -299,7 +299,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   }
   const products = [...productMap.values()].map(p => {
     const profit = productProfit.get(p.code);
-    return { ...p, cogs: profit ? profit.cost : null, gross: profit ? profit.gross : null, margin: profit && profit.revenue ? profit.gross / profit.revenue * 100 : null, costRate: profit && profit.revenue ? profit.cost / profit.revenue * 100 : null };
+    return { ...p, name: ko && typeof productNameFor === 'function' ? productNameFor(p.code, p.name, 'ko') : p.name, cogs: profit ? profit.cost : null, gross: profit ? profit.gross : null, margin: profit && profit.revenue ? profit.gross / profit.revenue * 100 : null, costRate: profit && profit.revenue ? profit.cost / profit.revenue * 100 : null };
   });
   const metricValue = p => productMetric === 'margin' ? p.margin : productMetric === 'cost' ? p.costRate : productMetric === 'qty' ? p.qty : p.sales;
   const rankedProducts = [...products].sort((a, b) => Number(metricValue(b) ?? -Infinity) - Number(metricValue(a) ?? -Infinity)).slice(0, 10);
@@ -698,9 +698,9 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         </div>
         <div className="mm-table-wrap">
           <table className="mm-table">
-            <thead><tr><th>#</th><th>{tr('商品编码 / 名称', '제품코드 / 제품명')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('成本率', '원가율')}</th><th>{tr('毛利率', '이익률')}</th></tr></thead>
+            <thead><tr><th>#</th><th>{tr('商品编码 / 名称', '제품코드 / 제품명')}</th><th>{tr('规格', '규격')}</th><th>{tr('销量', '판매수량')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('成本率', '원가율')}</th><th>{tr('毛利率', '이익률')}</th></tr></thead>
             <tbody>{rankedProducts.map((p, i) => <tr key={p.code} className={selected?.code === p.code ? 'selected' : ''} onClick={() => setSelectedProduct(p.code)}>
-              <td>{i + 1}</td><td><b>{p.code}</b><small>{p.name}</small></td><td>{NUMBER(p.qty)}</td><td>{MONEY(p.sales)}</td><td>{p.costRate == null ? '—' : p.costRate.toFixed(1) + '%'}</td><td>{p.margin == null ? '—' : p.margin.toFixed(1) + '%'}</td>
+              <td>{i + 1}</td><td><b>{p.code}</b><small>{p.name}</small></td><td>{p.spec || '—'}</td><td>{NUMBER(p.qty)}</td><td>{MONEY(p.sales)}</td><td>{p.costRate == null ? '—' : p.costRate.toFixed(1) + '%'}</td><td>{p.margin == null ? '—' : p.margin.toFixed(1) + '%'}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -737,7 +737,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </Panel>
     </div>
 
-    <Panel title={tr('06A · 线下重点渠道成本分析', '06A · 오프라인 주요 채널 매출원가 분석')} sub={tr('按金蝶销售利润表客户维度汇总，列示本月成本及环比变化；线上平台及杭州花町不纳入本表。', '金蝶 판매이윤표의 거래처별 매출원가를 집계합니다. 당월 원가와 전월 대비 증감을 표시하며, 온라인 플랫폼과 杭州花町은 제외합니다.')}>
+    {!legacyReportMode && <Panel title={tr('06A · 线下重点渠道成本分析', '06A · 오프라인 주요 채널 매출원가 분석')} sub={tr('按金蝶销售利润表客户维度汇总，列示本月成本及环比变化；线上平台及杭州花町不纳入本表。', '金蝶 판매이윤표의 거래처별 매출원가를 집계합니다. 당월 원가와 전월 대비 증감을 표시하며, 온라인 플랫폼과 杭州花町은 제외합니다.')}>
       <div className="mm-table-wrap">
         <table className="mm-table">
           <thead><tr>
@@ -753,7 +753,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
           })}</tbody>
         </table>
       </div>
-    </Panel>
+    </Panel>}
 
     <Panel title={tr('06B · 经营成果与渠道结构分析', '06B · 경영실적 및 채널 구성 분석')} sub={tr('按标准财务口径分析营业收入、营业成本、期间费用、营业利润及利润率。杭州花町仅在本区渠道结构分析中归入拼多多线上渠道。', '재무제표 표준 용어로 매출액·매출원가·판매비와관리비·영업이익 및 영업이익률을 분석합니다. 杭州花町은 이 영역의 채널 비중 계산에서만 핀둬둬 온라인으로 분류합니다.')}>
       <div className="mm-kpi-grid">
@@ -769,8 +769,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <table className="mm-table">
           <thead><tr><th>{tr('渠道类别', '채널 구분')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('收入占比', '매출비중')}</th><th>{tr('上月收入', '전월 매출액')}</th><th>{tr('环比', '전월비')}</th></tr></thead>
           <tbody>
-            <tr><td><b>{tr('线上（含拼多多）', '온라인(핀둬둬 포함)')}</b></td><td>{MONEY(currentOnlineRevenue)}</td><td>{onlineShare === null ? '—' : onlineShare.toFixed(1) + '%'}</td><td>{legacyReportMode ? '—' : priorRevenue ? MONEY(priorOnlineRevenue) : '—'}</td><td>{legacyReportMode ? '—' : pct(changeRate(currentOnlineRevenue, priorOnlineRevenue))}</td></tr>
-            <tr><td><b>{tr('线下重点渠道', '오프라인 주요 채널')}</b></td><td>{MONEY(currentOfflineRevenue)}</td><td>{offlineShare === null ? '—' : offlineShare.toFixed(1) + '%'}</td><td>{legacyReportMode ? '—' : priorRevenue ? MONEY(priorOfflineRevenue) : '—'}</td><td>{legacyReportMode ? '—' : pct(changeRate(currentOfflineRevenue, priorOfflineRevenue))}</td></tr>
+            <tr><td><b>{tr('线上（含拼多多）', '온라인(핀둬둬 포함)')}</b></td><td>{MONEY(currentOnlineRevenue)}</td><td>{onlineShare === null ? '—' : onlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOnlineRevenue) : '—'}</td><td>{pct(changeRate(currentOnlineRevenue, priorOnlineRevenue))}</td></tr>
+            <tr><td><b>{tr('线下重点渠道', '오프라인 주요 채널')}</b></td><td>{MONEY(currentOfflineRevenue)}</td><td>{offlineShare === null ? '—' : offlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOfflineRevenue) : '—'}</td><td>{pct(changeRate(currentOfflineRevenue, priorOfflineRevenue))}</td></tr>
           </tbody>
         </table>
       </div>
