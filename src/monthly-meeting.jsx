@@ -534,7 +534,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     <Panel title={tr('01 · 整体经营业绩', '01 · 전체 경영실적')} sub={tr('公司口径 · 以所选月份为分析重点，展示月度目标、实际、成本、费用及累计达成', '회사 기준 · 선택한 당월을 중심으로 월별 목표·실제·원가·비용 및 누계 달성률 표시')}>
       <div className="mm-executive-chart">
         <div className="mm-executive-chart-head">
-          <div><b>{tr('月度经营指标总览', '월별 경영실적 추이')}</b><small>{tr('金额均为不含税口径；累计达成率按所选月份截止计算', '금액은 부가세 제외 기준이며 누계 달성률은 선택 월까지 계산')}</small></div>
+          <div><b>{tr('月度经营指标总览', '월별 경영실적 추이')}</b><small>{legacyReportMode ? tr('1–10月采用历史 Excel 原始金额；11月采用当前月度会议数据', '1~10월은 과거 엑셀 원본 금액, 11월은 현재 월간회의 데이터') : tr('金额均为不含税口径；累计达成率按所选月份截止计算', '금액은 부가세 제외 기준이며 누계 달성률은 선택 월까지 계산')}</small></div>
           <strong>{selectedMonthLabel}</strong>
         </div>
         <div className="mm-chart-box mm-chart-executive">
@@ -657,7 +657,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <div className="mm-footnote">{tr('目标数据取自会议 Excel 的“目标合计”行，原始含税金额保留在资料中。', '목표는 회의 엑셀의 목표 합계 행 기준이며 원본 세금 포함 금액을 보존.')}</div>
+        <div className="mm-footnote">{legacyReportMode ? tr('目标与实际数据按历史手动 Excel 原值录入，不进行税额换算。', '목표와 실적은 과거 수동 엑셀의 원본 숫자를 그대로 적용하며 세금 환산하지 않습니다.') : tr('目标数据取自会议 Excel 的“目标合计”行，原始含税金额保留在资料中。', '목표는 회의 엑셀의 목표 합계 행 기준이며 원본 세금 포함 금액을 보존.')}</div>
       </Panel>
       <Panel title={tr('04 · 产品成本率趋势', '04 · 제품 원가율 추이')} sub="">
         <div className="mm-chart-box">
