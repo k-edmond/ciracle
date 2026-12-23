@@ -169,12 +169,13 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       safeMonth(x.month_start) === normalizedMonth &&
       String(x.source_row_ref || '').endsWith('|period_total') &&
       x.record_status === 'reconciled' &&
-      ['sales_expense_total', 'admin_expense_total', 'finance_cost_total'].includes(x.category)
+      ['sales_expense_total', 'admin_expense_total', 'finance_cost_total', 'tax_surcharge'].includes(x.category)
     );
     const categories = [
       ['sales_expense_total', '销售费用', '판매비용（5601）'],
       ['admin_expense_total', '管理费用', '관리비용（5602）'],
-      ['finance_cost_total', '财务费用', '재무비용']
+      ['finance_cost_total', '财务费用', '금융비용'],
+      ['tax_surcharge', '税金及附加', '세금과공과']
     ];
     const detail = categories
       .map(([category, labelZh, labelKo]) => {
@@ -189,14 +190,14 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   };
   const currentExpenses = getExpenses(currentContent, month);
   const priorExpenses = getExpenses(priorContent, priorMonth);
-  const sellingAdminExpense = currentExpenses.ready ? currentExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
-  const priorSellingAdminExpense = priorExpenses.ready ? (legacyReportMode && safeMonth(priorMonth) < '2026-11' ? priorExpenses.total : priorExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0)) : null;
+  const sellingAdminExpense = currentExpenses.ready ? currentExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total', 'tax_surcharge'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
+  const priorSellingAdminExpense = priorExpenses.ready ? (legacyReportMode && safeMonth(priorMonth) < '2026-11' ? priorExpenses.total : priorExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total', 'tax_surcharge'].includes(x.category)).reduce((n, x) => n + x.amount, 0)) : null;
   const financeExpense = currentExpenses.ready ? currentExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
   const priorFinanceExpense = priorExpenses.ready && !(legacyReportMode && safeMonth(priorMonth) < '2026-11') ? priorExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
   const operatingProfit = currentExpenses.ready ? revenue - cogs - sellingAdminExpense : null;
   const priorOperatingProfit = priorExpenses.ready ? priorRevenue - priorCogs - priorSellingAdminExpense : null;
   const profitBeforeTax = operatingProfit !== null ? operatingProfit - financeExpense : null;
-  const priorProfitBeforeTax = priorOperatingProfit !== null && priorFinanceExpense !== null ? priorOperatingProfit - priorFinanceExpense : null;
+  const priorProfitBeforeTax = priorOperatingProfit !== null ? (legacyReportMode && safeMonth(priorMonth) < '2026-11' ? priorOperatingProfit : priorFinanceExpense !== null ? priorOperatingProfit - priorFinanceExpense : null) : null;
   const operatingProfitRate = operatingProfit !== null && revenue ? operatingProfit / revenue * 100 : null;
   const priorOperatingProfitRate = priorOperatingProfit !== null && priorRevenue ? priorOperatingProfit / priorRevenue * 100 : null;
 
