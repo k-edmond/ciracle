@@ -521,7 +521,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>36.4%</strong><span>{tr('产品成本 ÷ 销售收入', '제품원가 ÷ 매출')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('销售费用（5601）', '판매비(5601)')}</small><strong>¥805,374.54</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
         <div className="mm-company-summary-card"><small>{tr('管理费用（5602）', '관리비(5602)')}</small><strong>¥937,318.64</strong><span>{tr('已核对的月度费用累计', '확인된 월별 비용 누계')}</span></div>
-        <div className="mm-company-summary-card"><small>{tr('财务费用', '재무비용')}</small><strong>¥18,132.27</strong><span>{tr('已核对的财务费用合计', '확인된 재무비용 합계')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('财务费用', '금융비용')}</small><strong>¥18,132.27</strong><span>{tr('已核对的财务费用合计', '확인된 금융비용 합계')}</span></div>
         <div className="mm-company-summary-card mm-summary-result"><small>{tr('营业利润', '영업이익')}</small><strong>¥-414,168.40</strong><span>{tr('营业收入 − 营业成本 − 销售费用 − 管理费用 − 财务费用', '매출액 − 매출원가 − 판매비 − 관리비 − 금융비용')}</span></div>
       </div>
       <p className="mm-company-summary-note">{tr('费用为已核对的11个月数据；销售收入及产品成本的原始记录仍需完成最终复核。本区为管理层累计摘要，不改变下方月度分析及原有计算逻辑。', '비용은 확인된 11개월 누계이며, 매출과 제품원가의 원본 기록은 최종 대조가 필요합니다. 이 영역은 경영진용 누계 요약으로, 아래 월별 분석과 기존 계산 로직은 변경하지 않습니다.')}</p>
