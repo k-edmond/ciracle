@@ -50,7 +50,7 @@ function Panel({ title, sub, right, children, className = '' }) {
   </section>;
 }
 
-export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName, productNameFor, legacyReportMode = false }) {
+export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName, productNameFor, productSpecFor, legacyReportMode = false }) {
   const ko = lang === 'ko';
   const tr = (zh, kr) => ko ? kr : zh;
   const canEdit = !legacyReportMode && ['admin', 'editor'].includes(membership?.role);
@@ -299,7 +299,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   }
   const products = [...productMap.values()].map(p => {
     const profit = productProfit.get(p.code);
-    return { ...p, name: ko && typeof productNameFor === 'function' ? productNameFor(p.code, p.name, 'ko') : p.name, cogs: profit ? profit.cost : null, gross: profit ? profit.gross : null, margin: profit && profit.revenue ? profit.gross / profit.revenue * 100 : null, costRate: profit && profit.revenue ? profit.cost / profit.revenue * 100 : null };
+    return { ...p, name: ko && typeof productNameFor === 'function' ? productNameFor(p.code, p.name, 'ko') : p.name, spec: typeof productSpecFor === 'function' ? productSpecFor(p.code, p.spec) : p.spec, cogs: profit ? profit.cost : null, gross: profit ? profit.gross : null, margin: profit && profit.revenue ? profit.gross / profit.revenue * 100 : null, costRate: profit && profit.revenue ? profit.cost / profit.revenue * 100 : null };
   });
   const metricValue = p => productMetric === 'margin' ? p.margin : productMetric === 'cost' ? p.costRate : productMetric === 'qty' ? p.qty : p.sales;
   const rankedProducts = [...products].sort((a, b) => Number(metricValue(b) ?? -Infinity) - Number(metricValue(a) ?? -Infinity)).slice(0, 10);
@@ -763,7 +763,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('财务费用', '금융비용')} value={financeExpense === null ? '—' : MONEY(financeExpense)} hint={tr('单独列示，不计入营业利润', '영업이익과 구분 표시')} />
         <Kpi label={tr('营业利润', '영업이익')} value={operatingProfit === null ? '—' : MONEY(operatingProfit)} hint={tr('营业收入 − 营业成本 − 销售及管理费用', '매출액 − 매출원가 − 판매비와관리비')} />
         <Kpi label={tr('营业利润率', '영업이익률')} value={operatingProfitRate === null ? '—' : operatingProfitRate.toFixed(1) + '%'} hint={tr('营业利润 ÷ 营业收入', '영업이익 ÷ 매출액')} />
-        <Kpi label={tr('利润总额（财务费用后参考）', '법인세차감전순이익(금융비용 차감 후 참고)')} value={profitBeforeTax === null ? '—' : MONEY(profitBeforeTax)} hint={tr('营业利润 − 财务费用', '영업이익 − 금융비용')} />
+        <Kpi label={tr('利润总额（管理参考）', '법인세차감전순이익(관리참고)')} value={profitBeforeTax === null ? '—' : MONEY(profitBeforeTax)} hint={tr('营业利润 − 财务费用', '영업이익 − 금융비용')} />
       </div>
       <div className="mm-table-wrap">
         <table className="mm-table">
