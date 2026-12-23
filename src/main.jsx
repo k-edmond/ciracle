@@ -24,21 +24,21 @@ const displayCompanyName = (value, lang = 'zh') => {
 };
 const platformNames = { tmall: '天猫', jd: '京东', douyin: '抖音', xhs: '小红书' };
 const productNames = {
- 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 레드 스팟 핑크 파우더' },
- 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
- 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
- 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
- 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '씨라클 블랙헤드 오프 코튼 마스크' },
- 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
- 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '씨라클 안티 블레미시 씨씨 파우더' },
- 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '씨라클 레드 스팟 핑크 파우더' },
- 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 뉴 레드 스팟 핑크 파우더' },
- 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '씨라클 뉴 레드 스팟 핑크 파우더' },
- 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '씨라클 레드 스팟 수딩 리페어 크림' },
- 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '씨라클 레드 스팟 핑크 파우더 세트' },
- 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '씨라클 데이-나이트 안티 블레미시 세트' },
- 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '씨라클 데이-나이트 안티 블레미시 세트' },
- 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '씨라클 데이-나이트 수딩 애크니 패치' },
+ 'C-05': { zh: '稀拉克儿粉色祛痘修护液', ko: '레드 스팟 핑크 파우더' },
+ 'C-06': { zh: '稀拉克儿摇摇祛痘精华液', ko: '안티 블래미씨 씨씨 파우더' },
+ 'C-13': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '블랙헤드 오프 코튼 마스크' },
+ 'C-64': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '블랙헤드 오프 코튼 마스크' },
+ 'C-65': { zh: '稀拉克儿毛孔清洁祛黑头鼻贴', ko: '블랙헤드 오프 코튼 마스크' },
+ 'C-77': { zh: '稀拉克儿摇摇祛痘精华液', ko: '안티 블래미씨 씨씨 파우더' },
+ 'C-59': { zh: '稀拉克儿摇摇祛痘精华液', ko: '안티 블래미씨 씨씨 파우더' },
+ 'C-69': { zh: '稀拉克儿粉色祛痘修护液', ko: '레드 스팟 핑크 파우더' },
+ 'C-30': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '뉴 레드 스팟 핑크 파우더' },
+ 'C-101': { zh: '稀拉克儿粉色祛痘修护液（焕新配方）', ko: '뉴 레드 스팟 핑크 파우더' },
+ 'C-102': { zh: '稀拉克儿痘后修护霜', ko: '레드 스팟 핑크 파우더' },
+ 'C-901': { zh: '稀拉克儿粉色祛痘修护液组合', ko: '레드 스팟 핑크 파우더 셋트' },
+ 'C-902': { zh: '稀拉克儿粉色祛痘修护液+摇摇精华液组合', ko: '데이-나이트 파우더 셋트' },
+ 'C-904': { zh: '稀拉克儿日夜多效祛痘组', ko: '데이-나이트 파우더 셋트' },
+ 'C-103': { zh: '稀拉克儿三效祛痘贴', ko: '데이-나이트 여드름 패치' },
  'C-': { zh: '稀拉克儿青萃融肌洁颜油', ko: '씨라클 앱솔루트 딥 클렌징 오일' }
 };
 const productSpecs = {"C-05":"16ml","C-06":"16ml","C-13":"5ml*1","C-64":"5ml*5","C-65":"5ml*10","C-77":"2ml","C-59":"5ml","C-69":"2ml","C-30":"2ml","C-101":"5ml","C-102":"50g","C-901":"5ml+2ml","C-902":"5ml+5ml","C-904":"2ml+2ml","C-103":"24+15贴","F-31":"30B-1","C-13-1":"5ml*1","F-17":"5支/袋","F-02":"50片/包","F-65":"—","F-20":"AD,AF,AG,AH"};
@@ -237,7 +237,7 @@ function App() {
   if (legacyReportViewerMode) {
     const legacyReportAllowed = membership?.role === 'admin' || ['linka', 'david ahn', 'tanosie'].includes(String(membership?.display_name || '').trim().toLowerCase());
     if (!legacyReportAllowed) return <div className="center-page"><section className="login-card"><Brand/><h1>접근 권한이 없습니다</h1><p>2026년 11월 경영실적 보고에 접근할 권한이 없습니다.</p><button className="secondary" onClick={signOut}>로그아웃</button></section></div>;
-    return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><h1>{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</h1></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/">{lang==='ko'?'월간 한국회의':'月度韩国会议'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={(value)=>displayCompanyName(value,lang)} productNameFor={productNameFor} legacyReportMode/><footer>CIRACLE</footer></div>;
+    return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><h1>{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</h1></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{session.user.email?.toLowerCase()==='linka@ciracle.com.cn'?(lang==='ko'?'linka 님':'linka 先生'):(membership?.display_name || session.user.email)}</span><a className="view-link" href="/">{lang==='ko'?'월간 한국회의':'月度韩国会议'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={(value)=>displayCompanyName(value,lang)} productNameFor={productNameFor} productSpecFor={productSpecFor} legacyReportMode/><footer>CIRACLE</footer></div>;
   }
   if (membership?.can_view_korea_meeting) return <div className="online-view-shell"><header className="online-view-header"><Brand/><div><div className="eyebrow">CIRACLE · MONTHLY KOREA MEETING</div><h1>{lang==='ko'?'월간 한국회의':'月度韩国会议'}</h1></div><div className="online-view-user"><LanguageToggle lang={lang} onChange={setLang}/><span>{membership?.display_name || session.user.email}</span><a className="view-link" href="/?view=legacy-november">{lang==='ko'?'2026년 11월 경영실적 보고':'2026年11月经营业绩报告'}</a><button className="logout" onClick={signOut}>{lang==='ko'?'로그아웃':'退出'}</button></div></header><MonthlyMeetingReport supabase={supabase} session={session} membership={membership} lang={lang} displayCompanyName={displayCompanyName}/><footer>CIRACLE · MONTHLY KOREA MEETING</footer></div>;
 
