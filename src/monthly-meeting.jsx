@@ -169,13 +169,13 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       safeMonth(x.month_start) === normalizedMonth &&
       String(x.source_row_ref || '').endsWith('|period_total') &&
       x.record_status === 'reconciled' &&
-      ['sales_expense_total', 'admin_expense_total', 'finance_cost_total', 'tax_surcharge'].includes(x.category)
+      (legacyReportMode ? ['sales_expense_total', 'admin_expense_total', 'finance_cost_total', 'tax_surcharge'] : ['sales_expense_total', 'admin_expense_total', 'finance_cost_total']).includes(x.category)
     );
     const categories = [
       ['sales_expense_total', '销售费用', '판매비용（5601）'],
       ['admin_expense_total', '管理费用', '관리비용（5602）'],
       ['finance_cost_total', '财务费用', '금융비용'],
-      ['tax_surcharge', '税金及附加', '세금과공과']
+      ...(legacyReportMode ? [['tax_surcharge', '税金及附加', '세금과공과']] : [])
     ];
     const detail = categories
       .map(([category, labelZh, labelKo]) => {
