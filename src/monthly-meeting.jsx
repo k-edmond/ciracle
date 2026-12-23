@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { LEGACY_MONTHS, LEGACY_PLATFORM_COSTS } from './data/legacy-november-report.js';
 import {
   ResponsiveContainer, BarChart, Bar, ComposedChart, LineChart, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, Legend
@@ -49,10 +50,10 @@ function Panel({ title, sub, right, children, className = '' }) {
   </section>;
 }
 
-export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName }) {
+export default function MonthlyMeetingReport({ supabase, session, membership, lang = 'zh', displayCompanyName, legacyReportMode = false }) {
   const ko = lang === 'ko';
   const tr = (zh, kr) => ko ? kr : zh;
-  const canEdit = ['admin', 'editor'].includes(membership?.role);
+  const canEdit = !legacyReportMode && ['admin', 'editor'].includes(membership?.role);
   const [overview, setOverview] = useState({ sales: [], profit: [], expenses: [] });
   const [inventoryRows, setInventoryRows] = useState([]);
   const [inventoryAsOfDate, setInventoryAsOfDate] = useState('');
@@ -84,12 +85,23 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         return;
       }
       const data = results[0].data || {};
+      const liveSales = (data.sales || []).map(x => ({ ...x, amount: Number(x.amount || 0), qty: Number(x.qty || 0), month: safeMonth(x.sale_date) }));
+      const liveProfit = (data.profit || []).map(x => ({ ...x, revenue: Number(x.revenue || 0), cost: Number(x.cost || 0), gross: Number(x.gross || 0), qty: Number(x.qty || 0), month: safeMonth(x.sale_date) }));
+      const legacySales = LEGACY_MONTHS.map(x => ({ sale_date: x.month + '-01', month: x.month, customer: '历史手动汇总', amount: x.actual, qty: 0 }));
+      const legacyProfit = LEGACY_MONTHS.map(x => ({ sale_date: x.month + '-01', month: x.month, customer: '历史手动汇总', revenue: x.actual, cost: x.cogs, gross: x.actual - x.cogs, qty: 0 }));
       setOverview({
-        sales: (data.sales || []).map(x => ({ ...x, amount: Number(x.amount || 0), qty: Number(x.qty || 0), month: safeMonth(x.sale_date) })),
-        profit: (data.profit || []).map(x => ({ ...x, revenue: Number(x.revenue || 0), cost: Number(x.cost || 0), gross: Number(x.gross || 0), qty: Number(x.qty || 0), month: safeMonth(x.sale_date) })),
+        sales: legacyReportMode ? [...legacySales, ...liveSales.filter(x => x.month >= '2026-11')] : liveSales,
+        profit: legacyReportMode ? [...legacyProfit, ...liveProfit.filter(x => x.month >= '2026-11')] : liveProfit,
         expenses: data.expenses || []
       });
-      setPlatformExpenses((results[2].data || []).map(x => ({ ...x, amount: Number(x.amount || 0) })));
+      const livePlatformExpenses = (results[2].data || []).map(x => ({ ...x, amount: Number(x.amount || 0) }));
+      const legacyPlatformExpenses = LEGACY_PLATFORM_COSTS.flatMap(x => [
+        ...(x.marketing == null ? [] : [{ month_start: x.month + '-01', platform: x.platform, expense_type: '广告投放', amount: x.marketing, amount_basis: 'legacy_raw' }]),
+        ...(x.fee == null ? [] : [{ month_start: x.month + '-01', platform: x.platform, expense_type: x.platform === '天猫' ? '其他费用' : '平台佣金/手续费', amount: x.fee, amount_basis: 'legacy_raw' }])
+      ]);
+      setPlatformExpenses(legacyReportMode
+        ? [...legacyPlatformExpenses, ...livePlatformExpenses.filter(x => safeMonth(x.month_start) >= '2026-11')]
+        : livePlatformExpenses);
       const nextContents = (results[1].data || []).map(x => ({ month_start: x.month_start, content: x.content || {}, updated_at: x.updated_at }));
       setContents(nextContents);
       setLoading(false);
@@ -149,6 +161,10 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
 
   const getExpenses = (_content, monthStart) => {
     const normalizedMonth = safeMonth(monthStart);
+    if (legacyReportMode && normalizedMonth < '2026-11') {
+      const legacy = LEGACY_MONTHS.find(x => x.month === normalizedMonth);
+      return legacy ? { total: legacy.expenseExcludingCogs, detail: [{ category: 'legacy_expense_total', label: ko ? '수동자료 비용 합계' : '手动资料费用合计', amount: legacy.expenseExcludingCogs }], source: ko ? '기존 수동 엑셀' : '原手动 Excel', ready: true } : { total: null, detail: [], source: '—', ready: false };
+    }
     const rows = overview.expenses.filter(x =>
       safeMonth(x.month_start) === normalizedMonth &&
       String(x.source_row_ref || '').endsWith('|period_total') &&
@@ -174,13 +190,13 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const currentExpenses = getExpenses(currentContent, month);
   const priorExpenses = getExpenses(priorContent, priorMonth);
   const sellingAdminExpense = currentExpenses.ready ? currentExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
-  const priorSellingAdminExpense = priorExpenses.ready ? priorExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0) : null;
+  const priorSellingAdminExpense = priorExpenses.ready ? (legacyReportMode && safeMonth(priorMonth) < '2026-11' ? priorExpenses.total : priorExpenses.detail.filter(x => ['sales_expense_total', 'admin_expense_total'].includes(x.category)).reduce((n, x) => n + x.amount, 0)) : null;
   const financeExpense = currentExpenses.ready ? currentExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
-  const priorFinanceExpense = priorExpenses.ready ? priorExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
+  const priorFinanceExpense = priorExpenses.ready && !(legacyReportMode && safeMonth(priorMonth) < '2026-11') ? priorExpenses.detail.find(x => x.category === 'finance_cost_total')?.amount || 0 : null;
   const operatingProfit = currentExpenses.ready ? revenue - cogs - sellingAdminExpense : null;
   const priorOperatingProfit = priorExpenses.ready ? priorRevenue - priorCogs - priorSellingAdminExpense : null;
   const profitBeforeTax = operatingProfit !== null ? operatingProfit - financeExpense : null;
-  const priorProfitBeforeTax = priorOperatingProfit !== null ? priorOperatingProfit - priorFinanceExpense : null;
+  const priorProfitBeforeTax = priorOperatingProfit !== null && priorFinanceExpense !== null ? priorOperatingProfit - priorFinanceExpense : null;
   const operatingProfitRate = operatingProfit !== null && revenue ? operatingProfit / revenue * 100 : null;
   const priorOperatingProfitRate = priorOperatingProfit !== null && priorRevenue ? priorOperatingProfit / priorRevenue * 100 : null;
 
@@ -202,7 +218,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     return [...grouped.values()].sort((a, b) => b.cogs - a.cogs);
   };
   const offlineCostRows = offlineCostByCustomer(currentProfit);
-  const priorOfflineCostRows = offlineCostByCustomer(priorProfit);
+  const priorOfflineCostRows = legacyReportMode ? [] : offlineCostByCustomer(priorProfit);
   const onlineShare = revenue ? currentOnlineRevenue / revenue * 100 : null;
   const offlineShare = revenue ? currentOfflineRevenue / revenue * 100 : null;
 
@@ -214,7 +230,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const targetExVat = currentContent.targetSalesExVat != null ? Number(currentContent.targetSalesExVat) : targetInclVat === null ? null : targetInclVat / 1.13;
   const targetAchievement = targetExVat && revenue ? revenue / targetExVat * 100 : null;
   const platformExpenseRows = targetMonth => platformExpenses.filter(x =>
-    safeMonth(x.month_start) === safeMonth(targetMonth) && x.amount_basis === 'ex_vat'
+    safeMonth(x.month_start) === safeMonth(targetMonth) && (x.amount_basis === 'ex_vat' || (legacyReportMode && x.amount_basis === 'legacy_raw'))
   );
   const monthlyAdTotal = targetMonth => {
     const rows = platformExpenseRows(targetMonth);
@@ -223,7 +239,23 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   const adTotalExVat = monthlyAdTotal(month);
   const adRatio = adTotalExVat !== null && revenue ? adTotalExVat / revenue * 100 : null;
   const priorAd = monthlyAdTotal(priorMonth);
-  const aggregatePlatforms = (rows, targetMonth) => PLATFORMS.map(p => {
+  const aggregatePlatforms = (rows, targetMonth) => {
+    if (legacyReportMode && safeMonth(targetMonth) < '2026-11') {
+      const legacy = LEGACY_MONTHS.find(x => x.month === safeMonth(targetMonth));
+      return PLATFORMS.map(p => {
+        const sales = legacy?.platformSales?.[p.key] ?? null;
+        const expenses = platformExpenseRows(targetMonth).filter(x => x.platform === p.label);
+        const adRows = expenses.filter(x => x.expense_type === '广告投放');
+        const feeRows = expenses.filter(x => x.expense_type === '平台佣金/手续费');
+        const otherRows = expenses.filter(x => x.expense_type !== '广告投放' && x.expense_type !== '平台佣金/手续费');
+        const ad = adRows.length ? sum(adRows, 'amount') : null;
+        const platformFee = feeRows.length ? sum(feeRows, 'amount') : null;
+        const otherExpense = otherRows.length ? sum(otherRows, 'amount') : null;
+        const platformCost = expenses.length ? sum(expenses, 'amount') : null;
+        return { ...p, sales, qty: null, cogs: null, margin: null, ad, platformFee, otherExpense, platformCost, adRatio: platformCost !== null && sales ? platformCost / sales * 100 : null, coverage: sales == null ? null : 100 };
+      });
+    }
+    return PLATFORMS.map(p => {
     const list = rows.filter(x => String(x.customer || '').includes(p.label));
     const sales = sum(list, 'revenue');
     const cost = sum(list, 'cost');
@@ -243,7 +275,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       adRatio: platformCost !== null && sales ? platformCost / sales * 100 : null,
       coverage: list.length ? 100 : null
     };
-  });
+    });
+  };
   const platformRows = aggregatePlatforms(currentProfit, month);
   const priorPlatformRows = aggregatePlatforms(priorProfit, priorMonth);
   const productMap = new Map();
@@ -282,11 +315,12 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
 
   const annualChart = Array.from({ length: 12 }, (_, i) => {
     const m = '2026-' + String(i + 1).padStart(2, '0');
+    const legacy = legacyReportMode ? LEGACY_MONTHS.find(x => x.month === m) : null;
     const row = contents.find(x => safeMonth(x.month_start) === m);
-    const target = row?.content?.targetSalesExVat != null
+    const target = legacy ? legacy.target : row?.content?.targetSalesExVat != null
       ? Number(row.content.targetSalesExVat)
       : row?.content?.targetSalesInclVat == null ? null : Number(row.content.targetSalesInclVat) / 1.13;
-    const actual = overview.sales.filter(x => x.month === m).reduce((n, x) => n + Number(x.amount || 0), 0);
+    const actual = legacy ? legacy.actual : overview.sales.filter(x => x.month === m).reduce((n, x) => n + Number(x.amount || 0), 0);
     return { month: (i + 1) + '月', target, actual: actual || null };
   });
   const costTrend = Array.from({ length: 12 }, (_, i) => {
@@ -298,6 +332,11 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
   });
   const monthlyExecutiveData = Array.from({ length: 12 }, (_, i) => {
     const m = '2026-' + String(i + 1).padStart(2, '0');
+    const legacy = legacyReportMode ? LEGACY_MONTHS.find(x => x.month === m) : null;
+    if (legacy) {
+      const attainment = legacy.target > 0 ? legacy.actual / legacy.target * 100 : null;
+      return { month: (i + 1) + '月', monthStart: m + '-01', target: legacy.target, actual: legacy.actual, cogs: legacy.cogs, expenses: legacy.expenseExcludingCogs, attainment };
+    }
     const content = contents.find(x => safeMonth(x.month_start) === m)?.content || {};
     const targetGross = content.targetSalesInclVat == null ? null : Number(content.targetSalesInclVat);
     const target = content.targetSalesExVat != null ? Number(content.targetSalesExVat) : targetGross == null ? null : targetGross / 1.13;
@@ -438,18 +477,34 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
     <div className="mm-title-row">
       <div>
         <div className="mm-eyebrow">CIRACLE · MONTHLY EXECUTIVE REVIEW</div>
-        <h2>{tr('月度经营会议', '월간 경영회의')}</h2>
-        <p>{tr('韩国总部 × 中国法人 · 月度经营复盘与决策', '한국 본사 × 중국 법인 · 월간 경영실적 분석 및 의사결정')}</p>
+        <h2>{legacyReportMode ? tr('2026年11月经营业绩报告', '2026년 11월 경영실적 보고') : tr('月度经营会议', '월간 경영회의')}</h2>
+        <p>{legacyReportMode ? tr('临时报告 · 1–10月采用历史手动 Excel，11月沿用当前月度韩国会议数据', '임시보고 · 1~10월은 기존 수동 엑셀, 11월은 현재 월간 한국회의 데이터 사용') : tr('韩国总部 × 中国法人 · 月度经营复盘与决策', '한국 본사 × 중국 법인 · 월간 경영실적 분석 및 의사결정')}</p>
       </div>
       <div className="mm-title-controls">
         <label>{tr('회의 대상 월', '회의 대상 월')}
-          <select value={month} onChange={e => setMonth(e.target.value)}>
+          <select value={month} disabled={legacyReportMode} onChange={e => setMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </label>
-        <span className="mm-confirmed"><i />{tr('月度数据 · 已结账', '월 실적 · 확정')}</span>
+        <span className="mm-confirmed"><i />{legacyReportMode ? tr('临时报告 · 历史数据独立', '임시보고 · 과거자료 별도 적용') : tr('月度数据 · 已结账', '월 실적 · 확정')}</span>
       </div>
     </div>
+    {legacyReportMode ? <section className="mm-panel mm-company-summary">
+      <div className="mm-panel-head">
+        <div><h3>{tr('公司经营总览', '회사 경영 종합')}</h3><p>{tr('2026年1–11月累计 · 1–10月历史手动数据 + 11月当前月度会议数据', '2026년 1~11월 누계 · 1~10월 기존 수동자료 + 11월 현재 월간회의 자료')}</p></div>
+        <span className="mm-summary-status">{tr('临时报告', '임시보고')}</span>
+      </div>
+      <div className="mm-company-summary-grid">
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业收入', '누적 매출액')}</small><strong>{MONEY(ytdActual)}</strong><span>{tr('1–10月手动 Excel + 11月当前月报', '1~10월 수동 엑셀 + 11월 현재 월간회의')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计营业成本', '누적 매출원가')}</small><strong>{MONEY(ytdCogs)}</strong><span>{tr('历史 Excel 原值 + 11月当前月报', '과거 엑셀 원값 + 11월 현재 월간회의')}</span></div>
+        <div className="mm-company-summary-card mm-summary-primary"><small>{tr('累计毛利润', '누적 매출총이익')}</small><strong>{MONEY(ytdActual-ytdCogs)}</strong><span>{tr('营业收入 − 营业成本', '매출액 − 매출원가')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('毛利率', '매출총이익률')}</small><strong>{ytdActual ? ((ytdActual-ytdCogs)/ytdActual*100).toFixed(1)+'%' : '—'}</strong><span>{tr('毛利润 ÷ 营业收入', '매출총이익 ÷ 매출액')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('营业成本率', '매출원가율')}</small><strong>{ytdActual ? (ytdCogs/ytdActual*100).toFixed(1)+'%' : '—'}</strong><span>{tr('营业成本 ÷ 营业收入', '매출원가 ÷ 매출액')}</span></div>
+        <div className="mm-company-summary-card"><small>{tr('累计经营费用', '누적 경영비용')}</small><strong>{MONEY(ytdExpenses)}</strong><span>{tr('历史 Excel 费用合计（不含产品成本）+ 11月当前月报', '과거 엑셀 비용 합계(제품원가 제외) + 11월 현재 월간회의')}</span></div>
+        <div className="mm-company-summary-card mm-summary-result"><small>{tr('累计经营结余 · 参考', '누적 영업손익 · 참고')}</small><strong>{MONEY(ytdActual-ytdCogs-ytdExpenses)}</strong><span>{tr('营业收入 − 营业成本 − 经营费用', '매출액 − 매출원가 − 경영비용')}</span></div>
+      </div>
+      <p className="mm-company-summary-note">{tr('本页面为临时报告。1–10月按历史手动 Excel 原值录入；11月沿用当前月度韩国会议数据。历史资料未拆分销售费用、管理费用及财务费用，因此不虚构其分类。', '본 화면은 임시보고용입니다. 1~10월은 과거 수동 엑셀 원본 금액을 적용하고, 11월은 현재 월간 한국회의 데이터를 사용합니다. 과거 자료에서 판매비·관리비·금융비용을 구분하지 않아 임의 분류하지 않았습니다.')}</p>
+    </section> : <>
     <section className="mm-panel mm-company-summary">
       <div className="mm-panel-head">
         <div>
@@ -471,6 +526,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       </div>
       <p className="mm-company-summary-note">{tr('费用为已核对的11个月数据；销售收入及产品成本的原始记录仍需完成最终复核。本区为管理层累计摘要，不改变下方月度分析及原有计算逻辑。', '비용은 확인된 11개월 누계이며, 매출과 제품원가의 원본 기록은 최종 대조가 필요합니다. 이 영역은 경영진용 누계 요약으로, 아래 월별 분석과 기존 계산 로직은 변경하지 않습니다.')}</p>
     </section>
+    </> }
     {error && <div className="error">{error}</div>}
     {message && <div className="success">{message}</div>}
     
@@ -526,7 +582,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <Kpi label={tr('平台营销及服务费用 · 不含税', '플랫폼 마케팅·서비스 비용 · 부가세 제외')} value={adTotalExVat === null ? '—' : MONEY(adTotalExVat)} hint={tr('平台费用明细合计', '플랫폼 비용 상세 합계')} change={changeRate(adTotalExVat, priorAd)} />
         <Kpi label={tr('平台费用率', '플랫폼 비용률')} value={adRatio === null ? '—' : adRatio.toFixed(1) + '%'} hint={tr('平台费用 ÷ 公司销售收入', '플랫폼 비용 ÷ 회사 매출')} />
       </div>
-      <div className="mm-footnote">{tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
+      <div className="mm-footnote">{legacyReportMode ? tr('临时报告口径：1–10月金额直接采用历史 Excel 原值，不进行税额换算；11月数据沿用当前月度韩国会议画面。', '임시보고 기준: 1~10월은 과거 엑셀 원본 금액을 그대로 적용하고 세금 환산하지 않습니다. 11월은 현재 월간 한국회의 화면 데이터를 사용합니다.') : tr('统计期间：2026年1–11月累计｜销售额、产品成本：不含税｜平台费用：不含税（广告按6%税率折算）。', '집계 기간: 2026년 1–11월 누계｜매출·제품원가: 부가세 제외｜플랫폼 비용: 부가세 제외(광고비 6% 환산).')}</div>
     </Panel>
 
     <Panel title={tr('库存与供应链｜月末盘点', '재고 및 공급망｜월말 재고')} sub={tr('按商品库存余额表期末数量，对照最近三个月销售及赠品出库；成品安全库存按三个月平均出库量计算。', '상품재고 잔액표의 기말 수량을 최근 3개월 판매·증정 출고량과 비교합니다. 완제품 안전재고는 3개월 평균 출고량 기준입니다.')}>
@@ -713,8 +769,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         <table className="mm-table">
           <thead><tr><th>{tr('渠道类别', '채널 구분')}</th><th>{tr('营业收入', '매출액')}</th><th>{tr('收入占比', '매출비중')}</th><th>{tr('上月收入', '전월 매출액')}</th><th>{tr('环比', '전월비')}</th></tr></thead>
           <tbody>
-            <tr><td><b>{tr('线上（含拼多多）', '온라인(핀둬둬 포함)')}</b></td><td>{MONEY(currentOnlineRevenue)}</td><td>{onlineShare === null ? '—' : onlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOnlineRevenue) : '—'}</td><td>{pct(changeRate(currentOnlineRevenue, priorOnlineRevenue))}</td></tr>
-            <tr><td><b>{tr('线下重点渠道', '오프라인 주요 채널')}</b></td><td>{MONEY(currentOfflineRevenue)}</td><td>{offlineShare === null ? '—' : offlineShare.toFixed(1) + '%'}</td><td>{priorRevenue ? MONEY(priorOfflineRevenue) : '—'}</td><td>{pct(changeRate(currentOfflineRevenue, priorOfflineRevenue))}</td></tr>
+            <tr><td><b>{tr('线上（含拼多多）', '온라인(핀둬둬 포함)')}</b></td><td>{MONEY(currentOnlineRevenue)}</td><td>{onlineShare === null ? '—' : onlineShare.toFixed(1) + '%'}</td><td>{legacyReportMode ? '—' : priorRevenue ? MONEY(priorOnlineRevenue) : '—'}</td><td>{legacyReportMode ? '—' : pct(changeRate(currentOnlineRevenue, priorOnlineRevenue))}</td></tr>
+            <tr><td><b>{tr('线下重点渠道', '오프라인 주요 채널')}</b></td><td>{MONEY(currentOfflineRevenue)}</td><td>{offlineShare === null ? '—' : offlineShare.toFixed(1) + '%'}</td><td>{legacyReportMode ? '—' : priorRevenue ? MONEY(priorOfflineRevenue) : '—'}</td><td>{legacyReportMode ? '—' : pct(changeRate(currentOfflineRevenue, priorOfflineRevenue))}</td></tr>
           </tbody>
         </table>
       </div>
