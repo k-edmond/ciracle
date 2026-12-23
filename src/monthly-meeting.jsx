@@ -90,8 +90,8 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
       const legacySales = LEGACY_MONTHS.map(x => ({ sale_date: x.month + '-01', month: x.month, customer: '历史手动汇总', amount: x.actual, qty: 0 }));
       const legacyProfit = LEGACY_MONTHS.map(x => ({ sale_date: x.month + '-01', month: x.month, customer: '历史手动汇总', revenue: x.actual, cost: x.cogs, gross: x.actual - x.cogs, qty: 0 }));
       setOverview({
-        sales: legacyReportMode ? [...legacySales, ...liveSales.filter(x => x.month >= '2026-11')] : liveSales,
-        profit: legacyReportMode ? [...legacyProfit, ...liveProfit.filter(x => x.month >= '2026-11')] : liveProfit,
+        sales: legacyReportMode ? [...legacySales, ...liveSales.filter(x => x.month === '2026-11')] : liveSales,
+        profit: legacyReportMode ? [...legacyProfit, ...liveProfit.filter(x => x.month === '2026-11')] : liveProfit,
         expenses: data.expenses || []
       });
       const livePlatformExpenses = (results[2].data || []).map(x => ({ ...x, amount: Number(x.amount || 0) }));
@@ -100,7 +100,7 @@ export default function MonthlyMeetingReport({ supabase, session, membership, la
         ...(x.fee == null ? [] : [{ month_start: x.month + '-01', platform: x.platform, expense_type: x.platform === '天猫' ? '其他费用' : '平台佣金/手续费', amount: x.fee, amount_basis: 'legacy_raw' }])
       ]);
       setPlatformExpenses(legacyReportMode
-        ? [...legacyPlatformExpenses, ...livePlatformExpenses.filter(x => safeMonth(x.month_start) >= '2026-11')]
+        ? [...legacyPlatformExpenses, ...livePlatformExpenses.filter(x => safeMonth(x.month_start) === '2026-11')]
         : livePlatformExpenses);
       const nextContents = (results[1].data || []).map(x => ({ month_start: x.month_start, content: x.content || {}, updated_at: x.updated_at }));
       setContents(nextContents);
