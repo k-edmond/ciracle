@@ -427,7 +427,7 @@ function UploadPanel({supabase,session,membership}) {
     const {data:files,error:fileError}=await supabase.from('source_files').select('id,file_name,storage_path').in('id',ids);
     if(fileError){setPreviewErr('无法读取原始文件信息：'+fileError.message);return;}
     const byId=new Map((files||[]).map(x=>[x.id,x]));
-    setPending((batches||[]).filter(x=>['tmall','jd','douyin','xhs'].includes(x.source_platform)).map(x=>({...x,...(byId.get(x.source_file_id)||{})})).filter(x=>x.storage_path));
+    setPending((batches||[]).filter(x=>['tmall','jd','douyin','xhs'].includes(x.source_platform)).map(x=>({...((byId.get(x.source_file_id)||{})),...x,file_id:x.source_file_id,file_name:byId.get(x.source_file_id)?.file_name,storage_path:byId.get(x.source_file_id)?.storage_path})).filter(x=>x.storage_path));
   }
   async function loadRecent(){
     const {data,error}=await supabase.from('source_files').select('id,file_name,storage_path,source_platform,reporting_period_start,reporting_period_end,status,uploaded_at,metadata').not('source_platform','is',null).order('uploaded_at',{ascending:false}).limit(8);
