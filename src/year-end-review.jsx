@@ -24,9 +24,10 @@ const SUCCESS = [
   {tag:'市场准备',title:'公司介绍资料与展会准备',desc:'整理公司历史、品牌与产品优势，开始为线下渠道开发和2027年展会建立可重复使用的宣传资料。',state:'持续完善'}
 ];
 const CHALLENGES = [
-  {title:'卸妆油：样品稳定性未达预期',desc:'样品长期放置后出现颜色变化，横放时有渗漏，且防漏胶材质出现溶解问题。后续必须把稳定性、包装兼容性和运输测试放在量产决策之前。'},
-  {title:'2+2组合套装：设计与配套反复调整',desc:'组合结构、花盒尺寸、内托和视觉设计需要多轮确认，说明产品组合开发不能只看外观，还要同步考虑包装工艺、成本、库存和生产可行性。'},
-  {title:'花盒供应商：筛选和打样反复',desc:'不同供应商的颜色、结构、尺寸、裁切和样品质量需要反复修订，供应商选择尚需建立统一的打样验收与交付标准。'}
+  {title:'卸妆油项目未能按计划落地',desc:'原计划采用韩国总部产品，但出口采购成本偏高，转为中国本地开发后，供应商配合与项目推进未达到预期。2027年需重新评估产品定位、成本和开发路径。'},
+  {title:'祛痘组合套装未能突破渠道',desc:'曾通过春浓、图雅等渠道推进KKV组合套装，但最终未能形成有效进展。后续应先确认渠道需求、产品结构与商业条件，再投入包装和备货资源。'},
+  {title:'花盒及供应商管理反复',desc:'花盒、博阳、衣音等供应商合作过程中，打样、质量和交付稳定性反复出现问题。玖虹项目仍需持续验证，供应商评估必须坚持质量优先。'},
+  {title:'产品备案与标签合规效率不足',desc:'对产品标准和标签法规理解不够充分，导致文案多次修改并产生额外备案费用。2027年由管理层与产品负责人从开发阶段共同确认最终文案，减少重复成本。'}
 ];
 
 function Metric({label,value,sub,accent}) {
@@ -50,21 +51,27 @@ export default function YearEndReview({supabase,lang='zh'}) {
   const [platformSales,setPlatformSales]=useState([]);
   const [platformExpenses,setPlatformExpenses]=useState([]);
   const [platformLoadError,setPlatformLoadError]=useState('');
+  const [inventoryRows,setInventoryRows]=useState([]);
+  const [inventoryAsOfDate,setInventoryAsOfDate]=useState('');
+  const [inventoryLoadError,setInventoryLoadError]=useState('');
   const [selectedCustomer,setSelectedCustomer]=useState('');
   const [rankingMode,setRankingMode]=useState('amount');
   useEffect(()=>{
     let alive=true;
     async function load(){
       setLoading(true);setError('');
-      const [overviewResult,platformSalesResult,platformExpenseResult]=await Promise.all([
+      const [overviewResult,platformSalesResult,platformExpenseResult,inventoryResult]=await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_weekly_meeting_sales_data'),
-        supabase.rpc('get_platform_expense_items')
+        supabase.rpc('get_platform_expense_items'),
+        supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date','2026-11-30').order('as_of_date',{ascending:false}).limit(1000)
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
       if(platformSalesResult.error||platformExpenseResult.error){setPlatformLoadError([platformSalesResult.error?.message,platformExpenseResult.error?.message].filter(Boolean).join('；'));}
       else {setPlatformSales(platformSalesResult.data?.sales||[]);setPlatformExpenses(platformExpenseResult.data||[]);}
+      if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
+      else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
       const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
       const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
@@ -109,15 +116,22 @@ export default function YearEndReview({supabase,lang='zh'}) {
     const fees=e.filter(r=>/佣金|手续费|平台服务费|服务费|扣点/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
     return {name,revenue,expense,ads,fees,hasExpense:e.length>0,rate:revenue&&e.length?expense/revenue*100:null};
   });
+  const inventoryMovement=new Map();
+  for(const row of profitRows){const m=String(row.sale_date||'').slice(0,7);if(m<'2026-09'||m>'2026-11')continue;const c=String(row.code||'').trim().toUpperCase();if(c)inventoryMovement.set(c,(inventoryMovement.get(c)||0)+Number(row.qty||0));}
+  const plannedProduction={'C-69':68000,'C-77':40000};
+  const plannedDispatch={'C-901':5000,'C-902':5000,'C-102':3000};
+  const inventoryProducts=inventoryRows.filter(r=>String(r.product_code||'').trim().toUpperCase().startsWith('C-')).map(r=>{const code=String(r.product_code||'').trim().toUpperCase();const threeMonthOutflow=inventoryMovement.get(code)||0;const avgMonthlyOutflow=threeMonthOutflow/3;const currentQty=Number(r.closing_qty||0);const production=plannedProduction[code]||0;const dispatch=plannedDispatch[code]||0;const projectedQty=currentQty+production-dispatch;const safetyStock=threeMonthOutflow;return {...r,code,currentQty,production,dispatch,projectedQty,threeMonthOutflow,avgMonthlyOutflow,safetyStock,safetyGap:Math.max(0,safetyStock-projectedQty),coverageMonths:avgMonthlyOutflow>0?projectedQty/avgMonthlyOutflow:null};}).sort((a,b)=>(a.safetyGap>0?0:1)-(b.safetyGap>0?0:1)||(b.coverageMonths||0)-(a.coverageMonths||0));
+  const inventoryTotalValue=inventoryRows.reduce((n,r)=>n+Number(r.inventory_value||0),0);
+  const finishedGoodsValue=inventoryRows.filter(r=>String(r.product_code||'').trim().toUpperCase().startsWith('C-')).reduce((n,r)=>n+Number(r.inventory_value||0),0);
   const maxRank=Math.max(1,...rankedProducts.map(p=>rankingMode==='qty'?p.qty:p.amount));
   const maxCustomer=Math.max(1,...customers.slice(0,10).map(c=>c.amount));
   const maxPlatform=Math.max(1,...platformSummary.map(p=>p.expense));
   const maxMonth=Math.max(...MONTH_SALES);
   const budget={
     sales:496.4697,cost:188.5567,gross:307.9133,margin:62.0205,
-    admin:113.28,logistics:59.576364,ads:65.677425,platform:26.27097,service:2.4,
-    exhibition:3.5,travel:3.6,testing:3.6,finance:2.4,expenses:280.304759,profit:27.608541,
-    ownSpend:94.348395,benchmark:74.470455,gap:19.87794,onlineSales:262.7097
+    admin:113.28,logistics:59.576364,ads:45.799485,platform:26.27097,service:2.4,
+    exhibition:3.5,travel:3.6,testing:3.6,finance:2.4,expenses:260.426819,profit:47.486481,
+    ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:262.7097
   };
   const fmtWan=v=>'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+'万';
   return <div className="year-end-review">
@@ -182,16 +196,17 @@ export default function YearEndReview({supabase,lang='zh'}) {
       <div className="yer-data-foot">{tr('说明：平台费用来自平台费用明细 RPC，按已录入费用项目合计；当前费用类别按原始分类及项目名称识别，未匹配项目仍计入费用总额，不重复分摊。','설명: 플랫폼 비용은 플랫폼 비용 상세 자료의 입력 항목 합계입니다. 비용 데이터가 있는 마지막 월까지 매출과 비용을 동일 기간으로 맞춰 비용률을 계산합니다. 원래 분류와 항목명을 기준으로 광고·수수료를 구분하며, 미분류 항목도 전체 비용에는 포함하되 임의 배분하지 않습니다.')}</div>
     </Section>
 
-    <Section number="02" title={tr('今年值得肯定的成果','올해 잘한 일')} subtitle={tr('不是只列任务，而是说明公司因此留下了什么能力。','업무 목록이 아니라, 그 결과 회사에 어떤 역량이 남았는지를 보여줍니다.')}>
+    <Section number="01-C" title={tr('库存与供应链｜2027年1月备货计划','재고 및 공급망｜2027년 1월 생산 계획')} subtitle={tr('沿用月度韩国会议的2026年11月末库存口径及最近三个月出库安全库存算法，并纳入1月生产与广告置换预计出库。','월간 한국회의의 2026년 11월 말 재고 기준과 최근 3개월 출고 기반 안전재고 계산을 그대로 적용하고, 1월 생산 및 광고 교환 출고 예정량을 반영합니다.')}>
+      {inventoryLoadError?<div className="yer-warning neutral"><b>{tr('库存数据暂不可用','재고 데이터 조회 불가')}</b><p>{inventoryLoadError}</p></div>:!inventoryRows.length?<div className="yer-empty">{tr('未找到2026年11月末库存快照。','2026년 11월 말 재고 스냅샷을 찾지 못했습니다.')}</div>:<>
+        <div className="yer-inventory-summary"><div><small>{tr('库存快照日期','재고 기준일')}</small><strong>{inventoryAsOfDate}</strong></div><div><small>{tr('库存总额','재고 총액')}</small><strong>{money(inventoryTotalValue)}</strong></div><div><small>{tr('成品库存金额','완제품 재고금액')}</small><strong>{money(finishedGoodsValue)}</strong></div></div>
+        <div className="yer-plan-grid"><div className="yer-plan-card"><b>{tr('1月计划生产','1월 생산 계획')}</b><div><span>粉色祛痘修护液 2ml</span><strong>68,000 件</strong></div><div><span>摇摇祛痘精华液 2ml</span><strong>40,000 件</strong></div></div><div className="yer-plan-card"><b>{tr('广告置换预计扣减','광고 교환 출고 예정')}</b><div><span>5+2 组合套装</span><strong>5,000 套</strong></div><div><span>5+5 组合套装</span><strong>5,000 套</strong></div><div><span>痘后修护霜 50g</span><strong>3,000 件</strong></div></div></div>
+        <div className="yer-inventory-table-wrap"><table className="yer-inventory-table"><thead><tr><th>{tr('商品编码','제품 코드')}</th><th>{tr('商品名称','제품명')}</th><th>{tr('当前库存','현재 재고')}</th><th>{tr('1月计划生产','1월 생산')}</th><th>{tr('广告置换预计扣减','광고 교환 출고')}</th><th>{tr('预计期末库存','예상 기말재고')}</th><th>{tr('安全库存（3个月）','안전재고(3개월)')}</th><th>{tr('安全库存差额','안전재고 차이')}</th><th>{tr('库存覆盖月数','재고 커버 개월')}</th></tr></thead><tbody>{inventoryProducts.map(r=><tr key={r.code}><td><b>{r.code}</b></td><td>{r.product_name||'—'}</td><td>{Number(r.currentQty).toLocaleString('zh-CN')}</td><td>{r.production?Number(r.production).toLocaleString('zh-CN'):'—'}</td><td>{r.dispatch?Number(r.dispatch).toLocaleString('zh-CN'):'—'}</td><td><b>{Number(r.projectedQty).toLocaleString('zh-CN')}</b></td><td>{r.safetyStock?Number(r.safetyStock).toLocaleString('zh-CN'):'—'}</td><td className={r.safetyGap>0?'yer-stock-gap':''}>{r.safetyGap?Number(r.safetyGap).toLocaleString('zh-CN'):'—'}</td><td>{r.coverageMonths==null?'—':r.coverageMonths.toFixed(1)+tr('个月','개월')}</td></tr>)}</tbody></table></div>
+        <div className="yer-data-foot">{tr('预计期末库存 = 当前库存 + 1月计划生产 − 广告置换预计扣减；安全库存沿用月度韩国会议算法，即2026年9—11月累计出库量。广告置换数量按对应组合及产品编码单独列示，不拆分分摊至组合内单品。','예상 기말재고 = 현재 재고 + 1월 생산 계획 − 광고 교환 출고 예정량. 안전재고는 월간 한국회의와 동일하게 2026년 9~11월 누적 출고량으로 계산합니다. 광고 교환 수량은 해당 세트·제품 코드에 반영하며 구성품에 임의 배분하지 않습니다.')}</div>
+      </>}
+    </Section>
+
+    <Section number="02" title={tr('今年成果','올해 성과')} subtitle={tr('不是只列任务，而是说明公司因此留下了什么能力。','업무 목록이 아니라, 그 결과 회사에 어떤 역량이 남았는지를 보여줍니다.')}>
       <div className="yer-success-grid">{SUCCESS.map((x,i)=><article className="yer-story" key={x.title}><div className="yer-story-top"><span>{x.tag}</span><em>{x.state}</em></div><h4>{x.title}</h4><p>{x.desc}</p></article>)}</div>
-      <div className="yer-team">
-        <div className="yer-team-head"><span>{tr('团队贡献','팀의 기여')}</span><small>{tr('把解决问题的人和过程讲清楚','문제를 해결한 사람과 과정을 분명히 기록합니다.')}</small></div>
-        <div className="yer-team-grid">
-          <article><b>小雪</b><h4>{tr('供应链与产品跟进','공급망 및 제품 후속관리')}</h4><p>{tr('持续跟进供应商沟通、祛痘贴订单与规格修订、包装样品、原料辅材和库存核对。面对多家供应商与反复修改，能够持续追踪细节并推动问题向前解决。','공급사 소통, 여드름 패치 주문·규격 수정, 패키지 샘플, 원료·부자재와 재고 대조를 꾸준히 챙겼습니다. 여러 업체와 반복 수정이 필요한 상황에서도 세부 사항을 끝까지 확인하며 해결을 추진했습니다.')}</p></article>
-          <article><b>Nancy</b><h4>{tr('金蝶与财务管理基础','金蝶 및 재무관리 기반')}</h4><p>{tr('从基础数据开始逐项检查金蝶资料，持续核对、整理并汇总平台费用数据，让财务数据从零散记录逐步转向可核对、可汇总、可用于经营分析的管理资料。','기초 데이터부터 金蝶 자료를 하나씩 점검하고 플랫폼 비용을 대조·정리했습니다. 흩어진 기록을 확인·집계할 수 있고 경영 분석에 활용할 수 있는 관리 자료로 바꾸는 데 기여했습니다.')}</p></article>
-        </div>
-      </div>
-      <div className="yer-placeholder">{tr('后续补充区：其他员工贡献、客户突破、销售成果、系统上线节点、具体节省的时间或成本。','추가 기록 영역: 다른 직원의 기여, 신규 거래처, 매출 성과, 시스템 가동 시점, 절감한 시간과 비용.')}</div>
     </Section>
 
     <Section number="03" title={tr('今年遇到的困难与复盘','올해의 어려움과 배운 점')} subtitle={tr('问题不回避，但每一次反复都必须沉淀为下一次的标准。','문제를 숨기지 않습니다. 반복된 시행착오는 다음 업무의 기준으로 남겨야 합니다.')}>
@@ -200,35 +215,38 @@ export default function YearEndReview({supabase,lang='zh'}) {
       <div className="yer-placeholder">{tr('后续补充区：其他失败案例、原因、实际损失、纠正措施、是否继续投入。','추가 기록 영역: 기타 실패 사례, 원인, 실제 손실, 시정 조치, 추가 투자 여부.')}</div>
     </Section>
 
-    <Section number="04" title={tr('2027年经营目标','2027년 경영 목표')} subtitle={tr('依据最新上传的《2027经营预算_月度报表》；金额单位：万元人民币，不含增值税。','최신 업로드한 2027经营预算 월간 보고서 기준. 금액 단위: 만 위안, 부가세 제외.')}>
+    <Section number="04" title={tr('2027年业务重点','2027년 사업 중점 과제')} subtitle={tr('把年度目标拆成公司级重点，而不是停留在数字。','연간 목표를 숫자에 그치지 않고 회사 차원의 핵심 과제로 나눕니다.')}>
+      <div className="yer-priorities">
+        <article><span>01</span><b>{tr('维C新品商业化','비타민C 신제품 사업화')}</b><p>{tr('同步评估跨境、一般贸易及OEM路径，明确产品定位、上市节奏、渠道策略与利润模型。','역직구·일반무역·OEM 경로를 함께 검토하고 제품 포지셔닝, 출시 일정, 채널 전략과 수익 모델을 확정합니다.')}</p></article>
+        <article><span>02</span><b>{tr('建立稳定的产品开发与供应商体系','안정적인 제품 개발·공급사 체계 구축')}</b><p>{tr('吸取花盒及包装供应商反复打样的经验，新品开发坚持质量优先，完善供应商筛选、样品验收与交付管理。','패키지 공급사와 반복 샘플링의 교훈을 반영해 품질을 우선하고 공급사 선정·샘플 승인·납기 관리 기준을 세웁니다.')}</p></article>
+        <article><span>03</span><b>{tr('集中资源突破线下渠道','오프라인 채널 집중 공략')}</b><p>{tr('围绕KKV、胖东来、话梅等目标客户，结合直营、代理及经销合作方式，集中资源推动有效进场。','KKV·팡둥라이·화메이 등 목표 거래처를 중심으로 직영·대리상·유통 협력 방식을 활용해 입점을 추진합니다.')}</p></article>
+        <article><span>04</span><b>{tr('严格控制广告及平台运营费用','광고 및 플랫폼 운영비 엄격 관리')}</b><p>{tr('广告投入、平台扣费/服务费、第三方客服三项合计控制在年度销售目标的15%以内，按月跟踪预算执行。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용 합계를 연간 매출 목표의 15% 이내로 관리하고 월별 집행률을 점검합니다.')}</p></article>
+        <article><span>05</span><b>{tr('调整低效线上店铺运营模式','효율이 낮은 온라인 매장 운영 방식 조정')}</b><p>{tr('针对京东、抖音等低效店铺，评估专人运营、优质代理商或类似花町的委托运营模式。','징둥·더우인 등 실적이 낮은 매장은 전담 인력, 우수 대리상 또는 화딩과 같은 위탁 운영 방식을 검토합니다.')}</p></article>
+        <article><span>06</span><b>{tr('通过展会开发优质代理商','전시회를 통한 우수 대리상 발굴')}</b><p>{tr('以有效代理商线索、客户洽谈和后续订单为核心指标，建立展前准备、现场跟进与展后转化机制。','유효 대리상 리드, 상담 및 후속 주문을 핵심 지표로 삼고 전시 전 준비·현장 대응·전시 후 전환 체계를 구축합니다.')}</p></article>
+      </div>
+    </Section>
+
+    <Section number="05" title={tr('2027年度经营目标与利润计划','2027년 연간 경영목표 및 손익계획')} subtitle={tr('依据最新上传的《2027经营预算_月度报表》；金额单位：万元人民币，不含增值税。','최신 업로드한 2027经营预算 월간 보고서 기준. 금액 단위: 만 위안, 부가세 제외.')}>
       <div className="yer-budget-hero">
         <div><small>{tr('年度销售目标','연간 매출 목표')}</small><strong>{fmtWan(budget.sales)}</strong><span>{tr('以客户与渠道目标汇总','거래처·채널 목표 합계')}</span></div>
         <div><small>{tr('预算毛利','예산 매출총이익')}</small><strong>{fmtWan(budget.gross)}</strong><span>{tr('综合毛利率 62.0%','가중 평균 매출총이익률 62.0%')}</span></div>
-        <div><small>{tr('预算税前利润','예산 세전이익')}</small><strong>{fmtWan(budget.profit)}</strong><span>{tr('税前利润率 5.56%','세전이익률 5.56%')}</span></div>
+        <div><small>{tr('预算税前利润','예산 세전이익')}</small><strong>{fmtWan(budget.profit)}</strong><span>{tr('税前利润率 9.56%','법인세차감전순이익률 9.56%')}</span></div>
       </div>
       <div className="yer-budget-grid">
         <div className="yer-budget-panel"><h4>{tr('客户及渠道目标','거래처·채널 목표')}</h4>{CHANNELS.map(([name,value,desc])=><div className="yer-channel" key={name}><div><b>{name}</b><small>{desc}</small></div><strong>{fmtWan(value)}</strong><div className="yer-track"><i style={{width:(value/150*100)+'%'}}/></div></div>)}</div>
         <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('1—4月预算税前利润为负，5月起转正；11月为全年销售高峰。必须提前安排上半年现金流、新品上市、备货、营销与渠道活动。','1~4월 예산 세전손익은 적자이고 5월부터 흑자 전환하며, 11월이 연간 매출 최고점입니다. 상반기 현금흐름과 신제품 출시·재고·마케팅·채널 행사를 미리 준비해야 합니다.')}</p></div>
       </div>
       <div className="yer-budget-costs">
-        <div><span>{tr('管理费用','관리비용')}</span><b>{fmtWan(budget.admin)}</b></div>
+        <div><span>{tr('管理费用','관리비')}</span><b>{fmtWan(budget.admin)}</b></div>
         <div><span>{tr('物流仓储','물류·창고')}</span><b>{fmtWan(budget.logistics)}</b></div>
         <div><span>{tr('线上广告投入','온라인 광고비')}</span><b>{fmtWan(budget.ads)}</b></div>
-        <div><span>{tr('平台扣费/服务费','플랫폼 공제·서비스비')}</span><b>{fmtWan(budget.platform)}</b></div>
+        <div><span>{tr('平台扣费/服务费','플랫폼 수수료·서비스비')}</span><b>{fmtWan(budget.platform)}</b></div>
+        <div><span>{tr('第三方客服','제3자 고객서비스')}</span><b>{fmtWan(budget.service)}</b></div>
         <div><span>{tr('展会费用','전시회 비용')}</span><b>{fmtWan(budget.exhibition)}</b></div>
         <div><span>{tr('差旅 / 检测 / 财务','출장·검사·재무')}</span><b>{fmtWan(budget.travel+budget.testing+budget.finance)}</b></div>
       </div>
-      <div className="yer-warning"><b>{tr('需要管理层确认的预算重点','경영진 확인이 필요한 예산 핵심')}</b><p>{tr('广告+平台费+第三方客服预算为94.35万元，占总销售额19.0%；按15%基准测算为74.47万元，超出19.88万元（高出26.7%）。建议明确这部分超额投入对应的新增销售目标、投产回收周期和月度止损条件。','광고+플랫폼 비용+제3자 고객서비스 예산은 94.35만 위안으로 총매출의 19.0%입니다. 15% 기준은 74.47만 위안이며 19.88만 위안(26.7%) 초과합니다. 초과 투자분에 대응하는 신규 매출 목표, 투자 회수 기간, 월별 손실 제한 기준을 정해야 합니다.')}</p></div>
+      <div className="yer-warning neutral"><b>{tr('线上运营费用控制线','온라인 운영비 통제 기준')}</b><p>{tr('广告投入、平台扣费/服务费及第三方客服三项合计预算74.47万元，占年度销售目标15.0%。其中广告投入45.80万元、平台扣费/服务费26.27万元、第三方客服2.40万元；三项分列管理，合计不得突破年度上限。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용 합계는 74.47만 위안으로 연간 매출 목표의 15.0%입니다. 광고비 45.80만, 플랫폼 수수료 26.27만, 제3자 고객서비스 2.40만 위안으로 각각 구분 관리하되 총액 상한을 초과하지 않습니다. 이 기준의 예상 법인세차감전순이익은 약 47.49만 위안, 이익률은 9.56%입니다.')}</p></div>
       <div className="yer-warning neutral"><b>{tr('目标确认状态','목표 승인 상태')}</b><p>{tr('本页面采用最新预算表的496.47万元目标。Notion较早记录中的250万元为当时讨论值，最终以管理层批准版本为准。','이 화면은 최신 예산표의 496.47만 위안 목표를 반영했습니다. Notion의 이전 기록에 나온 250만 위안은 당시 논의 수치이며, 최종 목표는 경영진 승인본으로 확정해야 합니다.')}</p></div>
-    </Section>
-
-    <Section number="05" title={tr('2027年必须打赢的几场仗','2027년에 반드시 해내야 할 과제')} subtitle={tr('把年度目标拆成公司级重点，而不是停留在数字。','연간 목표를 숫자에 그치지 않고 회사 차원의 핵심 과제로 나눕니다.')}>
-      <div className="yer-priorities">
-        <article><span>01</span><b>{tr('把维C新品做成真实销售','비타민C 신제품을 실제 매출로 연결')}</b><p>{tr('150万元预算目标，需要明确产品定位、上市节奏、渠道、内容和负责人。','150만 위안 목표에 맞춰 제품 포지셔닝, 출시 일정, 채널, 콘텐츠와 담당자를 확정합니다.')}</p></article>
-        <article><span>02</span><b>{tr('建立稳定的产品开发与供应商体系','안정적인 제품 개발·공급사 체계 구축')}</b><p>{tr('祛痘贴、卸妆油、2+2组合及包装开发均要有样品验收、成本和交期标准。','여드름 패치, 클렌징 오일, 2+2 세트와 패키지 개발에 샘플 승인·원가·납기 기준을 적용합니다.')}</p></article>
-        <article><span>03</span><b>{tr('拓展线下渠道，做实KKV等新增客户','KKV 등 신규 고객과 오프라인 채널 확대')}</b><p>{tr('展会以获得有效客户和后续订单为目标，不能只以参展和曝光作为成果。','전시회는 참가와 노출이 아니라 유효 거래처 확보와 후속 주문을 성과로 봅니다.')}</p></article>
-        <article><span>04</span><b>{tr('用数据管理利润，而不只管理销售额','매출액뿐 아니라 이익을 데이터로 관리')}</b><p>{tr('金蝶、库存、平台费用、广告投入形成月度闭环，及时发现费用率和现金流偏差。','金蝶, 재고, 플랫폼 비용, 광고 투입을 월별로 연결해 비용률과 현금흐름의 차이를 조기에 확인합니다.')}</p></article>
-      </div>
     </Section>
 
     <div className="yer-closing"><div>{tr('2027，不是一个人的目标，而是整个团队共同完成的经营结果。','2027년의 목표는 한 사람의 목표가 아니라, 팀 전체가 함께 만들어야 할 경영 성과입니다.')}</div><p>{tr('每个人的细致工作，最终都会成为公司的竞争力。','각자의 꼼꼼한 업무가 모여 회사의 경쟁력이 됩니다.')}</p></div>
