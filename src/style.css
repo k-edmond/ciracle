@@ -411,3 +411,23 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .yer-customer-row:focus-visible,.yer-toggle button:focus-visible{outline:2px solid #a51f31;outline-offset:2px}
 @media(max-width:1000px){.yer-analysis-grid{grid-template-columns:1fr}.yer-platform-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.yer-platform-grid{grid-template-columns:1fr 1fr}.yer-analysis-panel,.yer-platform-chart{padding:11px}.yer-platform-top span{font-size:13px}.yer-rank-label b{max-width:65%}.yer-platform-chart svg{min-width:520px}.yer-platform-chart{overflow-x:auto}}
+
+/* Year-end review inventory and supply plan */
+.yer-inventory-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.yer-inventory-summary>div{padding:13px;border:1px solid #e9ebef;border-radius:9px;background:#fafbfc}
+.yer-inventory-summary small,.yer-inventory-summary strong{display:block}
+.yer-inventory-summary small{font-size:9px;color:#858d98}
+.yer-inventory-summary strong{margin-top:7px;font-size:16px;color:#303947;font-variant-numeric:tabular-nums}
+.yer-plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.yer-plan-card{padding:14px;border:1px solid #e9ebef;border-radius:9px;background:#fff}
+.yer-plan-card>b{display:block;margin-bottom:9px;font-size:11px;color:#343b46}
+.yer-plan-card>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #f0f1f3;font-size:10px;color:#6d7683}
+.yer-plan-card strong{white-space:nowrap;color:#343b46;font-variant-numeric:tabular-nums}
+.yer-inventory-table-wrap{width:100%;overflow-x:auto;border:1px solid #e9ebef;border-radius:9px}
+.yer-inventory-table{width:100%;min-width:950px;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}
+.yer-inventory-table th{padding:10px 9px;background:#f7f8fa;text-align:right;color:#6e7784;font-weight:700;white-space:nowrap}
+.yer-inventory-table th:nth-child(1),.yer-inventory-table th:nth-child(2),.yer-inventory-table td:nth-child(1),.yer-inventory-table td:nth-child(2){text-align:left}
+.yer-inventory-table td{padding:9px;border-top:1px solid #edf0f3;text-align:right;color:#485260;white-space:nowrap}
+.yer-inventory-table td b{color:#303947}
+.yer-inventory-table .yer-stock-gap{color:#a3263a;font-weight:800}
+@media(max-width:650px){.yer-inventory-summary{grid-template-columns:1fr 1fr}.yer-plan-grid{grid-template-columns:1fr}.yer-inventory-summary strong{font-size:14px}}
