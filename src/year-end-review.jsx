@@ -41,7 +41,7 @@ function Section({number,title,subtitle,children}) {
   </section>;
 }
 
-export default function YearEndReview({supabase,lang='zh'}) {
+export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const ko=lang==='ko';
   const tr=(zh,kr)=>ko?kr:zh;
   const [actual,setActual]=useState(null);
@@ -59,33 +59,37 @@ export default function YearEndReview({supabase,lang='zh'}) {
     let alive=true;
     async function load(){
       setLoading(true);setError('');
-      const [overviewResult,platformSalesResult,platformExpenseResult,inventoryResult]=await Promise.all([
+      const [overviewResult,platformExpenseResult,inventoryResult]=await Promise.all([
         supabase.rpc('get_management_overview_data'),
-        supabase.rpc('get_weekly_meeting_sales_data'),
-        supabase.rpc('get_platform_expense_items'),
+        supabase.rpc('get_management_platform_expenses'),
         supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date','2026-11-30').order('as_of_date',{ascending:false}).limit(1000)
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
-      if(platformSalesResult.error||platformExpenseResult.error){setPlatformLoadError([platformSalesResult.error?.message,platformExpenseResult.error?.message].filter(Boolean).join('；'));}
-      else {setPlatformSales(platformSalesResult.data?.sales||[]);setPlatformExpenses(platformExpenseResult.data||[]);}
+      if(platformExpenseResult.error){setPlatformLoadError(platformExpenseResult.error.message||'平台费用读取失败');setPlatformExpenses([]);}
+      else {setPlatformExpenses((platformExpenseResult.data||[]).map(x=>({...x,amount:Number(x.amount||0)})));}
+      setPlatformSales((data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11'));
       if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
       else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
-      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
-      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-'));
-      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
+      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
+      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
+      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.month_start||'').slice(0,7)<='2026-11'&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
       const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
-      const revenue=sum(sales,'amount'),qty=sum(sales,'qty'),cost=sum(profit,'cost');
-      const gross=sum(profit,'gross')||sum(profit,'revenue')-cost;
       const cats=['sales_expense_total','admin_expense_total','finance_cost_total'];
-      const months=[...new Set(expenses.map(x=>String(x.month_start).slice(0,7)))].filter(m=>cats.every(c=>expenses.filter(x=>String(x.month_start).slice(0,7)===m&&x.category===c).length===1));
+      const months=[...new Set(expenses.map(x=>String(x.month_start).slice(0,7)))].filter(m=>cats.every(category=>expenses.filter(x=>String(x.month_start).slice(0,7)===m&&x.category===category).length===1));
       const complete=expenses.filter(x=>months.includes(String(x.month_start).slice(0,7))&&cats.includes(x.category));
-      const expenseTotal=sum(complete,'amount');
       const completeSales=sales.filter(x=>months.includes(String(x.sale_date||'').slice(0,7)));
       const completeProfit=profit.filter(x=>months.includes(String(x.sale_date||'').slice(0,7)));
-      const coveredRevenue=sum(completeSales,'amount'),coveredCost=sum(completeProfit,'cost');
-      setActual({revenue,qty,cost,gross,margin:revenue?gross/revenue*100:null,expenseTotal,expenseMonths:months.length,operatingProfit:months.length?coveredRevenue-coveredCost-expenseTotal:null,salesMonths:new Set(sales.map(x=>String(x.sale_date).slice(0,7))).size,sales,profit});
+      const revenue=sum(completeSales,'amount'),qty=sum(completeSales,'qty'),cost=sum(completeProfit,'cost');
+      const gross=sum(completeProfit,'gross')||sum(completeProfit,'revenue')-cost;
+      const expenseByCategory={
+        sales:sum(complete.filter(x=>x.category==='sales_expense_total'),'amount'),
+        admin:sum(complete.filter(x=>x.category==='admin_expense_total'),'amount'),
+        finance:sum(complete.filter(x=>x.category==='finance_cost_total'),'amount')
+      };
+      const expenseTotal=expenseByCategory.sales+expenseByCategory.admin+expenseByCategory.finance;
+      setActual({revenue,qty,cost,gross,margin:revenue?gross/revenue*100:null,expenseTotal,expenseByCategory,expenseMonths:months.length,operatingProfit:revenue-cost-expenseTotal,salesMonths:new Set(sales.map(x=>String(x.sale_date).slice(0,7))).size,sales,profit});
       setLoading(false);
     }
     load();
@@ -104,22 +108,26 @@ export default function YearEndReview({supabase,lang='zh'}) {
   const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
   const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
   const platformNames=['天猫','京东','抖音','小红书'];
-  const expenseMonths=[...new Set(platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')).map(r=>String(r.month_start).slice(0,7)))].sort();
+  const expenseMonths=[...new Set(platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&r.amount_basis==='ex_vat').map(r=>String(r.month_start).slice(0,7)))].sort();
   const latestExpenseMonth=expenseMonths[expenseMonths.length-1]||'';
+  const platformExpenseDetailRows=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&String(r.month_start||'').slice(0,7)<='2026-11'&&r.amount_basis==='ex_vat').sort((a,b)=>String(a.month_start).localeCompare(String(b.month_start))||String(a.platform).localeCompare(String(b.platform))||String(a.expense_type).localeCompare(String(b.expense_type)));
   const platformSummary=platformNames.map(name=>{
-    const s=platformSales.filter(r=>String(r.channel||'')===name&&String(r.sale_date||'').startsWith('2026-')&&(!latestExpenseMonth||String(r.sale_date||'').slice(0,7)<=latestExpenseMonth));
-    const e=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&(!latestExpenseMonth||String(r.month_start||'').slice(0,7)<=latestExpenseMonth)&&r.platform===name);
-    const revenue=s.reduce((n,r)=>n+Number(r.amount||0),0);
+    const s=platformSales.filter(r=>String(r.customer||'').includes(name)&&(!latestExpenseMonth||String(r.sale_date||'').slice(0,7)<=latestExpenseMonth));
+    const e=platformExpenses.filter(r=>String(r.month_start||'').startsWith('2026-')&&r.amount_basis==='ex_vat'&&(!latestExpenseMonth||String(r.month_start||'').slice(0,7)<=latestExpenseMonth)&&r.platform===name);
+    const revenue=s.reduce((n,r)=>n+Number(r.revenue||0),0);
     const expense=e.reduce((n,r)=>n+Number(r.amount||0),0);
-    const ads=e.filter(r=>/广告|推广|投放|聚光|直通车/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
-    const fees=e.filter(r=>/佣金|手续费|平台服务费|服务费|扣点/.test(String(r.expense_type||'')+' '+String(r.item_name||''))).reduce((n,r)=>n+Number(r.amount||0),0);
+    const ads=e.filter(r=>r.expense_type==='广告投放').reduce((n,r)=>n+Number(r.amount||0),0);
+    const fees=e.filter(r=>['平台佣金/手续费','平台服务费'].includes(r.expense_type)).reduce((n,r)=>n+Number(r.amount||0),0);
     return {name,revenue,expense,ads,fees,hasExpense:e.length>0,rate:revenue&&e.length?expense/revenue*100:null};
   });
   const inventoryMovement=new Map();
   for(const row of profitRows){const m=String(row.sale_date||'').slice(0,7);if(m<'2026-09'||m>'2026-11')continue;const c=String(row.code||'').trim().toUpperCase();if(c)inventoryMovement.set(c,(inventoryMovement.get(c)||0)+Number(row.qty||0));}
   const plannedProduction={'C-69':68000,'C-77':40000};
   const plannedDispatch={'C-901':5000,'C-902':5000,'C-102':3000};
-  const inventoryProducts=inventoryRows.filter(r=>String(r.product_code||'').trim().toUpperCase().startsWith('C-')).map(r=>{const code=String(r.product_code||'').trim().toUpperCase();const threeMonthOutflow=inventoryMovement.get(code)||0;const avgMonthlyOutflow=threeMonthOutflow/3;const currentQty=Number(r.closing_qty||0);const production=plannedProduction[code]||0;const dispatch=plannedDispatch[code]||0;const projectedQty=currentQty+production-dispatch;const safetyStock=threeMonthOutflow;return {...r,code,currentQty,production,dispatch,projectedQty,threeMonthOutflow,avgMonthlyOutflow,safetyStock,safetyGap:Math.max(0,safetyStock-projectedQty),coverageMonths:avgMonthlyOutflow>0?projectedQty/avgMonthlyOutflow:null};}).sort((a,b)=>(a.safetyGap>0?0:1)-(b.safetyGap>0?0:1)||(b.coverageMonths||0)-(a.coverageMonths||0));
+  const inventoryAdjustment={'C-64':3000,'C-13-1':-15000,'C-06':1000};
+  const inventoryByCode=new Map(inventoryRows.filter(r=>String(r.product_code||'').trim().toUpperCase().startsWith('C-')).map(r=>[String(r.product_code||'').trim().toUpperCase(),r]));
+  [...new Set([...Object.keys(plannedProduction),...Object.keys(plannedDispatch),...Object.keys(inventoryAdjustment)])].forEach(code=>{if(!inventoryByCode.has(code))inventoryByCode.set(code,{product_code:code,product_name:code,closing_qty:0,inventory_value:0});});
+  const inventoryProducts=[...inventoryByCode.values()].map(r=>{const code=String(r.product_code||'').trim().toUpperCase();const threeMonthOutflow=inventoryMovement.get(code)||0;const avgMonthlyOutflow=threeMonthOutflow/3;const currentQty=Number(r.closing_qty||0);const production=plannedProduction[code]||0;const dispatch=plannedDispatch[code]||0;const adjustment=inventoryAdjustment[code]||0;const projectedQty=currentQty+production+adjustment-dispatch;const safetyStock=threeMonthOutflow;const spec=typeof productSpecFor==='function'?productSpecFor(code,'—'):'—';return {...r,code,spec,currentQty,production,dispatch,adjustment,projectedQty,threeMonthOutflow,avgMonthlyOutflow,safetyStock,safetyGap:Math.max(0,safetyStock-projectedQty),coverageMonths:avgMonthlyOutflow>0?projectedQty/avgMonthlyOutflow:null};}).sort((a,b)=>(a.safetyGap>0?0:1)-(b.safetyGap>0?0:1)||(b.coverageMonths||0)-(a.coverageMonths||0));
   const inventoryTotalValue=inventoryRows.reduce((n,r)=>n+Number(r.inventory_value||0),0);
   const finishedGoodsValue=inventoryRows.filter(r=>String(r.product_code||'').trim().toUpperCase().startsWith('C-')).reduce((n,r)=>n+Number(r.inventory_value||0),0);
   const maxRank=Math.max(1,...rankedProducts.map(p=>rankingMode==='qty'?p.qty:p.amount));
@@ -132,6 +140,14 @@ export default function YearEndReview({supabase,lang='zh'}) {
     exhibition:3.5,travel:3.6,testing:3.6,finance:2.4,expenses:260.426819,profit:47.486481,
     ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:262.7097
   };
+  const annualForecast=actual?{
+    decemberRevenue:200000,decemberCost:70000,decemberPeriodExpenses:180000,
+    revenue:actual.revenue+200000,cost:actual.cost+70000,
+    gross:actual.revenue+200000-(actual.cost+70000),
+    selling:actual.expenseByCategory.sales,admin:actual.expenseByCategory.admin,finance:actual.expenseByCategory.finance,
+    periodExpenses:actual.expenseTotal+180000,
+    profitBeforeTax:actual.revenue+200000-(actual.cost+70000)-actual.expenseTotal-180000
+  }:null;
   const fmtWan=v=>'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+'万';
   return <div className="year-end-review">
     <div className="yer-hero">
@@ -145,16 +161,30 @@ export default function YearEndReview({supabase,lang='zh'}) {
 
     <Section number="01" title={tr('2026年经营回顾','2026년 경영 현황')} subtitle={tr('先看经营结果，再看结果背后的管理改善。','실적뿐 아니라 그 실적을 뒷받침한 관리 개선도 함께 봅니다.')}>
       {loading?<div className="yer-loading">{tr('正在读取金蝶年度数据…','金蝶 연간 데이터를 불러오는 중…')}</div>:error?<div className="error">{error}</div>:<div className="yer-metrics">
-        <Metric label={tr('2026累计销售额','2026년 누적 매출')} value={fmtWan(moneyWan(actual?.revenue))} sub={tr('金蝶销售利润表 · 已导入期间','金蝶 판매이윤표 · 업로드된 기간')} accent/>
-        <Metric label={tr('销售数量','판매 수량')} value={Number(actual?.qty||0).toLocaleString('zh-CN')} sub={tr('按已导入销售明细汇总','업로드된 판매 상세 합계')}/>
-        <Metric label={tr('产品成本','제품 원가')} value={fmtWan(moneyWan(actual?.cost))} sub={tr('按金蝶销售利润表汇总','金蝶 판매이윤표 기준')}/>
-        <Metric label={tr('毛利率','매출총이익률')} value={actual?.margin==null?'—':actual.margin.toFixed(1)+'%'} sub={tr('销售收入与产品成本覆盖期间','매출·원가 데이터가 확인된 기간')}/>
+        <Metric label={tr('全年预计营业收入','연간 예상 매출')} value={fmtWan(moneyWan(annualForecast?.revenue))} sub={tr('1—11月实际 + 12月预计20万元','1~11월 실적 + 12월 예상 20만 위안')} accent/>
+        <Metric label={tr('全年预计营业成本','연간 예상 매출원가')} value={fmtWan(moneyWan(annualForecast?.cost))} sub={tr('1—11月实际 + 12月预计7万元','1~11월 실적 + 12월 예상 7만 위안')}/>
+        <Metric label={tr('全年预计期间费用','연간 예상 기간비용')} value={fmtWan(moneyWan(annualForecast?.periodExpenses))} sub={tr('1—11月已核对 + 12月预计18万元','1~11월 확인분 + 12월 예상 18만 위안')}/>
+        <Metric label={tr('全年预计税前利润','연간 예상 세전이익')} value={fmtWan(moneyWan(annualForecast?.profitBeforeTax))} sub={tr('营业收入 − 营业成本 − 期间费用','매출 − 매출원가 − 기간비용')} accent/>
       </div>}
-      <div className="yer-note">{tr('注：此处实际数随金蝶已导入数据动态更新。费用及经营结余仅按销售费用、管理费用、财务费用三项均已核对的月份计算，不以不完整月份推算全年。','참고: 실적은 金蝶 업로드 데이터에 따라 갱신됩니다. 비용과 경영 잔액은 판매비용·관리비용·재무비용이 모두 확인된 월만 계산하며, 미완성 월을 임의로 연간 추정하지 않습니다.')}</div>
+      {!loading&&!error&&annualForecast&&<div className="yer-pnl-wrap">
+        <div className="yer-pnl-heading"><b>📊 {tr('2026年度预计损益表','2026년 연간 예상 손익계산서')}</b><span>{tr('人民币 · 不含增值税 · 单位：万元','위안화 · 부가세 제외 · 단위: 만 위안')}</span></div>
+        <table className="yer-pnl-table"><thead><tr><th>{tr('损益项目','손익 항목')}</th><th>{tr('1—11月实际','1~11월 실적')}</th><th>{tr('12月预计','12월 예상')}</th><th>{tr('全年预计','연간 예상')}</th></tr></thead><tbody>
+          <tr className="major"><td>{tr('营业收入','매출액')}</td><td>{fmtWan(moneyWan(actual.revenue))}</td><td>{fmtWan(20)}</td><td>{fmtWan(moneyWan(annualForecast.revenue))}</td></tr>
+          <tr><td>{tr('营业成本','매출원가')}</td><td>{fmtWan(moneyWan(actual.cost))}</td><td>{fmtWan(7)}</td><td>{fmtWan(moneyWan(annualForecast.cost))}</td></tr>
+          <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(moneyWan(actual.gross))}</td><td>{fmtWan(13)}</td><td>{fmtWan(moneyWan(annualForecast.gross))}</td></tr>
+          <tr><td>{tr('销售费用','판매비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.sales))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.selling))}</td></tr>
+          <tr><td>{tr('管理费用','관리비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.admin))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.admin))}</td></tr>
+          <tr><td>{tr('财务费用','재무비용')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.finance))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.finance))}</td></tr>
+          <tr><td>{tr('12月期间费用预计（销售/管理/财务）','12월 기간비용 예상(판매/관리/재무)')}</td><td>—</td><td>{fmtWan(18)}</td><td>{fmtWan(18)}</td></tr>
+          <tr className="total"><td>{tr('期间费用合计','기간비용 합계')}</td><td>{fmtWan(moneyWan(actual.expenseTotal))}</td><td>{fmtWan(18)}</td><td>{fmtWan(moneyWan(annualForecast.periodExpenses))}</td></tr>
+          <tr className="result"><td>{tr('税前利润','세전이익')}</td><td>{fmtWan(moneyWan(actual.operatingProfit))}</td><td>{fmtWan(-5)}</td><td>{fmtWan(moneyWan(annualForecast.profitBeforeTax))}</td></tr>
+        </tbody></table>
+      </div>}
+      <div className="yer-note">{tr('统计口径：复用月度韩国会议的金蝶销售利润表及费用核对规则；仅纳入销售费用、管理费用、财务费用三项均已核对的月份。12月不采用未最终确认的导入值，按管理层预计：销售收入20万元、营业成本7万元、销售/管理/财务费用合计18万元，预计当月亏损5万元。','집계 기준: 월간 한국회의의 金蝶 판매이윤표와 비용 대조 로직을 그대로 적용합니다. 판매비·관리비·재무비 3개 항목이 모두 확인된 월만 반영합니다. 12월은 확정 전 업로드 수치를 사용하지 않고 매출 20만 위안, 매출원가 7만 위안, 판매·관리·재무비 합계 18만 위안으로 예상해 당월 5만 위안 손실로 계산합니다.')}</div>
       {!loading&&!error&&<div className="yer-actual-foot">
         <span>{tr('销售数据覆盖','매출 데이터 기간')}：{actual?.salesMonths||0}{tr('个月','개월')}</span>
         <span>{tr('费用完整核对','비용 완전 대조')}：{actual?.expenseMonths||0}{tr('个月','개월')}</span>
-        <span>{tr('经营结余（参考）','경영 잔액(참고)')}：{actual?.operatingProfit==null?'—':money(actual.operatingProfit)}</span>
+        <span>{tr('1—11月实际经营结余','1~11월 실제 경영손익')}：{actual?.operatingProfit==null?'—':money(actual.operatingProfit)}</span>
       </div>}
     </Section>
 
@@ -192,14 +222,18 @@ export default function YearEndReview({supabase,lang='zh'}) {
         </svg>
         <div className="yer-chart-legend"><span><i className="sales"/> {tr('销售额','매출액')}</span><span><i className="expense"/> {tr('平台费用','플랫폼 비용')}</span></div>
       </div>
-      <div className="yer-data-foot">{tr('说明：平台费用来自平台费用明细 RPC，按已录入费用项目合计；当前费用类别按原始分类及项目名称识别，未匹配项目仍计入费用总额，不重复分摊。','설명: 플랫폼 비용은 플랫폼 비용 상세 자료의 입력 항목 합계입니다. 비용 데이터가 있는 마지막 월까지 매출과 비용을 동일 기간으로 맞춰 비용률을 계산합니다. 원래 분류와 항목명을 기준으로 광고·수수료를 구분하며, 미분류 항목도 전체 비용에는 포함하되 임의 배분하지 않습니다.')}</div>
+      <details className="yer-expense-details"><summary>{tr('查看2026年1—11月平台费用明细（不含税）','2026년 1~11월 플랫폼 비용 상세 보기(부가세 제외)')}</summary>
+        <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用类别','비용 구분')}</th><th>{tr('费用项目','비용 항목')}</th><th>{tr('金额','금액')}</th></tr></thead><tbody>{platformExpenseDetailRows.map((r,i)=><tr key={r.id||[r.month_start,r.platform,r.expense_type,r.item_name,i].join('|')}><td>{String(r.month_start||'').slice(0,7)}</td><td>{r.platform||'—'}</td><td>{r.expense_type||'—'}</td><td>{r.item_name||'—'}</td><td>{money(r.amount)}</td></tr>)}</tbody></table></div>
+        {!platformExpenseDetailRows.length&&<div className="yer-empty">{tr('暂无已核对的不含税平台费用明细。','확인된 부가세 제외 플랫폼 비용 상세가 없습니다.')}</div>}
+      </details>
+      <div className="yer-data-foot">{tr('平台费用数据源与月度韩国会议一致：get_management_platform_expenses；仅统计 amount_basis=ex_vat 的项目。广告费用按6%税率折算为不含税金额，其他未分类项目仍保留原项目名称和金额，不进行任意分摊。','플랫폼 비용 데이터는 월간 한국회의와 동일한 get_management_platform_expenses를 사용합니다. amount_basis=ex_vat 항목만 집계하며, 광고비는 6% 세율을 제외한 금액입니다. 미분류 항목도 임의 배분하지 않고 원래 항목명과 금액을 그대로 보여줍니다.')}</div>
     </Section>
 
     <Section number="01-C" title={tr('库存与供应链｜2027年1月备货计划','재고 및 공급망｜2027년 1월 생산 계획')} subtitle={tr('沿用月度韩国会议的2026年11月末库存口径及最近三个月出库安全库存算法，并纳入1月生产与广告置换预计出库。','월간 한국회의의 2026년 11월 말 재고 기준과 최근 3개월 출고 기반 안전재고 계산을 그대로 적용하고, 1월 생산 및 광고 교환 출고 예정량을 반영합니다.')}>
       {inventoryLoadError?<div className="yer-warning neutral"><b>{tr('库存数据暂不可用','재고 데이터 조회 불가')}</b><p>{inventoryLoadError}</p></div>:!inventoryRows.length?<div className="yer-empty">{tr('未找到2026年11月末库存快照。','2026년 11월 말 재고 스냅샷을 찾지 못했습니다.')}</div>:<>
         <div className="yer-inventory-summary"><div><small>{tr('库存快照日期','재고 기준일')}</small><strong>{inventoryAsOfDate}</strong></div><div><small>{tr('库存总额','재고 총액')}</small><strong>{money(inventoryTotalValue)}</strong></div><div><small>{tr('成品库存金额','완제품 재고금액')}</small><strong>{money(finishedGoodsValue)}</strong></div></div>
-        <div className="yer-plan-grid"><div className="yer-plan-card"><b>{tr('1月计划生产','1월 생산 계획')}</b><div><span>粉色祛痘修护液 2ml</span><strong>68,000 件</strong></div><div><span>摇摇祛痘精华液 2ml</span><strong>40,000 件</strong></div></div><div className="yer-plan-card"><b>{tr('广告置换预计扣减','광고 교환 출고 예정')}</b><div><span>5+2 组合套装</span><strong>5,000 套</strong></div><div><span>5+5 组合套装</span><strong>5,000 套</strong></div><div><span>痘后修护霜 50g</span><strong>3,000 件</strong></div></div></div>
-        <div className="yer-inventory-table-wrap"><table className="yer-inventory-table"><thead><tr><th>{tr('商品编码','제품 코드')}</th><th>{tr('商品名称','제품명')}</th><th>{tr('当前库存','현재 재고')}</th><th>{tr('1月计划生产','1월 생산')}</th><th>{tr('广告置换预计扣减','광고 교환 출고')}</th><th>{tr('预计期末库存','예상 기말재고')}</th><th>{tr('安全库存（3个月）','안전재고(3개월)')}</th><th>{tr('安全库存差额','안전재고 차이')}</th><th>{tr('库存覆盖月数','재고 커버 개월')}</th></tr></thead><tbody>{inventoryProducts.map(r=><tr key={r.code}><td><b>{r.code}</b></td><td>{r.product_name||'—'}</td><td>{Number(r.currentQty).toLocaleString('zh-CN')}</td><td>{r.production?Number(r.production).toLocaleString('zh-CN'):'—'}</td><td>{r.dispatch?Number(r.dispatch).toLocaleString('zh-CN'):'—'}</td><td><b>{Number(r.projectedQty).toLocaleString('zh-CN')}</b></td><td>{r.safetyStock?Number(r.safetyStock).toLocaleString('zh-CN'):'—'}</td><td className={r.safetyGap>0?'yer-stock-gap':''}>{r.safetyGap?Number(r.safetyGap).toLocaleString('zh-CN'):'—'}</td><td>{r.coverageMonths==null?'—':r.coverageMonths.toFixed(1)+tr('个月','개월')}</td></tr>)}</tbody></table></div>
+        <div className="yer-plan-grid"><div className="yer-plan-card"><b>{tr('1月计划生产','1월 생산 계획')}</b><div><span>粉色祛痘修护液 2ml</span><strong>68,000 件</strong></div><div><span>摇摇祛痘精华液 2ml</span><strong>40,000 件</strong></div></div><div className="yer-plan-card"><b>{tr('本次库存调整','이번 재고 조정')}</b><div><span>C-64 · 5ml×5 组装</span><strong>+3,000 件</strong></div><div><span>C-13-1 · 5ml×1 组装领用</span><strong>−15,000 件</strong></div><div><span>C-06 · 进口到货</span><strong>+1,000 件</strong></div></div><div className="yer-plan-card"><b>{tr('广告置换预计扣减','광고 교환 출고 예정')}</b><div><span>5+2 组合套装</span><strong>5,000 套</strong></div><div><span>5+5 组合套装</span><strong>5,000 套</strong></div><div><span>痘后修护霜 50g</span><strong>3,000 件</strong></div></div></div>
+        <div className="yer-inventory-table-wrap"><table className="yer-inventory-table"><thead><tr><th>{tr('商品编码','제품 코드')}</th><th>{tr('商品名称','제품명')}</th><th>{tr('规格','규격')}</th><th>{tr('当前库存','현재 재고')}</th><th>{tr('1月计划生产','1월 생산')}</th><th>{tr('本次调整','이번 조정')}</th><th>{tr('广告置换预计扣减','광고 교환 출고')}</th><th>{tr('预计期末库存','예상 기말재고')}</th><th>{tr('安全库存（3个月）','안전재고(3개월)')}</th><th>{tr('安全库存差额','안전재고 차이')}</th><th>{tr('库存覆盖月数','재고 커버 개월')}</th></tr></thead><tbody>{inventoryProducts.map(r=><tr key={r.code}><td><b>{r.code}</b></td><td>{r.product_name||'—'}</td><td>{r.spec}</td><td>{Number(r.currentQty).toLocaleString('zh-CN')}</td><td>{r.production?Number(r.production).toLocaleString('zh-CN'):'—'}</td><td className={r.adjustment<0?'yer-stock-gap':''}>{r.adjustment?((r.adjustment>0?'+':'')+Number(r.adjustment).toLocaleString('zh-CN')):'—'}</td><td>{r.dispatch?Number(r.dispatch).toLocaleString('zh-CN'):'—'}</td><td><b>{Number(r.projectedQty).toLocaleString('zh-CN')}</b></td><td>{r.safetyStock?Number(r.safetyStock).toLocaleString('zh-CN'):'—'}</td><td className={r.safetyGap>0?'yer-stock-gap':''}>{r.safetyGap?Number(r.safetyGap).toLocaleString('zh-CN'):'—'}</td><td>{r.coverageMonths==null?'—':r.coverageMonths.toFixed(1)+tr('个月','개월')}</td></tr>)}</tbody></table></div>
         <div className="yer-data-foot">{tr('预计期末库存 = 当前库存 + 1月计划生产 − 广告置换预计扣减；安全库存沿用月度韩国会议算法，即2026年9—11月累计出库量。广告置换数量按对应组合及产品编码单独列示，不拆分分摊至组合内单品。','예상 기말재고 = 현재 재고 + 1월 생산 계획 − 광고 교환 출고 예정량. 안전재고는 월간 한국회의와 동일하게 2026년 9~11월 누적 출고량으로 계산합니다. 광고 교환 수량은 해당 세트·제품 코드에 반영하며 구성품에 임의 배분하지 않습니다.')}</div>
       </>}
     </Section>
@@ -235,17 +269,29 @@ export default function YearEndReview({supabase,lang='zh'}) {
         <div className="yer-budget-panel"><h4>{tr('客户及渠道目标','거래처·채널 목표')}</h4>{CHANNELS.map(([name,value,desc])=><div className="yer-channel" key={name}><div><b>{name}</b><small>{desc}</small></div><strong>{fmtWan(value)}</strong><div className="yer-track"><i style={{width:(value/150*100)+'%'}}/></div></div>)}</div>
         <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('按三项投入合计控制在月度销售额15%的测算口径，1—2月预算税前利润略为负值，3月起转正；11月为全年销售高峰。必须提前安排上半年现金流、新品上市、备货、营销与渠道活动。','세 항목 합계를 월 매출액의 15%로 관리하는 기준으로 산정하면 1~2월은 소폭 적자이고 3월부터 흑자 전환하며, 11월이 연간 매출 최고점입니다. 상반기 현금흐름과 신제품 출시·재고·마케팅·채널 행사를 미리 준비해야 합니다.')}</p></div>
       </div>
-      <div className="yer-budget-costs">
-        <div><span>{tr('管理费用','관리비')}</span><b>{fmtWan(budget.admin)}</b></div>
-        <div><span>{tr('物流仓储','물류·창고')}</span><b>{fmtWan(budget.logistics)}</b></div>
-        <div><span>{tr('线上广告投入','온라인 광고비')}</span><b>{fmtWan(budget.ads)}</b></div>
-        <div><span>{tr('平台扣费/服务费','플랫폼 수수료·서비스비')}</span><b>{fmtWan(budget.platform)}</b></div>
-        <div><span>{tr('第三方客服','제3자 고객서비스')}</span><b>{fmtWan(budget.service)}</b></div>
-        <div><span>{tr('展会费用','전시회 비용')}</span><b>{fmtWan(budget.exhibition)}</b></div>
-        <div><span>{tr('差旅 / 检测 / 财务','출장·검사·재무')}</span><b>{fmtWan(budget.travel+budget.testing+budget.finance)}</b></div>
-        <div><span>{tr('费用合计','총비용')}</span><b>{fmtWan(budget.expenses)}</b></div>
+      <div className="yer-pnl-wrap yer-budget-pnl">
+        <div className="yer-pnl-heading"><b>🧾 {tr('2027年度预计损益表','2027년 연간 예상 손익계산서')}</b><span>{tr('人民币 · 不含增值税 · 单位：万元','위안화 · 부가세 제외 · 단위: 만 위안')}</span></div>
+        <table className="yer-pnl-table"><thead><tr><th>{tr('损益项目','손익 항목')}</th><th>{tr('年度预算','연간 예산')}</th><th>{tr('计算口径','산정 기준')}</th></tr></thead><tbody>
+          <tr className="major"><td>{tr('营业收入','매출액')}</td><td>{fmtWan(budget.sales)}</td><td>{tr('年度销售目标','연간 매출 목표')}</td></tr>
+          <tr><td>{tr('营业成本','매출원가')}</td><td>{fmtWan(budget.cost)}</td><td>{tr('按渠道毛利率反算','채널별 매출총이익률 역산')}</td></tr>
+          <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(budget.gross)}</td><td>{tr('营业收入 − 营业成本','매출 − 매출원가')}</td></tr>
+          <tr><td>{tr('销售费用','판매비')}</td><td>{fmtWan(budget.logistics+budget.ads+budget.platform+budget.service+budget.exhibition+budget.travel+budget.testing)}</td><td>{tr('物流仓储、线上运营、展会及差旅检测等销售相关费用','물류·창고, 온라인 운영, 전시·출장·검사 등 판매 관련 비용')}</td></tr>
+          <tr><td>{tr('管理费用','관리비')}</td><td>{fmtWan(budget.admin)}</td><td>{tr('年度管理费用预算','연간 관리비 예산')}</td></tr>
+          <tr><td>{tr('财务费用','재무비용')}</td><td>{fmtWan(budget.finance)}</td><td>{tr('年度财务费用预算','연간 재무비용 예산')}</td></tr>
+          <tr className="total"><td>{tr('期间费用合计','기간비용 합계')}</td><td>{fmtWan(budget.expenses)}</td><td>{tr('销售费用 + 管理费用 + 财务费用','판매비 + 관리비 + 재무비용')}</td></tr>
+          <tr className="result"><td>{tr('税前利润','세전이익')}</td><td>{fmtWan(budget.profit)}</td><td>{tr('税前利润率 9.56%','세전이익률 9.56%')}</td></tr>
+        </tbody></table>
       </div>
-      <div className="yer-warning neutral"><b>{tr('线上运营费用控制线','온라인 운영비 통제 기준')}</b><p>{tr('广告投入、平台扣费/服务费及第三方客服三项合计预算74.47万元，占年度销售目标15.0%。其中广告投入45.80万元、平台扣费/服务费26.27万元、第三方客服2.40万元；三项分列管理，合计不得突破年度上限。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용 합계는 74.47만 위안으로 연간 매출 목표의 15.0%입니다. 광고비 45.80만, 플랫폼 수수료 26.27만, 제3자 고객서비스 2.40만 위안으로 각각 구분 관리하되 총액 상한을 초과하지 않습니다. 이 기준의 예상 법인세차감전순이익은 약 47.49만 위안, 이익률은 9.56%입니다.')}</p></div>
+      <div className="yer-control-card">
+        <div className="yer-control-head"><div><small>🎯 {tr('线上运营费用控制线','온라인 운영비 통제 기준')}</small><strong>{fmtWan(budget.ownSpend)}</strong><span>{tr('年度销售目标的15.0% · 三项合计硬性上限','연간 매출 목표의 15.0% · 3개 항목 합산 상한')}</span></div><div className="yer-control-rate"><b>15.0%</b><small>{tr('年度销售额占比上限','연간 매출 대비 상한')}</small></div></div>
+        <div className="yer-control-bar"><i style={{width:'100%'}}/></div>
+        <div className="yer-control-items">
+          <div><span>{tr('线上广告投入','온라인 광고비')}</span><b>{fmtWan(budget.ads)}</b><i><em style={{width:(budget.ads/budget.ownSpend*100)+'%'}}/></i><small>{(budget.ads/budget.ownSpend*100).toFixed(1)}%</small></div>
+          <div><span>{tr('平台扣费/服务费','플랫폼 수수료·서비스비')}</span><b>{fmtWan(budget.platform)}</b><i><em style={{width:(budget.platform/budget.ownSpend*100)+'%'}}/></i><small>{(budget.platform/budget.ownSpend*100).toFixed(1)}%</small></div>
+          <div><span>{tr('第三方客服','제3자 고객서비스')}</span><b>{fmtWan(budget.service)}</b><i><em style={{width:(budget.service/budget.ownSpend*100)+'%'}}/></i><small>{(budget.service/budget.ownSpend*100).toFixed(1)}%</small></div>
+        </div>
+        <p>{tr('广告投入、平台扣费/服务费及第三方客服三项分列管理，年度合计不得突破74.47万元。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용을 각각 구분 관리하되 연간 합계 74.47만 위안을 초과할 수 없습니다. 이 기준의 예상 세전이익은 약 47.49만 위안, 세전이익률은 9.56%입니다.')}</p>
+      </div>
       <div className="yer-warning neutral"><b>{tr('目标确认状态','목표 승인 상태')}</b><p>{tr('本页面采用最新预算表的496.47万元目标。Notion较早记录中的250万元为当时讨论值，最终以管理层批准版本为准。','이 화면은 최신 예산표의 496.47만 위안 목표를 반영했습니다. Notion의 이전 기록에 나온 250만 위안은 당시 논의 수치이며, 최종 목표는 경영진 승인본으로 확정해야 합니다.')}</p></div>
     </Section>
 
