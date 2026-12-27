@@ -139,19 +139,6 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     exhibition:3.5,travel:3.6,testing:3.6,finance:2.4,expenses:260.426819,profit:47.486481,
     ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:262.7097
   };
-  // 2027年自营线上平台测算：暂不纳入维C与小红书，仅统计天猫、抖音、京东。
-  // 仓储物流费用按线上平台销售额的20%暂估；公司全年物流仓储预算同时作为参照展示。
-  const ownPlatformPlan = [
-    {name:'天猫',sales:93.86,margin:0.75},
-    {name:'抖音（自营）',sales:11.78,margin:0.75},
-    {name:'京东',sales:7.07,margin:0.73}
-  ];
-  const ownPlatformSales = ownPlatformPlan.reduce((n,p)=>n+p.sales,0);
-  const ownPlatformCost = ownPlatformPlan.reduce((n,p)=>n+p.sales*(1-p.margin),0);
-  const ownPlatformGross = ownPlatformSales-ownPlatformCost;
-  const ownPlatformFees = budget.platform;
-  const ownPlatformLogistics = ownPlatformSales*0.20;
-  const ownPlatformResidual = ownPlatformGross-ownPlatformFees-ownPlatformLogistics;
   const annualForecast=actual?{
     decemberRevenue:200000,decemberCost:70000,decemberPeriodExpenses:180000,
     revenue:actual.revenue+200000,cost:actual.cost+70000,
@@ -268,19 +255,6 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <div><small>{tr('年度销售目标','연간 매출 목표')}</small><strong>{fmtWan(budget.sales)}</strong><span>{tr('以客户与渠道目标汇总','거래처·채널 목표 합계')}</span></div>
         <div><small>{tr('预算毛利','예산 매출총이익')}</small><strong>{fmtWan(budget.gross)}</strong><span>{tr('综合毛利率 62.0%','가중 평균 매출총이익률 62.0%')}</span></div>
         <div><small>{tr('预算税前利润','예산 세전이익')}</small><strong>{fmtWan(budget.profit)}</strong><span>{tr('税前利润率 9.56%','법인세차감전순이익률 9.56%')}</span></div>
-      </div>
-      <div className="yer-pnl-wrap yer-platform-profitability">
-        <div className="yer-pnl-heading"><b>🧮 {tr('自营线上平台利润测算','자체 온라인 플랫폼 손익 시뮬레이션')}</b><span>{tr('人民币 · 不含增值税 · 单位：万元','위안화 · 부가세 제외 · 단위: 만 위안')}</span></div>
-        <table className="yer-pnl-table"><thead><tr><th>{tr('测算项目','산정 항목')}</th><th>{tr('金额','금액')}</th><th>{tr('计算口径','산정 기준')}</th></tr></thead><tbody>
-          <tr className="major"><td>{tr('平台销售目标','플랫폼 매출 목표')}</td><td>{fmtWan(ownPlatformSales)}</td><td>{tr('天猫93.86 + 抖音11.78 + 京东7.07；不含维C及小红书','天猫 93.86 + 抖音 11.78 + 京东 7.07; 维C·小红书 제외')}</td></tr>
-          <tr><td>{tr('营业成本','매출원가')}</td><td>{fmtWan(ownPlatformCost)}</td><td>{tr('按天猫/抖音75%、京东73%毛利率反算','天猫/抖音 매출총이익률 75%, 京东 73% 적용')}</td></tr>
-          <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(ownPlatformGross)}</td><td>{tr('平台销售目标 − 营业成本','플랫폼 매출 목표 − 매출원가')}</td></tr>
-          <tr><td>{tr('平台扣费/服务费','플랫폼 수수료·서비스비')}</td><td>{fmtWan(ownPlatformFees)}</td><td>{tr('暂按2027年度平台费用预算总额计入','2027년 플랫폼 비용 예산 총액을 임시 적용')}</td></tr>
-          <tr><td>{tr('物流仓储费用（平台测算）','물류·창고비(플랫폼 산정)')}</td><td>{fmtWan(ownPlatformLogistics)}</td><td>{tr('暂按平台销售额的20%估算','플랫폼 매출액의 20%로 임시 추정')}</td></tr>
-          <tr className="total"><td>{tr('平台经营贡献（未扣人员工资）','플랫폼 영업 기여이익(인건비 차감 전)')}</td><td>{fmtWan(ownPlatformResidual)}</td><td>{tr('毛利润 − 平台费用 − 测算物流仓储费用','매출총이익 − 플랫폼 비용 − 추정 물류·창고비')}</td></tr>
-        </tbody></table>
-        <div className="yer-inventory-summary yer-platform-cost-reference"><div><small>{tr('公司全年物流仓储费用预算','회사 연간 물류·창고비 예산')}</small><strong>{fmtWan(budget.logistics)}</strong></div><div><small>{tr('平台物流仓储暂估比例','플랫폼 물류·창고비 임시 적용률')}</small><strong>20%</strong></div><div><small>{tr('人员工资','인건비')}</small><strong>{tr('未计入人员工资','인건비 미포함')}</strong></div></div>
-        <p className="yer-data-foot">{tr('说明：本测算仅用于观察天猫、抖音、京东三个自营平台的目标盈利空间。平台费用暂按年度预算总额计入；物流仓储费用按平台销售额20%暂估，公司全年物流仓储费用预算59.58万元仅作对照，不重复扣减。','참고: 본 계산은 天猫·抖音·京东 3개 자체 운영 플랫폼의 목표 수익성을 확인하기 위한 임시 시뮬레이션입니다. 플랫폼 비용은 연간 예산 총액을 적용하고, 물류·창고비는 플랫폼 매출의 20%로 추정했습니다. 회사 전체 물류·창고비 예산 59.58만 위안은 비교 기준으로만 표시하며 중복 차감하지 않습니다.')}</p>
       </div>
       <div className="yer-budget-grid">
         <div className="yer-budget-panel"><h4>{tr('客户及渠道目标','거래처·채널 목표')}</h4>{CHANNELS.map(([name,value,desc])=><div className="yer-channel" key={name}><div><b>{name}</b><small>{desc}</small></div><strong>{fmtWan(value)}</strong><div className="yer-track"><i style={{width:(value/150*100)+'%'}}/></div></div>)}</div>
