@@ -233,7 +233,7 @@ export default function YearEndReview({supabase,lang='zh'}) {
       </div>
       <div className="yer-budget-grid">
         <div className="yer-budget-panel"><h4>{tr('客户及渠道目标','거래처·채널 목표')}</h4>{CHANNELS.map(([name,value,desc])=><div className="yer-channel" key={name}><div><b>{name}</b><small>{desc}</small></div><strong>{fmtWan(value)}</strong><div className="yer-track"><i style={{width:(value/150*100)+'%'}}/></div></div>)}</div>
-        <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('1—4月预算税前利润为负，5月起转正；11月为全年销售高峰。必须提前安排上半年现金流、新品上市、备货、营销与渠道活动。','1~4월 예산 세전손익은 적자이고 5월부터 흑자 전환하며, 11월이 연간 매출 최고점입니다. 상반기 현금흐름과 신제품 출시·재고·마케팅·채널 행사를 미리 준비해야 합니다.')}</p></div>
+        <div className="yer-budget-panel"><h4>{tr('月度销售目标节奏','월별 매출 목표 흐름')}</h4><div className="yer-month-bars">{MONTH_SALES.map((v,i)=><div className="yer-month" key={i}><b>{v.toFixed(1)}</b><div className="yer-month-track"><i style={{height:(v/maxMonth*100)+'%'}}/></div><small>{MONTH_NAMES[i]}</small></div>)}</div><p className="yer-chart-note">{tr('按三项投入合计控制在月度销售额15%的测算口径，1—2月预算税前利润略为负值，3月起转正；11月为全年销售高峰。必须提前安排上半年现金流、新品上市、备货、营销与渠道活动。','세 항목 합계를 월 매출액의 15%로 관리하는 기준으로 산정하면 1~2월은 소폭 적자이고 3월부터 흑자 전환하며, 11월이 연간 매출 최고점입니다. 상반기 현금흐름과 신제품 출시·재고·마케팅·채널 행사를 미리 준비해야 합니다.')}</p></div>
       </div>
       <div className="yer-budget-costs">
         <div><span>{tr('管理费用','관리비')}</span><b>{fmtWan(budget.admin)}</b></div>
@@ -243,6 +243,7 @@ export default function YearEndReview({supabase,lang='zh'}) {
         <div><span>{tr('第三方客服','제3자 고객서비스')}</span><b>{fmtWan(budget.service)}</b></div>
         <div><span>{tr('展会费用','전시회 비용')}</span><b>{fmtWan(budget.exhibition)}</b></div>
         <div><span>{tr('差旅 / 检测 / 财务','출장·검사·재무')}</span><b>{fmtWan(budget.travel+budget.testing+budget.finance)}</b></div>
+        <div><span>{tr('费用合计','총비용')}</span><b>{fmtWan(budget.expenses)}</b></div>
       </div>
       <div className="yer-warning neutral"><b>{tr('线上运营费用控制线','온라인 운영비 통제 기준')}</b><p>{tr('广告投入、平台扣费/服务费及第三方客服三项合计预算74.47万元，占年度销售目标15.0%。其中广告投入45.80万元、平台扣费/服务费26.27万元、第三方客服2.40万元；三项分列管理，合计不得突破年度上限。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용 합계는 74.47만 위안으로 연간 매출 목표의 15.0%입니다. 광고비 45.80만, 플랫폼 수수료 26.27만, 제3자 고객서비스 2.40만 위안으로 각각 구분 관리하되 총액 상한을 초과하지 않습니다. 이 기준의 예상 법인세차감전순이익은 약 47.49만 위안, 이익률은 9.56%입니다.')}</p></div>
       <div className="yer-warning neutral"><b>{tr('目标确认状态','목표 승인 상태')}</b><p>{tr('本页面采用最新预算表的496.47万元目标。Notion较早记录中的250万元为当时讨论值，最终以管理层批准版本为准。','이 화면은 최신 예산표의 496.47만 위안 목표를 반영했습니다. Notion의 이전 기록에 나온 250만 위안은 당시 논의 수치이며, 최종 목표는 경영진 승인본으로 확정해야 합니다.')}</p></div>
