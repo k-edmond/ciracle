@@ -881,6 +881,7 @@ function calculateManagementPnl(rows) {
 
 function PlatformCostsDashboard({supabase}) {
  const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [selectedYear,setSelectedYear]=useState('2026');
  async function load(){
   setLoading(true);setError('');
   const {data,error}=await supabase.rpc('get_platform_expense_items');
@@ -891,7 +892,8 @@ function PlatformCostsDashboard({supabase}) {
  const platformOf=(row)=>row.platform||'';
  const classify=(row)=>row.expense_type||'其他平台费用';
  const platforms=['天猫','京东','小红书','抖音'];
- const visibleRows=rows.filter(x=>platforms.includes(platformOf(x))&&String(x.month_start||'').slice(0,7)>='2026-01'&&String(x.month_start||'').slice(0,7)<='2026-11');
+ const years=[...new Set(rows.map(x=>String(x.month_start||'').slice(0,4)).filter(y=>/^20\\d{2}$/.test(y)))].sort();
+ const visibleRows=rows.filter(x=>platforms.includes(platformOf(x))&&String(x.month_start||'').slice(0,4)===selectedYear);
  const categories=[...new Set(visibleRows.map(x=>x.expense_type||'其他平台费用'))].sort();
  const total=visibleRows.reduce((n,x)=>n+Number(x.amount||0),0);
  const months=[...new Set(visibleRows.map(x=>x.month_start))].sort();
@@ -906,12 +908,12 @@ function PlatformCostsDashboard({supabase}) {
   return {month,...Object.fromEntries(platforms.map(platform=>[platform,list.filter(x=>platformOf(x)===platform).reduce((n,x)=>n+Number(x.amount||0),0)])),total:list.reduce((n,x)=>n+Number(x.amount||0),0)};
  });
  return <div className="finance-dashboard">
-  <div className="section-head"><div><h2>平台费用明细</h2><p>先按天猫、京东、小红书、抖音分别汇总，再拆分广告、服务费及达人/客服费用；不含产品成本及公司利润。</p></div><button className="secondary" type="button" onClick={load}>刷新数据</button></div>
+  <div className="section-head"><div><h2>平台费用明细</h2><p>统一读取平台费用数据视图，按年度及平台分类展示，不包含未分配平台。</p></div><div className="section-actions"><select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} aria-label="选择年度">{years.map(y=><option key={y} value={y}>{y}年</option>)}{!years.includes(selectedYear)&&<option value={selectedYear}>{selectedYear}年</option>}</select><button className="secondary" type="button" onClick={load}>刷新数据</button></div></div>
   {error&&<div className="error">{error}</div>}
   {loading?<div className="empty-panel compact">正在读取平台费用…</div>:<>
    <div className="metrics">
     <Metric label="已录入费用明细（不含税）" value={'¥'+money(total)} hint="统一口径：平台自动扣款 + 广告投入 + 达人费用，已去除重复项目"/>
-    <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7)+' · 最多统计至2026年11月':'暂无数据'}/>
+    <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7)+' · '+selectedYear+'年度':'暂无数据'}/>
     <Metric label="待核对明细" value={count(pending)} hint="核对完成前不标记为最终确认"/>
    </div>
    <section className="panel"><div className="panel-head"><div><h2>四个平台费用汇总</h2><p>费用分类直接采用统一视图字段；广告、自动扣款、服务费、达人佣金及退款调整分开呈现。</p></div></div>
