@@ -277,9 +277,6 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <div className="yer-brand-promotion"><span>{tr('品牌推广费用（单独列示，计入最终经营利润）','브랜드 홍보비(별도 표시, 최종 경영이익에 반영)')}</span><b>{money(brandPromotionTotal)}</b></div>
         <div className="yer-data-foot"><b>{tr('平台最终经营利润（不含人员工资）','플랫폼 최종 경영이익(인건비 제외)')}：</b>{money(platformSummary.reduce((n,p)=>n+p.finalProfit,0))}</div>
       </Section>
-      <div className="yer-data-foot">{tr('ROI=(平台销售额－产品成本－平台费用－广告花费)÷广告花费×100%；ROAS=平台销售额÷广告花费。平台费用不含广告花费；千帆账户消费扣款计入广告花费。蒲公英及水下达人费用作为品牌推广费用单独列示，不计入广告花费及单个平台ROI/ROAS。','ROI=(플랫폼 매출－제품원가－플랫폼 비용－광고비)÷광고비×100%; ROAS=플랫폼 매출÷광고비. 플랫폼 비용은 광고비를 제외하며, 千帆 계정 차감액은 광고비로 분류합니다. 蒲公英 및 수하达人 비용은 브랜드 홍보비로 별도 표시하며 광고비와 플랫폼별 ROI/ROAS에는 포함하지 않습니다.')}</div>
-        <div className="yer-data-foot"><b>{tr('平台整体经营利润（扣除品牌推广）','플랫폼 전체 운영이익(브랜드 홍보비 차감)')}：</b>{money(platformSummary.reduce((n,p)=>n+p.platformOperationProfit,0)-brandPromotionTotal)}</div>
-      </Section>
       <div className="yer-data-foot">{tr('平台费用统一读取平台费用明细所使用的 v_platform_expense_items 数据视图。物流费用逐月按公司物流费用的80%计提，并按当月四个平台销售额占比分摊；累计期间为各月分摊额之和，不使用单月销售比例重新分配。','플랫폼 비용은 플랫폼 비용명세와 동일한 v_platform_expense_items 데이터 뷰를 사용합니다. 물류비는 매월 회사 물류비의 80%를 해당 월 4개 플랫폼 매출 비중으로 배부합니다. 누계는 월별 배부액의 합이며, 특정 월의 매출 비중으로 다시 배분하지 않습니다.')}</div>
     </Section>
 
