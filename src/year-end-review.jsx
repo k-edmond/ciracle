@@ -75,9 +75,9 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
       if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
       else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
-      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-12');
-      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-12');
-      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.month_start||'').slice(0,7)<='2026-12'&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
+      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
+      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
+      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.month_start||'').slice(0,7)<='2026-11'&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
       const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
       const cats=['sales_expense_total','admin_expense_total','finance_cost_total'];
       const months=[...new Set(expenses.map(x=>String(x.month_start).slice(0,7)))].filter(m=>cats.every(category=>expenses.filter(x=>String(x.month_start).slice(0,7)===m&&x.category===category).length===1));
