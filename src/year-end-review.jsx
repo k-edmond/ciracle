@@ -238,12 +238,12 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
           <select value={selectedPlatformMonth} onChange={e=>setPlatformMonth(e.target.value)} aria-label={tr('选择月份','월 선택')}>
             {platformMonthOptions.map(m=><option key={m} value={m}>{Number(m.slice(5,7))}月</option>)}
           </select>
+          <select value={platformPeriod} onChange={e=>setPlatformPeriod(e.target.value)} aria-label={tr('统计口径','집계 기준')}>
+            <option value="ytd">{tr('年初至所选月累计','연초~선택월 누계')}</option>
+            <option value="month">{tr('当月','당월')}</option>
+            <option value="year">{tr('全年','연간')}</option>
+          </select>
         </div>
-      </div>
-      <div className="yer-period-tabs">
-        <button className={platformPeriod==='month'?'active':''} onClick={()=>setPlatformPeriod('month')}>{tr('当月','당월')}</button>
-        <button className={platformPeriod==='ytd'?'active':''} onClick={()=>setPlatformPeriod('ytd')}>{tr('年初至所选月累计','연초~선택월 누계')}</button>
-        <button className={platformPeriod==='year'?'active':''} onClick={()=>setPlatformPeriod('year')}>{tr('全年','연간')}</button>
       </div>
       {platformLoadError&&<div className="yer-data-foot">{tr('平台数据读取提示：','플랫폼 데이터 조회 안내: ')}{platformLoadError}</div>}
       <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table">
