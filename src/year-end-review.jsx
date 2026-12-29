@@ -97,8 +97,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     }
     load();
     return ()=>{alive=false;};
-  },[supabase]);
-  const salesRows=actual?.sales||[];
+  },[supabase]);  const salesRows=actual?.sales||[];
   const profitRows=actual?.profit||[];
   const productMap=new Map();
   salesRows.forEach(r=>{const key=String(r.code||r.name||'未命名产品');const p=productMap.get(key)||{code:r.code||'',name:r.name||r.code||'未命名产品',spec:r.spec||'',qty:0,amount:0};p.qty+=Number(r.qty||0);p.amount+=Number(r.amount||0);productMap.set(key,p);});
@@ -119,11 +118,12 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const periodLabel=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?platformYear+'年1—'+Number(platformPeriodEnd.slice(5,7))+'月累计':platformYear+'年全年';
   const inPlatformPeriod=(month)=>month>=platformYear+'-01'&&month<=platformPeriodEnd&&(platformPeriod!=='month'||month===selectedPlatformMonth);
   const platformExpenseDetailRows=platformExpenses.filter(r=>(platformNames.includes(r.platform)||String(r.item_name||'').includes('蒲公英'))&&String(r.month_start||'').startsWith(platformYear+'-')&&inPlatformPeriod(String(r.month_start).slice(0,7))).sort((a,b)=>String(a.month_start).localeCompare(String(b.month_start))||String(a.platform).localeCompare(String(b.platform))||String(a.expense_type).localeCompare(String(b.expense_type))||String(a.item_name).localeCompare(String(b.item_name)));
-  const isBrandPromotion=(r)=>String(r.item_name||'').includes('蒲公英')||String(r.source_row_ref||'').includes('xhs_pugongying');
+  const isBrandPromotion=(r)=>{const item=String(r.item_name||''),ref=String(r.source_row_ref||'');return item.includes('蒲公英')||item.includes('水下费用（达人）')||item.includes('水下达人')||ref.includes('xhs_pugongying')||ref.includes('waterunder');};
   const brandPromotionTotal=platformExpenseDetailRows.filter(isBrandPromotion).reduce((n,r)=>n+Number(r.amount||0),0);
   const expenseRowsForRatio=platformExpenseDetailRows.filter(r=>!isBrandPromotion(r)&&platformNames.includes(r.platform));
   const expenseClass=(r)=>{
     const type=String(r.expense_type||''),item=String(r.item_name||'');
+    if(item.includes('千帆账户消费扣款'))return '广告投放';
     if(type==='仓储物流费'||item.includes('仓储物流'))return '物流分摊';
     if(type==='客服'||item.includes('客服'))return '客服';
     if(type==='广告投放'||type==='广告账户付款'||item.includes('广告投放')||item.includes('广告账户付款')||item.includes('千牛广告'))return '广告投放';
@@ -138,10 +138,11 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     const classes=['广告投放','服务费扣点','客服','物流分摊'];
     const amounts=Object.fromEntries(classes.map(c=>[c,e.filter(r=>expenseClass(r)===c).reduce((n,r)=>n+Number(r.amount||0),0)]));
     const total=classes.reduce((n,c)=>n+amounts[c],0);
-    const contribution=gross-total;
-    const investment=cogs+total;
     const adSpend=amounts['广告投放'];
-    return {name,revenue,cogs,gross,expense:total,contribution,investment,adSpend,...amounts,rate:revenue?total/revenue*100:null,roi:investment?contribution/investment*100:null,mer:adSpend?revenue/adSpend:null,contributionMargin:revenue?contribution/revenue*100:null};
+    const platformFee=total-adSpend;
+    const adAttributedProfit=revenue-cogs-platformFee-adSpend;
+    const platformOperationProfit=adAttributedProfit;
+    return {name,revenue,cogs,gross,expense:total,platformFee,adSpend,adAttributedProfit,platformOperationProfit,...amounts,rate:revenue?total/revenue*100:null,roi:adSpend?adAttributedProfit/adSpend*100:null,roas:adSpend?revenue/adSpend:null,contributionMargin:revenue?adAttributedProfit/revenue*100:null};
   });
   const platformExpenseTotals=Object.fromEntries(['广告投放','服务费扣点','客服','物流分摊'].map(c=>[c,platformSummary.reduce((n,p)=>n+Number(p[c]||0),0)]));
   const inventoryMovement=new Map();
@@ -197,8 +198,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
           <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(moneyWan(actual.gross))}</td><td>{fmtWan(13)}</td><td>{fmtWan(moneyWan(annualForecast.gross))}</td></tr>
           <tr><td>{tr('销售费用','판매비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.sales))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.selling))}</td></tr>
           <tr><td>{tr('管理费用','관리비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.admin))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.admin))}</td></tr>
-          <tr><td>{tr('财务费用','재무비용')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.finance))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.finance))}</td></tr>
-          <tr><td>{tr('12月期间费用预计（销售/管理/财务）','12월 기간비용 예상(판매/관리/재무)')}</td><td>—</td><td>{fmtWan(18)}</td><td>{fmtWan(18)}</td></tr>
+          <tr><td>{tr('财务费用','재무비용')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.finance))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.finance))}</td></tr>          <tr><td>{tr('12月期间费用预计（销售/管理/财务）','12월 기간비용 예상(판매/관리/재무)')}</td><td>—</td><td>{fmtWan(18)}</td><td>{fmtWan(18)}</td></tr>
           <tr className="total"><td>{tr('期间费用合计','기간비용 합계')}</td><td>{fmtWan(moneyWan(actual.expenseTotal))}</td><td>{fmtWan(18)}</td><td>{fmtWan(moneyWan(annualForecast.periodExpenses))}</td></tr>
           <tr className="result"><td>{tr('税前利润','세전이익')}</td><td>{fmtWan(moneyWan(actual.operatingProfit))}</td><td>{fmtWan(-5)}</td><td>{fmtWan(moneyWan(annualForecast.profitBeforeTax))}</td></tr>
         </tbody></table>
@@ -252,19 +252,22 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <tfoot><tr><th>{tr('合计','합계')}</th><th>{money(platformSummary.reduce((n,p)=>n+p.revenue,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.cogs,0))}</th>{['广告投放','服务费扣点','客服','物流分摊'].map(c=><th key={c}>{money(platformExpenseTotals[c])}</th>)}<th>{(()=>{const rev=platformSummary.reduce((n,p)=>n+p.revenue,0),exp=platformSummary.reduce((n,p)=>n+p.expense,0);return rev?(exp/rev*100).toFixed(2)+'%':'—';})()}</th></tr></tfoot>
       </table></div>
       <div className="yer-data-foot">{tr('各费用大类金额下方显示该类费用占对应平台销售额的比例；平台费用率为四类费用合计÷平台销售额。小红书蒲公英推广属于全品牌推广，不计入上述费用率。','각 비용 대분류 금액 아래에는 해당 플랫폼 매출 대비 비율을 표시합니다. 플랫폼 비용률은 4개 대분류 합계÷플랫폼 매출입니다. 샤오홍슈 蒲公英은 브랜드 공통 홍보비이므로 비용률에서 제외합니다.')}</div>
-      <div className="yer-brand-promotion"><span>{tr('品牌推广费用（不计入平台费用率）','브랜드 홍보비(플랫폼 비용률 제외)')}</span><b>{money(brandPromotionTotal)}</b></div>
+      <div className="yer-brand-promotion"><span>{tr('品牌推广费用（蒲公英 + 水下达人，不计入广告费）','브랜드 홍보비(蒲公英 + 수하达人, 광고비 제외)')}</span><b>{money(brandPromotionTotal)}</b></div>
       <details className="yer-expense-details" open><summary>{tr('查看费用大类及细分明细','비용 대분류 및 세부 내역 보기')} · {periodLabel}</summary>
         <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用大类','비용 대분류')}</th><th>{tr('费用明细','세부 비용')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>
           {platformExpenseDetailRows.map((r,i)=><tr key={r.source_row_ref+'|'+r.month_start+'|'+i}><td>{String(r.month_start||'').slice(0,7)}</td><td>{isBrandPromotion(r)?tr('品牌推广','브랜드 홍보'):r.platform}</td><td>{isBrandPromotion(r)?tr('品牌推广（不计入费用率）','브랜드 홍보(비용률 제외)'):expenseClass(r)}</td><td>{r.item_name||r.expense_type||'—'}</td><td>{money(r.amount)}</td></tr>)}
         </tbody></table></div>
         {!platformExpenseDetailRows.length&&<div className="yer-empty">{tr('暂无平台费用明细。','플랫폼 비용 내역이 없습니다.')}</div>}
       </details>
-      <Section number="ROI" title={tr('平台ROI与广告投产分析','플랫폼 ROI 및 광고 효율 분석')} subtitle={tr('先看扣除产品成本及平台费用后的经营贡献；整体平台收入与广告费之比仅作营销效率参考，不代表广告归因ROAS。','제품원가와 플랫폼 비용을 차감한 운영 기여이익을 기준으로 플랫폼 투자수익률을 보고, 전체 플랫폼 매출 대비 광고비 배수는 참고 지표로 구분합니다.')}>
+      <Section number="ROI" title={tr('平台ROI与ROAS分析','플랫폼 ROI 및 ROAS 분석')} subtitle={tr('按平台销售额、产品成本、平台费用及广告花费统一计算，品牌推广费用单独列示。','플랫폼 매출·제품원가·플랫폼 비용·광고비를 기준으로 계산하고 브랜드 홍보비는 별도로 표시합니다.')}>
         <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table">
-          <thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('销售毛利','매출총이익')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('经营贡献','운영 기여이익')}</th><th>{tr('投入成本（产品成本+平台费用）','투입원가(제품원가+플랫폼 비용)')}</th><th>{tr('平台ROI','플랫폼 ROI')}</th><th>{tr('平台收入/广告费（MER）','플랫폼 매출/광고비 배수(MER)')}</th><th>{tr('贡献利润率','기여이익률')}</th></tr></thead>
-          <tbody>{platformSummary.map(p=><tr key={p.name}><td><b>{p.name}</b></td><td>{money(p.gross)}</td><td>{money(p.expense)}</td><td>{money(p.contribution)}</td><td>{money(p.investment)}</td><td><b>{p.roi==null?'—':p.roi.toFixed(2)+'%'}</b></td><td>{p.roas==null?'—':p.roas.toFixed(2)+'x'}</td><td>{p.contributionMargin==null?'—':p.contributionMargin.toFixed(2)+'%'}</td></tr>)}</tbody>
+          <thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('平台销售额','플랫폼 매출')}</th><th>{tr('产品成本','제품원가')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('广告花费','광고비')}</th><th>{tr('广告归因利润','광고 귀속 이익')}</th><th>ROI</th><th>ROAS</th></tr></thead>
+          <tbody>{platformSummary.map(p=><tr key={p.name}><td><b>{p.name}</b></td><td>{money(p.revenue)}</td><td>{money(p.cogs)}</td><td>{money(p.platformFee)}</td><td>{money(p.adSpend)}</td><td>{money(p.adAttributedProfit)}</td><td><b>{p.roi==null?'—':p.roi.toFixed(2)+'%'}</b></td><td>{p.roas==null?'—':p.roas.toFixed(2)+'x'}</td></tr>)}</tbody>
+          <tfoot><tr><th>{tr('合计','합계')}</th><th>{money(platformSummary.reduce((n,p)=>n+p.revenue,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.cogs,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.platformFee,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.adSpend,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.adAttributedProfit,0))}</th><th>{(()=>{const ad=platformSummary.reduce((n,p)=>n+p.adSpend,0),profit=platformSummary.reduce((n,p)=>n+p.adAttributedProfit,0);return ad?((profit/ad)*100).toFixed(2)+'%':'—';})()}</th><th>{(()=>{const ad=platformSummary.reduce((n,p)=>n+p.adSpend,0),rev=platformSummary.reduce((n,p)=>n+p.revenue,0);return ad?(rev/ad).toFixed(2)+'x':'—';})()}</th></tr></tfoot>
         </table></div>
-        <div className="yer-data-foot">{tr('平台ROI=(销售毛利－平台费用)÷(产品成本＋平台费用)；平台收入/广告费（MER）=平台销售额÷广告投放，不等于广告归因ROAS。蒲公英品牌推广不分摊到单个平台，因此不计入平台ROI和平台费用率。平台ROI不是广告ROAS。','플랫폼 ROI=(매출총이익－플랫폼 비용)÷(제품원가＋플랫폼 비용). 플랫폼 매출/광고비 배수(MER)=플랫폼 매출÷광고비이며, 광고 기여매출 기반의 ROAS가 아닙니다. 蒲公英 브랜드 홍보비는 개별 플랫폼에 배부하지 않으므로 플랫폼 ROI와 비용률에서 제외합니다. ROI와 ROAS는 서로 다른 지표입니다.')}</div>
+        <div className="yer-brand-promotion"><span>{tr('品牌推广费用（蒲公英 + 水下达人）','브랜드 홍보비(蒲公英 + 수하达人)')}</span><b>{money(brandPromotionTotal)}</b></div>
+        <div className="yer-data-foot">{tr('ROI=(平台销售额－产品成本－平台费用－广告花费)÷广告花费×100%；ROAS=平台销售额÷广告花费。平台费用不含广告花费；千帆账户消费扣款计入广告花费。蒲公英及水下达人费用作为品牌推广费用单独列示，不计入广告花费及单个平台ROI/ROAS。','ROI=(플랫폼 매출－제품원가－플랫폼 비용－광고비)÷광고비×100%; ROAS=플랫폼 매출÷광고비. 플랫폼 비용은 광고비를 제외하며, 千帆 계정 차감액은 광고비로 분류합니다. 蒲公英 및 수하达人 비용은 브랜드 홍보비로 별도 표시하며 광고비와 플랫폼별 ROI/ROAS에는 포함하지 않습니다.')}</div>
+        <div className="yer-data-foot"><b>{tr('平台整体经营利润（扣除品牌推广）','플랫폼 전체 운영이익(브랜드 홍보비 차감)')}：</b>{money(platformSummary.reduce((n,p)=>n+p.platformOperationProfit,0)-brandPromotionTotal)}</div>
       </Section>
       <div className="yer-data-foot">{tr('平台费用统一读取平台费用明细所使用的 v_platform_expense_items 数据视图。物流费用逐月按公司物流费用的80%计提，并按当月四个平台销售额占比分摊；累计期间为各月分摊额之和，不使用单月销售比例重新分配。','플랫폼 비용은 플랫폼 비용명세와 동일한 v_platform_expense_items 데이터 뷰를 사용합니다. 물류비는 매월 회사 물류비의 80%를 해당 월 4개 플랫폼 매출 비중으로 배부합니다. 누계는 월별 배부액의 합이며, 특정 월의 매출 비중으로 다시 배분하지 않습니다.')}</div>
     </Section>
@@ -297,7 +300,6 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <article><span>06</span><b>{tr('通过展会开发优质代理商','전시회를 통한 우수 대리상 발굴')}</b><p>{tr('以有效代理商线索、客户洽谈和后续订单为核心指标，建立展前准备、现场跟进与展后转化机制。','유효 대리상 리드, 상담 및 후속 주문을 핵심 지표로 삼고 전시 전 준비·현장 대응·전시 후 전환 체계를 구축합니다.')}</p></article>
       </div>
     </Section>
-
     <Section number="05" title={tr('2027年度经营目标与利润计划','2027년 연간 경영목표 및 손익계획')} subtitle={tr('依据最新上传的《2027经营预算_月度报表》；金额单位：万元人民币，不含增值税。','최신 업로드한 2027经营预算 월간 보고서 기준. 금액 단위: 만 위안, 부가세 제외.')}>
       <div className="yer-budget-hero">
         <div><small>{tr('年度销售目标','연간 매출 목표')}</small><strong>{fmtWan(budget.sales)}</strong><span>{tr('以客户与渠道目标汇总','거래처·채널 목표 합계')}</span></div>
