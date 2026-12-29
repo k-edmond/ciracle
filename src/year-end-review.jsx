@@ -67,7 +67,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_platform_expense_items'),
         supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000),
-        supabase.from('v_platform_monthly_product_cost_actual').select('month_start,platform,sales_cost,sales_gross_profit').gte('month_start','2026-01-01').lte('month_start','2026-12-31')
+        supabase.from('v_platform_monthly_product_cost_actual').select('month_start,platform,sales_revenue,sales_cost,sales_gross_profit').gte('month_start','2026-01-01').lte('month_start','2026-12-31')
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
@@ -115,7 +115,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const rankedProducts=[...products].sort((a,b)=>(rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount)||a.name.localeCompare(b.name)).slice(0,10);
   const productIdentity=p=>String(p.code||'')+'::'+String(p.name||'');
   const selectedProduct=products.find(p=>productIdentity(p)===selectedProductKey)||null;
-  const selectedProductMonthly=selectedProduct?MONTH_NAMES.slice(0,11).map((month,index)=>{const ym='2026-'+String(index+1).padStart(2,'0');const rows=salesRows.filter(r=>String(r.sale_date||'').slice(0,7)===ym&&(selectedProduct.code?String(r.code||'')===String(selectedProduct.code):String(r.name||'')===selectedProduct.name));return {month,qty:rows.reduce((n,r)=>n+Number(r.qty||0),0),amount:rows.reduce((n,r)=>n+Number(r.amount||0),0)};}):[];
+  const selectedProductMonthly=selectedProduct?MONTH_NAMES.slice(0,11).map((month,index)=>{const ym='2026-'+String(index+1).padStart(2,'0');const rows=salesRows.filter(r=>String(r.sale_date||'').slice(0,7)===ym&&(selectedProduct.code?String(r.code||'')===String(selectedProduct.code)&&String(r.name||'')===selectedProduct.name:String(r.name||'')===selectedProduct.name));return {month,qty:rows.reduce((n,r)=>n+Number(r.qty||0),0),amount:rows.reduce((n,r)=>n+Number(r.amount||0),0)};}):[];
   const selectedProductMaxQty=Math.max(1,...selectedProductMonthly.map(m=>m.qty));
   const platformNames=['天猫','京东','抖音','小红书'];
   const platformYears=[...new Set([...platformCosts.map(r=>String(r.month_start||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
