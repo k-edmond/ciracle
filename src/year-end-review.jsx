@@ -48,6 +48,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [platformSales,setPlatformSales]=useState([]);
+  const [platformCosts,setPlatformCosts]=useState([]);
   const [platformExpenses,setPlatformExpenses]=useState([]);
   const [platformLoadError,setPlatformLoadError]=useState('');
   const [inventoryRows,setInventoryRows]=useState([]);
@@ -61,17 +62,20 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   useEffect(()=>{
     let alive=true;
     async function load(){
-      setLoading(true);setError('');
-      const [overviewResult,platformExpenseResult,inventoryResult]=await Promise.all([
+      setLoading(true);setError('');setPlatformLoadError('');
+      const [overviewResult,platformExpenseResult,inventoryResult,platformSalesResult,platformCostResult]=await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_platform_expense_items'),
-        supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000)
+        supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000),
+        supabase.from('v_sales_monthly_platform').select('period_start,platform,net_amount,sales_qty').eq('period_type','monthly').gte('period_start','2026-01-01').lte('period_start','2026-12-31'),
+        supabase.from('v_platform_monthly_product_cost_actual').select('month_start,platform,sales_cost,sales_gross_profit').gte('month_start','2026-01-01').lte('month_start','2026-12-31')
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
       if(platformExpenseResult.error){setPlatformLoadError(platformExpenseResult.error.message||'平台费用读取失败');setPlatformExpenses([]);}
       else {setPlatformExpenses((platformExpenseResult.data||[]).map(x=>({...x,amount:Number(x.amount||0)})));}
-      setPlatformSales(data?.profit||[]);
+      if(platformSalesResult.error||platformCostResult.error){setPlatformLoadError([platformSalesResult.error?.message,platformCostResult.error?.message].filter(Boolean).join('；')||'平台销售或产品成本读取失败');setPlatformSales([]);setPlatformCosts([]);}
+      else {setPlatformSales(platformSalesResult.data||[]);setPlatformCosts(platformCostResult.data||[]);}
       if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
       else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
@@ -97,7 +101,8 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     }
     load();
     return ()=>{alive=false;};
-  },[supabase]);  const salesRows=actual?.sales||[];
+  },[supabase]);
+  const salesRows=actual?.sales||[];
   const profitRows=actual?.profit||[];
   const productMap=new Map();
   salesRows.forEach(r=>{const key=String(r.code||r.name||'未命名产品');const p=productMap.get(key)||{code:r.code||'',name:r.name||r.code||'未命名产品',spec:r.spec||'',qty:0,amount:0};p.qty+=Number(r.qty||0);p.amount+=Number(r.amount||0);productMap.set(key,p);});
@@ -110,8 +115,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
   const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
   const platformNames=['天猫','京东','抖音','小红书'];
-  const platformProfitRows=platformSales.length?platformSales:profitRows;
-  const platformYears=[...new Set([...platformProfitRows.map(r=>String(r.sale_date||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
+  const platformYears=[...new Set([...platformSales.map(r=>String(r.period_start||'').slice(0,4)),...platformCosts.map(r=>String(r.month_start||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
   const platformMonthOptions=Array.from({length:12},(_,i)=>platformYear+'-'+String(i+1).padStart(2,'0'));
   const selectedPlatformMonth=platformMonth.startsWith(platformYear+'-')?platformMonth:platformYear+'-12';
   const platformPeriodEnd=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?selectedPlatformMonth:platformYear+'-12';
@@ -129,12 +133,15 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     if(type==='广告投放'||type==='广告账户付款'||item.includes('广告投放')||item.includes('广告账户付款')||item.includes('千牛广告'))return '广告投放';
     return '服务费扣点';
   };
+  const platformCodeByName={'天猫':'tmall','京东':'jd','抖音':'douyin','小红书':'xhs'};
   const platformSummary=platformNames.map(name=>{
-    const p=platformProfitRows.filter(r=>String(r.customer||'').includes(name)&&inPlatformPeriod(String(r.sale_date||'').slice(0,7)));
+    const platformCode=platformCodeByName[name];
+    const s=platformSales.filter(r=>r.platform===platformCode&&inPlatformPeriod(String(r.period_start||'').slice(0,7)));
+    const c=platformCosts.filter(r=>r.platform===platformCode&&inPlatformPeriod(String(r.month_start||'').slice(0,7)));
     const e=expenseRowsForRatio.filter(r=>r.platform===name);
-    const revenue=p.reduce((n,r)=>n+Number(r.revenue||0),0);
-    const cogs=p.reduce((n,r)=>n+Number(r.cost||0),0);
-    const gross=p.reduce((n,r)=>n+Number(r.gross??(Number(r.revenue||0)-Number(r.cost||0))),0);
+    const revenue=s.reduce((n,r)=>n+Number(r.net_amount||0),0);
+    const cogs=c.reduce((n,r)=>n+Number(r.sales_cost||0),0);
+    const gross=c.reduce((n,r)=>n+Number(r.sales_gross_profit||0),0);
     const classes=['广告投放','服务费扣点','客服','物流分摊'];
     const amounts=Object.fromEntries(classes.map(c=>[c,e.filter(r=>expenseClass(r)===c).reduce((n,r)=>n+Number(r.amount||0),0)]));
     const total=classes.reduce((n,c)=>n+amounts[c],0);
