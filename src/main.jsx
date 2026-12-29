@@ -892,7 +892,7 @@ function PlatformCostsDashboard({supabase}) {
  const platformOf=(row)=>row.platform||'';
  const classify=(row)=>row.expense_type||'其他平台费用';
  const platforms=['天猫','京东','小红书','抖音'];
- const years=[...new Set(rows.map(x=>String(x.month_start||'').slice(0,4)).filter(y=>/^20\\d{2}$/.test(y)))].sort();
+ const years=[...new Set(rows.map(x=>String(x.month_start||'').slice(0,4)).filter(y=>/^20\d{2}$/.test(y)))].sort();
  const visibleRows=rows.filter(x=>platforms.includes(platformOf(x))&&String(x.month_start||'').slice(0,4)===selectedYear);
  const categories=[...new Set(visibleRows.map(x=>x.expense_type||'其他平台费用'))].sort();
  const total=visibleRows.reduce((n,x)=>n+Number(x.amount||0),0);
