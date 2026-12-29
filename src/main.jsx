@@ -934,7 +934,7 @@ function PlatformCostsDashboard({supabase}) {
     <div className="upload-note"><b>统一口径</b><span>天猫按账单月份扣费合计；京东按结算月份及结算项目汇总，退款/退回保留负数调整；抖音按结算时间的支出合计组成项汇总（达人佣金已包含）；小红书只计消费扣款，不计充值。人工投放表中与自动流水重复的项目已标记为新版替代，不再累计。</span></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>统计口径</h2><p>平台费用与公司损益分开呈现，避免重复扣减。</p></div></div>
-    <div className="upload-note"><b>金额处理</b><span>一般平台费用按已确认的6%税率换算为不含税；天猫客服及抖音客服按用户确认的¥1,000/笔记录，不再二次扣税。当前明细仅作平台费用分析，不重复计入公司损益费用合计。</span></div>
+    <div className="upload-note"><b>金额处理</b><span>一般平台费用按已确认的6%税率换算为不含税；天猫与抖音客服按每个平台每月不含税¥1,000统一计入，不再二次扣税；缺少当月人工记录时由统一视图自动补齐。当前明细仅作平台费用分析，不重复计入公司损益费用合计。</span></div>
    </section>
   </>}
  </div>;
