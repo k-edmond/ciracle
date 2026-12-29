@@ -910,13 +910,13 @@ function PlatformCostsDashboard({supabase}) {
   {loading?<div className="empty-panel compact">正在读取平台费用…</div>:<>
    <div className="metrics">
     <Metric label="已录入费用明细（不含税）" value={'¥'+money(total)} hint="统一口径：平台自动扣款 + 广告投入 + 达人费用，已去除重复项目"/>
-    <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7):'暂无数据'}/>
+    <Metric label="覆盖月份" value={months.length+' 个月'} hint={months.length?months[0].slice(0,7)+' 至 '+months[months.length-1].slice(0,7)+' · 最多统计至2026年11月':'暂无数据'}/>
     <Metric label="待核对明细" value={count(pending)} hint="核对完成前不标记为最终确认"/>
    </div>
    <section className="panel"><div className="panel-head"><div><h2>四个平台费用汇总</h2><p>费用分类直接采用统一视图字段；广告、自动扣款、服务费、达人佣金及退款调整分开呈现。</p></div></div>
     {platformSummary.length?<div className="table-wrap"><table className="sales-table"><thead><tr><th>平台</th>{categories.map(c=><th key={c}>{c}</th>)}<th>合计</th><th>明细数</th></tr></thead><tbody>
      {platformSummary.map(p=><tr key={p.platform}><td>{p.platform}</td>{categories.map(c=><td key={c}>{p[c]?'¥'+money(p[c]):'—'}</td>)}<td className="strong-cell">¥{money(p.total)}</td><td>{count(p.count)}</td></tr>)}
-    </tbody><tfoot><tr><th>合计</th>{categories.map(c=><th key={c}>¥{money(platformSummary.reduce((n,p)=>n+Number(p[c]||0),0))}</th>)}<th>¥{money(total)}</th><th>{count(rows.length)}</th></tr></tfoot></table></div>:<div className="empty-panel compact">暂无平台费用明细。</div>}
+    </tbody><tfoot><tr><th>合计</th>{categories.map(c=><th key={c}>¥{money(platformSummary.reduce((n,p)=>n+Number(p[c]||0),0))}</th>)}<th>¥{money(total)}</th><th>{count(visibleRows.length)}</th></tr></tfoot></table></div>:<div className="empty-panel compact">暂无平台费用明细。</div>}
     <div className="upload-note"><b>分类说明</b><span>平台自动扣款按平台结算/账户流水记录；广告投入及达人合作按单独投放表；已在自动流水中出现的达人佣金、千帆及聚光费用不重复累计。</span></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>月度平台费用趋势</h2><p>单位：RMB，不含税。空白表示该月未录入，不代表金额为零。</p></div></div>
@@ -924,7 +924,7 @@ function PlatformCostsDashboard({supabase}) {
    </section>
    <section className="panel"><div className="panel-head"><div><h2>费用明细及核对状态</h2><p>保留原项目名称，并显示所属平台与费用类别。</p></div></div>
     <div className="table-wrap"><table className="sales-table"><thead><tr><th>月份</th><th>平台</th><th>费用项目</th><th>分类</th><th>金额（不含税）</th><th>状态</th></tr></thead><tbody>
-     {rows.map((row,i)=><tr key={row.source_row_ref+'|'+row.month_start+'|'+i}><td>{row.month_start.slice(0,7)}</td><td>{platformOf(row)}</td><td>{row.item_name}</td><td>{classify(row)}</td><td>¥{money(row.amount)}</td><td><span className="tag">{row.record_status==='reconciled'?'已核对':row.record_status==='unreviewed'?'待核对':row.record_status}</span></td></tr>)}
+     {visibleRows.map((row,i)=><tr key={row.source_row_ref+'|'+row.month_start+'|'+i}><td>{row.month_start.slice(0,7)}</td><td>{platformOf(row)}</td><td>{row.item_name}</td><td>{classify(row)}</td><td>¥{money(row.amount)}</td><td><span className="tag">{row.record_status==='reconciled'?'已核对':row.record_status==='unreviewed'?'待核对':row.record_status}</span></td></tr>)}
     </tbody></table></div>
    </section>
    <section className="panel"><div className="panel-head"><div><h2>自动扣款与重复排除规则</h2><p>自动扣款已纳入同一费用视图，不再作为待接入项目。</p></div></div>
