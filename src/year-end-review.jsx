@@ -55,7 +55,9 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const [inventoryLoadError,setInventoryLoadError]=useState('');
   const [selectedCustomer,setSelectedCustomer]=useState('');
   const [rankingMode,setRankingMode]=useState('amount');
-  const [platformPeriod,setPlatformPeriod]=useState('cumulative');
+  const [platformPeriod,setPlatformPeriod]=useState('ytd');
+  const [platformYear,setPlatformYear]=useState('2026');
+  const [platformMonth,setPlatformMonth]=useState('2026-11');
   useEffect(()=>{
     let alive=true;
     async function load(){
@@ -63,19 +65,19 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
       const [overviewResult,platformExpenseResult,inventoryResult]=await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_platform_expense_items'),
-        supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date','2026-11-30').order('as_of_date',{ascending:false}).limit(1000)
+        supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000)
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
       if(platformExpenseResult.error){setPlatformLoadError(platformExpenseResult.error.message||'平台费用读取失败');setPlatformExpenses([]);}
       else {setPlatformExpenses((platformExpenseResult.data||[]).map(x=>({...x,amount:Number(x.amount||0)})));}
-      setPlatformSales((data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11'));
+      setPlatformSales(data?.profit||[]);
       if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
       else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
-      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
-      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-11');
-      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.month_start||'').slice(0,7)<='2026-11'&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
+      const sales=(data?.sales||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-12');
+      const profit=(data?.profit||[]).filter(x=>String(x.sale_date||'').startsWith('2026-')&&String(x.sale_date||'').slice(0,7)<='2026-12');
+      const expenses=(data?.expenses||[]).filter(x=>String(x.month_start||'').startsWith('2026-')&&String(x.month_start||'').slice(0,7)<='2026-12'&&String(x.source_row_ref||'').endsWith('|period_total')&&x.record_status==='reconciled');
       const sum=(rows,key)=>rows.reduce((n,x)=>n+Number(x[key]||0),0);
       const cats=['sales_expense_total','admin_expense_total','finance_cost_total'];
       const months=[...new Set(expenses.map(x=>String(x.month_start).slice(0,7)))].filter(m=>cats.every(category=>expenses.filter(x=>String(x.month_start).slice(0,7)===m&&x.category===category).length===1));
@@ -109,10 +111,14 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
   const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
   const platformNames=['天猫','京东','抖音','小红书'];
-  const platformMonthOptions=Array.from({length:11},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
-  const periodLabel=platformPeriod==='cumulative'?'2026年1—11月':platformPeriod.slice(0,4)+'年'+Number(platformPeriod.slice(5,7))+'月';
-  const inPlatformPeriod=(month)=>platformPeriod==='cumulative'?month>='2026-01'&&month<='2026-11':month===platformPeriod;
-  const platformExpenseDetailRows=platformExpenses.filter(r=>(platformNames.includes(r.platform)||String(r.item_name||'').includes('蒲公英'))&&String(r.month_start||'').startsWith('2026-')&&String(r.month_start||'').slice(0,7)<='2026-11'&&inPlatformPeriod(String(r.month_start).slice(0,7))).sort((a,b)=>String(a.month_start).localeCompare(String(b.month_start))||String(a.platform).localeCompare(String(b.platform))||String(a.expense_type).localeCompare(String(b.expense_type))||String(a.item_name).localeCompare(String(b.item_name)));
+  const platformProfitRows=platformSales.length?platformSales:profitRows;
+  const platformYears=[...new Set([...platformProfitRows.map(r=>String(r.sale_date||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\\d{2}$/.test(y)))].sort();
+  const platformMonthOptions=Array.from({length:12},(_,i)=>platformYear+'-'+String(i+1).padStart(2,'0'));
+  const selectedPlatformMonth=platformMonth.startsWith(platformYear+'-')?platformMonth:platformYear+'-12';
+  const platformPeriodEnd=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?selectedPlatformMonth:platformYear+'-12';
+  const periodLabel=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?platformYear+'年1—'+Number(platformPeriodEnd.slice(5,7))+'月累计':platformYear+'年全年';
+  const inPlatformPeriod=(month)=>month>=platformYear+'-01'&&month<=platformPeriodEnd&&(platformPeriod!=='month'||month===selectedPlatformMonth);
+  const platformExpenseDetailRows=platformExpenses.filter(r=>(platformNames.includes(r.platform)||String(r.item_name||'').includes('蒲公英'))&&String(r.month_start||'').startsWith(platformYear+'-')&&inPlatformPeriod(String(r.month_start).slice(0,7))).sort((a,b)=>String(a.month_start).localeCompare(String(b.month_start))||String(a.platform).localeCompare(String(b.platform))||String(a.expense_type).localeCompare(String(b.expense_type))||String(a.item_name).localeCompare(String(b.item_name)));
   const isBrandPromotion=(r)=>String(r.item_name||'').includes('蒲公英')||String(r.source_row_ref||'').includes('xhs_pugongying');
   const brandPromotionTotal=platformExpenseDetailRows.filter(isBrandPromotion).reduce((n,r)=>n+Number(r.amount||0),0);
   const expenseRowsForRatio=platformExpenseDetailRows.filter(r=>!isBrandPromotion(r)&&platformNames.includes(r.platform));
@@ -124,14 +130,18 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     return '服务费扣点';
   };
   const platformSummary=platformNames.map(name=>{
-    const p=profitRows.filter(r=>String(r.customer||'').includes(name)&&inPlatformPeriod(String(r.sale_date||'').slice(0,7)));
+    const p=platformProfitRows.filter(r=>String(r.customer||'').includes(name)&&inPlatformPeriod(String(r.sale_date||'').slice(0,7)));
     const e=expenseRowsForRatio.filter(r=>r.platform===name);
     const revenue=p.reduce((n,r)=>n+Number(r.revenue||0),0);
     const cogs=p.reduce((n,r)=>n+Number(r.cost||0),0);
+    const gross=p.reduce((n,r)=>n+Number(r.gross??(Number(r.revenue||0)-Number(r.cost||0))),0);
     const classes=['广告投放','服务费扣点','客服','物流分摊'];
     const amounts=Object.fromEntries(classes.map(c=>[c,e.filter(r=>expenseClass(r)===c).reduce((n,r)=>n+Number(r.amount||0),0)]));
     const total=classes.reduce((n,c)=>n+amounts[c],0);
-    return {name,revenue,cogs,expense:total,...amounts,hasExpense:e.length>0,rate:revenue?total/revenue*100:null};
+    const contribution=gross-total;
+    const investment=cogs+total;
+    const adSpend=amounts['广告投放'];
+    return {name,revenue,cogs,gross,expense:total,contribution,investment,adSpend,...amounts,rate:revenue?total/revenue*100:null,roi:investment?contribution/investment*100:null,roas:adSpend?revenue/adSpend:null,contributionMargin:revenue?contribution/revenue*100:null};
   });
   const platformExpenseTotals=Object.fromEntries(['广告投放','服务费扣点','客服','物流分摊'].map(c=>[c,platformSummary.reduce((n,p)=>n+Number(p[c]||0),0)]));
   const inventoryMovement=new Map();
@@ -220,13 +230,20 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     <Section number="01-B" title={tr('四个平台投入产出分析','4개 플랫폼 매출 대비 비용 분석')} subtitle={tr('销售额、产品成本及平台费用统一按所选期间汇总；物流费用按每月80%分摊后再累计。','매출·제품원가·플랫폼 비용을 동일한 기간으로 집계하고, 물류비는 매월 80% 배부한 금액을 합산합니다.')}>
       <div className="yer-platform-period">
         <div><b>{tr('统计期间','조회 기간')}</b><span>{periodLabel}</span></div>
-        <div className="yer-toggle">
-          <button className={platformPeriod==='cumulative'?'active':''} onClick={()=>setPlatformPeriod('cumulative')}>{tr('1—11月累计','1~11월 누계')}</button>
-          <select value={platformPeriod} onChange={e=>setPlatformPeriod(e.target.value)} aria-label={tr('选择月份','월 선택')}>
-            <option value="cumulative">{tr('1—11月累计','1~11월 누계')}</option>
+        <div className="yer-period-controls">
+          <select value={platformYear} onChange={e=>{setPlatformYear(e.target.value);setPlatformMonth(e.target.value+'-12');}} aria-label={tr('选择年度','연도 선택')}>
+            {platformYears.map(y=><option key={y} value={y}>{y}年</option>)}
+            {!platformYears.includes(platformYear)&&<option value={platformYear}>{platformYear}年</option>}
+          </select>
+          <select value={selectedPlatformMonth} onChange={e=>setPlatformMonth(e.target.value)} aria-label={tr('选择月份','월 선택')}>
             {platformMonthOptions.map(m=><option key={m} value={m}>{Number(m.slice(5,7))}月</option>)}
           </select>
         </div>
+      </div>
+      <div className="yer-period-tabs">
+        <button className={platformPeriod==='month'?'active':''} onClick={()=>setPlatformPeriod('month')}>{tr('当月','당월')}</button>
+        <button className={platformPeriod==='ytd'?'active':''} onClick={()=>setPlatformPeriod('ytd')}>{tr('年初至所选月累计','연초~선택월 누계')}</button>
+        <button className={platformPeriod==='year'?'active':''} onClick={()=>setPlatformPeriod('year')}>{tr('全年','연간')}</button>
       </div>
       {platformLoadError&&<div className="yer-data-foot">{tr('平台数据读取提示：','플랫폼 데이터 조회 안내: ')}{platformLoadError}</div>}
       <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table">
@@ -242,6 +259,13 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         </tbody></table></div>
         {!platformExpenseDetailRows.length&&<div className="yer-empty">{tr('暂无平台费用明细。','플랫폼 비용 내역이 없습니다.')}</div>}
       </details>
+      <Section number="ROI" title={tr('平台ROI与广告投产分析','플랫폼 ROI 및 광고 효율 분석')} subtitle={tr('先看扣除产品成本及平台费用后的经营贡献，再看投入回报；广告ROAS单独列示，避免与整体ROI混淆。','제품원가와 플랫폼 비용을 차감한 운영 기여이익을 기준으로 전체 ROI를 보고, 광고 ROAS는 별도로 구분합니다.')}>
+        <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table">
+          <thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('销售毛利','매출총이익')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('经营贡献','운영 기여이익')}</th><th>{tr('投入成本（产品成本+平台费用）','투입원가(제품원가+플랫폼 비용)')}</th><th>{tr('平台ROI','플랫폼 ROI')}</th><th>{tr('广告ROAS','광고 ROAS')}</th><th>{tr('贡献利润率','기여이익률')}</th></tr></thead>
+          <tbody>{platformSummary.map(p=><tr key={p.name}><td><b>{p.name}</b></td><td>{money(p.gross)}</td><td>{money(p.expense)}</td><td>{money(p.contribution)}</td><td>{money(p.investment)}</td><td><b>{p.roi==null?'—':p.roi.toFixed(2)+'%'}</b></td><td>{p.roas==null?'—':p.roas.toFixed(2)+'x'}</td><td>{p.contributionMargin==null?'—':p.contributionMargin.toFixed(2)+'%'}</td></tr>)}</tbody>
+        </table></div>
+        <div className="yer-data-foot">{tr('平台ROI=(销售毛利－平台费用)÷(产品成本＋平台费用)；广告ROAS=平台销售额÷广告投放。蒲公英品牌推广不分摊到单个平台，因此不计入平台ROI和平台费用率。平台ROI不是广告ROAS。','플랫폼 ROI=(매출총이익－플랫폼 비용)÷(제품원가＋플랫폼 비용). 광고 ROAS=플랫폼 매출÷광고비. 蒲公英 브랜드 홍보비는 개별 플랫폼에 배부하지 않으므로 플랫폼 ROI와 비용률에서 제외합니다. ROI와 ROAS는 서로 다른 지표입니다.')}</div>
+      </Section>
       <div className="yer-data-foot">{tr('平台费用统一读取平台费用明细所使用的 v_platform_expense_items 数据视图。物流费用逐月按公司物流费用的80%计提，并按当月四个平台销售额占比分摊；累计期间为各月分摊额之和，不使用单月销售比例重新分配。','플랫폼 비용은 플랫폼 비용명세와 동일한 v_platform_expense_items 데이터 뷰를 사용합니다. 물류비는 매월 회사 물류비의 80%를 해당 월 4개 플랫폼 매출 비중으로 배부합니다. 누계는 월별 배부액의 합이며, 특정 월의 매출 비중으로 다시 배분하지 않습니다.')}</div>
     </Section>
 
