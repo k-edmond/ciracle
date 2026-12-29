@@ -141,7 +141,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     const contribution=gross-total;
     const investment=cogs+total;
     const adSpend=amounts['广告投放'];
-    return {name,revenue,cogs,gross,expense:total,contribution,investment,adSpend,...amounts,rate:revenue?total/revenue*100:null,roi:investment?contribution/investment*100:null,roas:adSpend?revenue/adSpend:null,contributionMargin:revenue?contribution/revenue*100:null};
+    return {name,revenue,cogs,gross,expense:total,contribution,investment,adSpend,...amounts,rate:revenue?total/revenue*100:null,roi:investment?contribution/investment*100:null,mer:adSpend?revenue/adSpend:null,contributionMargin:revenue?contribution/revenue*100:null};
   });
   const platformExpenseTotals=Object.fromEntries(['广告投放','服务费扣点','客服','物流分摊'].map(c=>[c,platformSummary.reduce((n,p)=>n+Number(p[c]||0),0)]));
   const inventoryMovement=new Map();
@@ -259,12 +259,12 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         </tbody></table></div>
         {!platformExpenseDetailRows.length&&<div className="yer-empty">{tr('暂无平台费用明细。','플랫폼 비용 내역이 없습니다.')}</div>}
       </details>
-      <Section number="ROI" title={tr('平台ROI与广告投产分析','플랫폼 ROI 및 광고 효율 분석')} subtitle={tr('先看扣除产品成本及平台费用后的经营贡献，再看投入回报；广告ROAS单独列示，避免与整体ROI混淆。','제품원가와 플랫폼 비용을 차감한 운영 기여이익을 기준으로 전체 ROI를 보고, 광고 ROAS는 별도로 구분합니다.')}>
+      <Section number="ROI" title={tr('平台ROI与广告投产分析','플랫폼 ROI 및 광고 효율 분석')} subtitle={tr('先看扣除产品成本及平台费用后的经营贡献；整体平台收入与广告费之比仅作营销效率参考，不代表广告归因ROAS。','제품원가와 플랫폼 비용을 차감한 운영 기여이익을 기준으로 플랫폼 투자수익률을 보고, 전체 플랫폼 매출 대비 광고비 배수는 참고 지표로 구분합니다.')}>
         <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table">
-          <thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('销售毛利','매출총이익')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('经营贡献','운영 기여이익')}</th><th>{tr('投入成本（产品成本+平台费用）','투입원가(제품원가+플랫폼 비용)')}</th><th>{tr('平台ROI','플랫폼 ROI')}</th><th>{tr('广告ROAS','광고 ROAS')}</th><th>{tr('贡献利润率','기여이익률')}</th></tr></thead>
+          <thead><tr><th>{tr('平台','플랫폼')}</th><th>{tr('销售毛利','매출총이익')}</th><th>{tr('平台费用','플랫폼 비용')}</th><th>{tr('经营贡献','운영 기여이익')}</th><th>{tr('投入成本（产品成本+平台费用）','투입원가(제품원가+플랫폼 비용)')}</th><th>{tr('平台ROI','플랫폼 ROI')}</th><th>{tr('平台收入/广告费（MER）','플랫폼 매출/광고비 배수(MER)')}</th><th>{tr('贡献利润率','기여이익률')}</th></tr></thead>
           <tbody>{platformSummary.map(p=><tr key={p.name}><td><b>{p.name}</b></td><td>{money(p.gross)}</td><td>{money(p.expense)}</td><td>{money(p.contribution)}</td><td>{money(p.investment)}</td><td><b>{p.roi==null?'—':p.roi.toFixed(2)+'%'}</b></td><td>{p.roas==null?'—':p.roas.toFixed(2)+'x'}</td><td>{p.contributionMargin==null?'—':p.contributionMargin.toFixed(2)+'%'}</td></tr>)}</tbody>
         </table></div>
-        <div className="yer-data-foot">{tr('平台ROI=(销售毛利－平台费用)÷(产品成本＋平台费用)；广告ROAS=平台销售额÷广告投放。蒲公英品牌推广不分摊到单个平台，因此不计入平台ROI和平台费用率。平台ROI不是广告ROAS。','플랫폼 ROI=(매출총이익－플랫폼 비용)÷(제품원가＋플랫폼 비용). 광고 ROAS=플랫폼 매출÷광고비. 蒲公英 브랜드 홍보비는 개별 플랫폼에 배부하지 않으므로 플랫폼 ROI와 비용률에서 제외합니다. ROI와 ROAS는 서로 다른 지표입니다.')}</div>
+        <div className="yer-data-foot">{tr('平台ROI=(销售毛利－平台费用)÷(产品成本＋平台费用)；平台收入/广告费（MER）=平台销售额÷广告投放，不等于广告归因ROAS。蒲公英品牌推广不分摊到单个平台，因此不计入平台ROI和平台费用率。平台ROI不是广告ROAS。','플랫폼 ROI=(매출총이익－플랫폼 비용)÷(제품원가＋플랫폼 비용). 플랫폼 매출/광고비 배수(MER)=플랫폼 매출÷광고비이며, 광고 기여매출 기반의 ROAS가 아닙니다. 蒲公英 브랜드 홍보비는 개별 플랫폼에 배부하지 않으므로 플랫폼 ROI와 비용률에서 제외합니다. ROI와 ROAS는 서로 다른 지표입니다.')}</div>
       </Section>
       <div className="yer-data-foot">{tr('平台费用统一读取平台费用明细所使用的 v_platform_expense_items 数据视图。物流费用逐月按公司物流费用的80%计提，并按当月四个平台销售额占比分摊；累计期间为各月分摊额之和，不使用单月销售比例重新分配。','플랫폼 비용은 플랫폼 비용명세와 동일한 v_platform_expense_items 데이터 뷰를 사용합니다. 물류비는 매월 회사 물류비의 80%를 해당 월 4개 플랫폼 매출 비중으로 배부합니다. 누계는 월별 배부액의 합이며, 특정 월의 매출 비중으로 다시 배분하지 않습니다.')}</div>
     </Section>
