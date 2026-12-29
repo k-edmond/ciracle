@@ -222,7 +222,8 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <div><b>{tr('统计期间','조회 기간')}</b><span>{periodLabel}</span></div>
         <div className="yer-toggle">
           <button className={platformPeriod==='cumulative'?'active':''} onClick={()=>setPlatformPeriod('cumulative')}>{tr('1—11月累计','1~11월 누계')}</button>
-          <select value={platformPeriod==='cumulative'?'2026-11':platformPeriod} onChange={e=>setPlatformPeriod(e.target.value)} aria-label={tr('选择月份','월 선택')}>
+          <select value={platformPeriod} onChange={e=>setPlatformPeriod(e.target.value)} aria-label={tr('选择月份','월 선택')}>
+            <option value="cumulative">{tr('1—11月累计','1~11월 누계')}</option>
             {platformMonthOptions.map(m=><option key={m} value={m}>{Number(m.slice(5,7))}月</option>)}
           </select>
         </div>
