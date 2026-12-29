@@ -112,7 +112,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
   const platformNames=['天猫','京东','抖音','小红书'];
   const platformProfitRows=platformSales.length?platformSales:profitRows;
-  const platformYears=[...new Set([...platformProfitRows.map(r=>String(r.sale_date||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\\d{2}$/.test(y)))].sort();
+  const platformYears=[...new Set([...platformProfitRows.map(r=>String(r.sale_date||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
   const platformMonthOptions=Array.from({length:12},(_,i)=>platformYear+'-'+String(i+1).padStart(2,'0'));
   const selectedPlatformMonth=platformMonth.startsWith(platformYear+'-')?platformMonth:platformYear+'-12';
   const platformPeriodEnd=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?selectedPlatformMonth:platformYear+'-12';
