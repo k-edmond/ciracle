@@ -489,3 +489,12 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .yer-brand-promotion span{font-size:13px;color:var(--muted,#64748b)}
 .yer-brand-promotion b{font-size:18px;font-variant-numeric:tabular-nums}
 @media(max-width:760px){.yer-platform-period{align-items:flex-start;flex-direction:column}.yer-platform-period .yer-toggle{width:100%;display:flex;gap:8px}.yer-platform-period select{flex:1}}
+
+/* Dynamic year and period controls for platform comparison */
+.yer-period-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.yer-period-controls select,.section-actions select{min-height:36px;padding:6px 10px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.yer-period-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.yer-period-tabs button{border:1px solid var(--line,#d1d5db);border-radius:8px;padding:8px 13px;background:var(--surface,#fff);color:inherit}
+.yer-period-tabs button.active{border-color:var(--accent,#9b5965);background:var(--surface-soft,#f7f7f8);font-weight:650}
+.section-actions{display:flex;align-items:center;gap:8px}
+@media(max-width:760px){.yer-period-controls,.section-actions{width:100%}.yer-period-controls select,.section-actions select{flex:1}.yer-period-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.yer-period-tabs button{padding:8px 6px;font-size:12px}}
