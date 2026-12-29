@@ -47,7 +47,6 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const [actual,setActual]=useState(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
-  const [platformSales,setPlatformSales]=useState([]);
   const [platformCosts,setPlatformCosts]=useState([]);
   const [platformExpenses,setPlatformExpenses]=useState([]);
   const [platformLoadError,setPlatformLoadError]=useState('');
@@ -55,6 +54,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const [inventoryAsOfDate,setInventoryAsOfDate]=useState('');
   const [inventoryLoadError,setInventoryLoadError]=useState('');
   const [selectedCustomer,setSelectedCustomer]=useState('');
+  const [selectedProductKey,setSelectedProductKey]=useState('');
   const [rankingMode,setRankingMode]=useState('amount');
   const [platformPeriod,setPlatformPeriod]=useState('ytd');
   const [platformYear,setPlatformYear]=useState('2026');
@@ -63,19 +63,18 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     let alive=true;
     async function load(){
       setLoading(true);setError('');setPlatformLoadError('');
-      const [overviewResult,platformExpenseResult,inventoryResult,platformSalesResult,platformCostResult]=await Promise.all([
+      const [overviewResult,platformExpenseResult,inventoryResult,platformCostResult]=await Promise.all([
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_platform_expense_items'),
         supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000),
-        supabase.from('v_sales_monthly_platform').select('period_start,platform,net_amount,sales_qty').eq('period_type','monthly').gte('period_start','2026-01-01').lte('period_start','2026-12-31'),
         supabase.from('v_platform_monthly_product_cost_actual').select('month_start,platform,sales_cost,sales_gross_profit').gte('month_start','2026-01-01').lte('month_start','2026-12-31')
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
       if(platformExpenseResult.error){setPlatformLoadError(platformExpenseResult.error.message||'平台费用读取失败');setPlatformExpenses([]);}
       else {setPlatformExpenses((platformExpenseResult.data||[]).map(x=>({...x,amount:Number(x.amount||0)})));}
-      if(platformSalesResult.error||platformCostResult.error){setPlatformLoadError([platformSalesResult.error?.message,platformCostResult.error?.message].filter(Boolean).join('；')||'平台销售或产品成本读取失败');setPlatformSales([]);setPlatformCosts([]);}
-      else {setPlatformSales(platformSalesResult.data||[]);setPlatformCosts(platformCostResult.data||[]);}
+      if(platformCostResult.error){setPlatformLoadError(platformCostResult.error.message||'金蝶平台销售及产品成本读取失败');setPlatformCosts([]);}
+      else {setPlatformCosts(platformCostResult.data||[]);}
       if(inventoryResult.error){setInventoryLoadError(inventoryResult.error.message||'库存资料读取失败');setInventoryRows([]);setInventoryAsOfDate('');}
       else {const rows=inventoryResult.data||[];const latest=rows[0]?.as_of_date||'';setInventoryAsOfDate(latest);setInventoryRows(latest?rows.filter(r=>r.as_of_date===latest):[]);}
       if(loadError){setError(loadError.message||'读取年度经营数据失败');setLoading(false);return;}
@@ -110,12 +109,16 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   profitRows.forEach(r=>{const key=String(r.code||'');if(!key)return;const p=productProfit.get(key)||{cost:0,gross:0,revenue:0};p.cost+=Number(r.cost||0);p.gross+=Number(r.gross??(Number(r.revenue||0)-Number(r.cost||0)));p.revenue+=Number(r.revenue||0);productProfit.set(key,p);});
   const products=[...productMap.values()].map(p=>{const pr=productProfit.get(String(p.code));return {...p,cost:pr?pr.cost:null,gross:pr?pr.gross:null,margin:pr&&pr.revenue?pr.gross/pr.revenue*100:null};}).sort((a,b)=>b.amount-a.amount);
   const customersMap=new Map();
-  salesRows.forEach(r=>{const name=String(r.customer||'未注明交易方').replaceAll('上海哆薇贸易有限公司','上海煜磊国际贸易有限公司');const c=customersMap.get(name)||{name,amount:0,qty:0,products:new Map()};c.amount+=Number(r.amount||0);c.qty+=Number(r.qty||0);const key=String(r.code||r.name||'未命名产品');const p=c.products.get(key)||{name:r.name||r.code||'未命名产品',amount:0,qty:0};p.amount+=Number(r.amount||0);p.qty+=Number(r.qty||0);c.products.set(key,p);customersMap.set(name,c);});
-  const customers=[...customersMap.values()].sort((a,b)=>b.amount-a.amount);
+  salesRows.forEach(r=>{const name=String(r.customer||'未注明交易方').replaceAll('上海哆薇贸易有限公司','上海煜磊国际贸易有限公司');const c=customersMap.get(name)||{name,amount:0,qty:0,products:new Map()};c.amount+=Number(r.amount||0);c.qty+=Number(r.qty||0);const key=String(r.code||r.name||'未命名产品');const p=c.products.get(key)||{code:r.code||'',name:r.name||r.code||'未命名产品',spec:r.spec||'',amount:0,qty:0};p.amount+=Number(r.amount||0);p.qty+=Number(r.qty||0);c.products.set(key,p);customersMap.set(name,c);});
+  const customers=[...customersMap.values()].sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name));
   const activeCustomer=customers.find(c=>c.name===selectedCustomer)||customers[0];
-  const rankedProducts=[...products].sort((a,b)=>rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount).slice(0,10);
+  const rankedProducts=[...products].sort((a,b)=>(rankingMode==='qty'?b.qty-a.qty:b.amount-a.amount)||a.name.localeCompare(b.name)).slice(0,10);
+  const productIdentity=p=>String(p.code||'')+'::'+String(p.name||'');
+  const selectedProduct=products.find(p=>productIdentity(p)===selectedProductKey)||null;
+  const selectedProductMonthly=selectedProduct?MONTH_NAMES.slice(0,11).map((month,index)=>{const ym='2026-'+String(index+1).padStart(2,'0');const rows=salesRows.filter(r=>String(r.sale_date||'').slice(0,7)===ym&&(selectedProduct.code?String(r.code||'')===String(selectedProduct.code):String(r.name||'')===selectedProduct.name));return {month,qty:rows.reduce((n,r)=>n+Number(r.qty||0),0),amount:rows.reduce((n,r)=>n+Number(r.amount||0),0)};}):[];
+  const selectedProductMaxQty=Math.max(1,...selectedProductMonthly.map(m=>m.qty));
   const platformNames=['天猫','京东','抖音','小红书'];
-  const platformYears=[...new Set([...platformSales.map(r=>String(r.period_start||'').slice(0,4)),...platformCosts.map(r=>String(r.month_start||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
+  const platformYears=[...new Set([...platformCosts.map(r=>String(r.month_start||'').slice(0,4)),...platformExpenses.map(r=>String(r.month_start||'').slice(0,4))].filter(y=>/^20\d{2}$/.test(y)))].sort();
   const platformMonthOptions=Array.from({length:12},(_,i)=>platformYear+'-'+String(i+1).padStart(2,'0'));
   const selectedPlatformMonth=platformMonth.startsWith(platformYear+'-')?platformMonth:platformYear+'-12';
   const platformPeriodEnd=platformPeriod==='month'?selectedPlatformMonth:platformPeriod==='ytd'?selectedPlatformMonth:platformYear+'-12';
@@ -136,10 +139,9 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
   const platformCodeByName={'天猫':'tmall','京东':'jd','抖音':'douyin','小红书':'xhs'};
   const platformSummary=platformNames.map(name=>{
     const platformCode=platformCodeByName[name];
-    const s=platformSales.filter(r=>r.platform===platformCode&&inPlatformPeriod(String(r.period_start||'').slice(0,7)));
     const c=platformCosts.filter(r=>r.platform===platformCode&&inPlatformPeriod(String(r.month_start||'').slice(0,7)));
     const e=expenseRowsForRatio.filter(r=>r.platform===name);
-    const revenue=s.reduce((n,r)=>n+Number(r.net_amount||0),0);
+    const revenue=c.reduce((n,r)=>n+Number(r.sales_revenue||0),0);
     const cogs=c.reduce((n,r)=>n+Number(r.sales_cost||0),0);
     const gross=c.reduce((n,r)=>n+Number(r.sales_gross_profit||0),0);
     const classes=['广告投放','服务费扣点','客服','物流分摊'];
@@ -222,15 +224,16 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     <Section number="01-A" title={tr('产品与客户贡献排名','제품·거래처 매출 TOP')} subtitle={tr('按2026年金蝶销售明细统计，帮助识别真正贡献销售的产品与客户。','2026년 金蝶 판매 상세 기준으로 매출을 견인한 제품과 거래처를 확인합니다.')}>
       <div className="yer-analysis-grid">
         <div className="yer-analysis-panel">
-          <div className="yer-analysis-head"><div><h4>{tr('产品销售 TOP 10','제품 매출 TOP 10')}</h4><p>{tr('可切换销售额与销售数量排名','매출액·판매수량 순위 전환')}</p></div><div className="yer-toggle"><button className={rankingMode==='amount'?'active':''} onClick={()=>setRankingMode('amount')}>{tr('销售额','매출액')}</button><button className={rankingMode==='qty'?'active':''} onClick={()=>setRankingMode('qty')}>{tr('数量','수량')}</button></div></div>
-          {rankedProducts.length?rankedProducts.map((p,i)=><div className="yer-rank-row" key={p.code||p.name}><div className="yer-rank-num">{String(i+1).padStart(2,'0')}</div><div className="yer-rank-main"><div className="yer-rank-label"><b>{p.name}</b><span>{rankingMode==='qty'?p.qty.toLocaleString('zh-CN')+' 件':money(p.amount)}</span></div><div className="yer-rank-track"><i style={{width:((rankingMode==='qty'?p.qty:p.amount)/maxRank*100)+'%'}}/></div><small>{p.spec||p.code||tr('规格未记录','규격 미기재')} · {tr('毛利率','매출총이익률')} {p.margin==null?'—':p.margin.toFixed(1)+'%'}</small></div></div>):<div className="yer-empty">{tr('暂无可用产品销售明细','제품별 판매 상세 데이터가 없습니다.')}</div>}
+          <div className="yer-analysis-head"><div><h4>{tr('产品销售 TOP 10','제품 매출 TOP 10')}</h4><p>{tr('同时显示销售额和数量；点击产品查看月度销售数量变化','매출액과 판매수량을 함께 표시하고, 제품을 클릭하면 월별 판매수량 추이를 확인합니다.')}</p></div><div className="yer-toggle"><button className={rankingMode==='amount'?'active':''} onClick={()=>setRankingMode('amount')}>{tr('按销售额排序','매출액 순')}</button><button className={rankingMode==='qty'?'active':''} onClick={()=>setRankingMode('qty')}>{tr('按数量排序','수량 순')}</button></div></div>
+          {rankedProducts.length?rankedProducts.map((p,i)=>{const key=productIdentity(p),selected=selectedProductKey===key;return <button type="button" className="yer-rank-row yer-product-rank-row" key={key} onClick={()=>setSelectedProductKey(key)} style={{width:'100%',border:0,background:selected?'#fff4f5':'transparent',textAlign:'left',cursor:'pointer',padding:'5px 8px',color:'inherit',font:'inherit',borderRadius:8}}><div className="yer-rank-num">{String(i+1).padStart(2,'0')}</div><div className="yer-rank-main"><div className="yer-rank-label"><b>{p.name}</b><span>{money(p.amount)} · {p.qty.toLocaleString('zh-CN')} 件</span></div><div className="yer-rank-track"><i style={{width:((rankingMode==='qty'?p.qty:p.amount)/maxRank*100)+'%'}}/></div><small>{p.spec||p.code||tr('规格未记录','규격 미기재')} · {tr('毛利率','매출총이익률')} {p.margin==null?'—':p.margin.toFixed(1)+'%'}</small></div></button>}):<div className="yer-empty">{tr('暂无可用产品销售明细','제품별 판매 상세 데이터가 없습니다.')}</div>}
         </div>
         <div className="yer-analysis-panel">
           <div className="yer-analysis-head"><div><h4>{tr('交易客户 TOP 10','거래처 매출 TOP 10')}</h4><p>{tr('选择客户查看其主力产品构成','거래처를 선택하면 주력 제품 구성을 확인할 수 있습니다.')}</p></div></div>
           {customers.length?customers.slice(0,10).map((c,i)=><button className={'yer-customer-row '+((activeCustomer?.name===c.name)?'selected':'')} key={c.name} onClick={()=>setSelectedCustomer(c.name)}><span className="yer-rank-num">{String(i+1).padStart(2,'0')}</span><span className="yer-customer-name">{c.name}</span><span className="yer-customer-value">{money(c.amount)}</span><span className="yer-customer-track"><i style={{width:(c.amount/maxCustomer*100)+'%'}}/></span></button>):<div className="yer-empty">{tr('暂无可用客户销售明细','거래처별 판매 상세 데이터가 없습니다.')}</div>}
-          {activeCustomer&&<div className="yer-customer-detail"><b>{activeCustomer.name} · {tr('产品 TOP 5','제품 TOP 5')}</b>{[...activeCustomer.products.values()].sort((a,b)=>b.amount-a.amount).slice(0,5).map((p,i)=><div key={p.name}><span>{i+1}. {p.name}</span><strong>{money(p.amount)}</strong></div>)}</div>}
+          {activeCustomer&&<div className="yer-customer-detail"><b>{activeCustomer.name} · {tr('产品 TOP 5','제품 TOP 5')}</b>{[...activeCustomer.products.values()].sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name)||String(a.code||'').localeCompare(String(b.code||''))).slice(0,5).map((p,i)=><div key={String(p.code||'')+'|'+p.name}><span>{i+1}. {p.name}{p.code?' · '+p.code:''}</span><strong>{money(p.amount)}</strong></div>)}</div>}
         </div>
       </div>
+      {selectedProduct&&<div className="yer-analysis-panel yer-product-trend" style={{marginTop:16}}><div className="yer-analysis-head"><div><h4>{selectedProduct.name} · {tr('月度销售数量趋势','월별 판매수량 추이')}</h4><p>{tr('2026年1—11月 · 按金蝶销售利润表统计','2026년 1~11월 · 金蝶 판매이윤표 기준')}</p></div><button type="button" onClick={()=>setSelectedProductKey('')} className="yer-toggle">{tr('收起','닫기')}</button></div><div style={{display:'flex',gap:24,flexWrap:'wrap',marginBottom:10}}><span>{tr('累计销售额','누적 매출')}：<b>{money(selectedProduct.amount)}</b></span><span>{tr('累计销售数量','누적 판매수량')}：<b>{selectedProduct.qty.toLocaleString('zh-CN')} 件</b></span></div><svg viewBox="0 0 770 190" role="img" aria-label={tr('产品月度销售数量柱状图','제품 월별 판매수량 막대그래프')} style={{width:'100%',height:'auto',display:'block'}}><line x1="24" y1="142" x2="750" y2="142" stroke="#d9dce2" strokeWidth="1"/>{selectedProductMonthly.map((m,i)=>{const h=m.qty?Math.max(3,m.qty/selectedProductMaxQty*94):0,x=34+i*65,y=142-h;return <g key={m.month}><rect x={x} y={y} width="34" height={h} rx="4" fill="#d7a0aa"/><text x={x+17} y={Math.max(14,y-7)} textAnchor="middle" fontSize="10" fill="#59616b">{m.qty?m.qty.toLocaleString('zh-CN'):''}</text><text x={x+17} y="163" textAnchor="middle" fontSize="10" fill="#7b828b">{m.month}</text></g>;})}</svg></div>}
       <div className="yer-data-foot">{tr('产品和客户排名均使用金蝶销售明细中的实际记录；产品毛利率仅在销售利润表存在对应产品成本时显示。','제품·거래처 순위는 金蝶 판매 상세의 실제 기록 기준이며, 제품 원가 데이터가 연결된 경우에만 매출총이익률을 표시합니다.')}</div>
     </Section>
 
@@ -258,7 +261,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         <tbody>{platformSummary.map(p=><tr key={p.name}><td><b>{p.name}</b></td><td>{money(p.revenue)}</td><td>{money(p.cogs)}</td>{['广告投放','服务费扣点','客服','物流分摊'].map(c=><td key={c}>{money(p[c])}<small className="yer-expense-rate">{p.revenue?(p[c]/p.revenue*100).toFixed(2)+'%':'—'}</small></td>)}<td><b>{p.rate==null?'—':p.rate.toFixed(2)+'%'}</b></td></tr>)}</tbody>
         <tfoot><tr><th>{tr('合计','합계')}</th><th>{money(platformSummary.reduce((n,p)=>n+p.revenue,0))}</th><th>{money(platformSummary.reduce((n,p)=>n+p.cogs,0))}</th>{['广告投放','服务费扣点','客服','物流分摊'].map(c=><th key={c}>{money(platformExpenseTotals[c])}</th>)}<th>{(()=>{const rev=platformSummary.reduce((n,p)=>n+p.revenue,0),exp=platformSummary.reduce((n,p)=>n+p.expense,0);return rev?(exp/rev*100).toFixed(2)+'%':'—';})()}</th></tr></tfoot>
       </table></div>
-      <div className="yer-data-foot">{tr('各费用大类金额下方显示该类费用占对应平台销售额的比例；平台费用率为四类费用合计÷平台销售额。小红书蒲公英及水下达人推广属于品牌推广费用，不计入上述费用率。','각 비용 대분류 금액 아래에는 해당 플랫폼 매출 대비 비율을 표시합니다. 플랫폼 비용률은 4개 대분류 합계÷플랫폼 매출입니다. 샤오홍슈 蒲公英 및 수하达人은 브랜드 홍보비이므로 비용률에서 제외합니다.')}</div>
+      <div className="yer-data-foot">{tr('平台销售额与产品成本均采用金蝶销售利润表不含税口径；平台原始结算数据用于核对，不与金蝶成本混合计算。平台费用率为四类费用合计÷平台销售额。小红书蒲公英及水下达人推广属于品牌推广费用，不计入上述费用率。','플랫폼 매출과 제품원가는 金蝶 판매이윤표의 부가세 제외 기준으로 통일합니다. 플랫폼 원본 정산 데이터는 대조용이며 金蝶 원가와 혼합 계산하지 않습니다. 플랫폼 비용률은 4개 비용 합계÷플랫폼 매출입니다. 샤오홍슈 蒲公英 및 수하达人은 브랜드 홍보비이므로 비용률에서 제외합니다.')}</div>
       <div className="yer-brand-promotion"><span>{tr('品牌推广费用（蒲公英 + 水下达人，不计入广告费）','브랜드 홍보비(蒲公英 + 수하达人, 광고비 제외)')}</span><b>{money(brandPromotionTotal)}</b></div>
       <details className="yer-expense-details" open><summary>{tr('查看费用大类及细分明细','비용 대분류 및 세부 내역 보기')} · {periodLabel}</summary>
         <div className="yer-inventory-table-wrap"><table className="yer-inventory-table yer-expense-table"><thead><tr><th>{tr('月份','월')}</th><th>{tr('平台','플랫폼')}</th><th>{tr('费用大类','비용 대분류')}</th><th>{tr('费用明细','세부 비용')}</th><th>{tr('金额（不含税）','금액(부가세 제외)')}</th></tr></thead><tbody>
