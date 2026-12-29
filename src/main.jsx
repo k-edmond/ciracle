@@ -888,20 +888,21 @@ function PlatformCostsDashboard({supabase}) {
   setLoading(false);
  }
  useEffect(()=>{load();},[]);
- const platformOf=(row)=>row.platform||'未分配平台';
+ const platformOf=(row)=>row.platform||'';
  const classify=(row)=>row.expense_type||'其他平台费用';
- const platforms=['天猫','京东','小红书','抖音','未分配平台'];
- const categories=[...new Set(rows.map(x=>x.expense_type||'其他平台费用'))].sort();
- const total=rows.reduce((n,x)=>n+Number(x.amount||0),0);
- const months=[...new Set(rows.map(x=>x.month_start))].sort();
- const pending=rows.filter(x=>x.record_status==='unreviewed').length;
+ const platforms=['天猫','京东','小红书','抖音'];
+ const visibleRows=rows.filter(x=>platforms.includes(platformOf(x))&&String(x.month_start||'').slice(0,7)>='2026-01'&&String(x.month_start||'').slice(0,7)<='2026-11');
+ const categories=[...new Set(visibleRows.map(x=>x.expense_type||'其他平台费用'))].sort();
+ const total=visibleRows.reduce((n,x)=>n+Number(x.amount||0),0);
+ const months=[...new Set(visibleRows.map(x=>x.month_start))].sort();
+ const pending=visibleRows.filter(x=>x.record_status==='unreviewed').length;
  const platformSummary=platforms.map(platform=>{
-  const list=rows.filter(x=>platformOf(x)===platform);
+  const list=visibleRows.filter(x=>platformOf(x)===platform);
   const byCategory=Object.fromEntries(categories.map(category=>[category,list.filter(x=>classify(x)===category).reduce((n,x)=>n+Number(x.amount||0),0)]));
   return {platform,total:list.reduce((n,x)=>n+Number(x.amount||0),0),count:list.length,...byCategory};
  }).filter(x=>x.count>0);
  const monthlyPlatform=months.map(month=>{
-  const list=rows.filter(x=>x.month_start===month);
+  const list=visibleRows.filter(x=>x.month_start===month);
   return {month,...Object.fromEntries(platforms.map(platform=>[platform,list.filter(x=>platformOf(x)===platform).reduce((n,x)=>n+Number(x.amount||0),0)])),total:list.reduce((n,x)=>n+Number(x.amount||0),0)};
  });
  return <div className="finance-dashboard">
