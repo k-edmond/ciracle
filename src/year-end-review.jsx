@@ -341,6 +341,41 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         </div>
         <p>{tr('广告投入、平台扣费/服务费及第三方客服三项分列管理，年度合计不得突破74.47万元。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용을 각각 구분 관리하되 연간 합계 74.47만 위안을 초과할 수 없습니다. 이 기준의 예상 세전이익은 약 47.49만 위안, 세전이익률은 9.56%입니다.')}</p>
       </div>
+      <div style={{marginTop:24,padding:"22px 24px",border:"1px solid #e7e8ec",borderRadius:14,background:"linear-gradient(180deg,#fff 0%,#fbfbfc 100%)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:16,flexWrap:"wrap",marginBottom:16}}>
+          <div style={{fontSize:15,fontWeight:700,color:"#252a34"}}>{tr('广告投入与利润空间管理','광고비 투입 및 이익 여력 관리')}</div>
+          <div style={{display:"flex",gap:18,flexWrap:"wrap",fontSize:12}}>
+            <span style={{color:"#b45309"}}>{tr('广告盈亏平衡上限','광고비 손익분기 상한')} <b style={{fontSize:17}}>25%</b></span>
+            <span style={{color:"#16845b"}}>{tr('2027年广告预算','2027년 광고 예산')} <b style={{fontSize:17}}>15%</b></span>
+          </div>
+        </div>
+        <div role="img" aria-label="Revenue allocation: product cost 29%, customer service 1%, platform fees 10%, warehousing and logistics 20%, management expenses 15%, planned advertising 15%, retained profit 10%" style={{display:"flex",height:30,width:"100%",overflow:"hidden",borderRadius:7,background:"#edf0f3"}}>
+          <div style={{width:"29%",background:"#667085"}}/>
+          <div style={{width:"1%",background:"#a0a8b5"}}/>
+          <div style={{width:"10%",background:"#8a95a5"}}/>
+          <div style={{width:"20%",background:"#a8b0bc"}}/>
+          <div style={{width:"15%",background:"#c2c8d0"}}/>
+          <div style={{width:"15%",background:"#27966b"}}/>
+          <div style={{width:"10%",background:"#e8edf0"}}/>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:"11px 18px",marginTop:17}}>
+          {[
+            ['产品成本','제품원가','29%','#667085'],
+            ['客服费用','고객서비스비','1%','#a0a8b5'],
+            ['平台费用','플랫폼 비용','10%','#8a95a5'],
+            ['仓储物流','창고·물류비','20%','#a8b0bc'],
+            ['管理费用','관리비','15%','#c2c8d0'],
+            ['计划广告投入','계획 광고비','15%','#27966b'],
+            ['利润预留空间','이익 확보 여력','10%','#d6dde2']
+          ].map(([zh,kr,value,color])=><div key={zh} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:"#596273"}}>
+            <i style={{display:"inline-block",width:9,height:9,borderRadius:2,background:color,flexShrink:0}}/>
+            <span style={{flex:1}}>{tr(zh,kr)}</span><b style={{color:"#252a34",fontSize:13}}>{value}</b>
+          </div>)}
+        </div>
+        <p style={{margin:"18px 0 0",paddingTop:14,borderTop:"1px solid #eceef1",fontSize:13,lineHeight:1.7,fontWeight:600,color:"#303744"}}>
+          {tr('盈亏平衡上限25%，2027年广告预算控制在15%以内，预留10个百分点的利润空间。','손익분기 광고비 상한은 25%이며, 2027년 광고 예산은 15% 이내로 관리해 10%p의 이익 여력을 확보합니다.')}
+        </p>
+      </div>
     </Section>
 
     <div className="yer-closing"><div>{tr('2027，不是一个人的目标，而是整个团队共同完成的经营结果。','2027년의 목표는 한 사람의 목표가 아니라, 팀 전체가 함께 만들어야 할 경영 성과입니다.')}</div><p>{tr('每个人的细致工作，最终都会成为公司的竞争力。','각자의 꼼꼼한 업무가 모여 회사의 경쟁력이 됩니다.')}</p></div>
