@@ -67,7 +67,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         supabase.rpc('get_management_overview_data'),
         supabase.rpc('get_platform_expense_items'),
         supabase.from('inventory_balances').select('as_of_date,product_code,product_name,closing_qty,unit_cost,inventory_value,source_file_name').lte('as_of_date',new Date().toISOString().slice(0,10)).order('as_of_date',{ascending:false}).limit(1000),
-        supabase.from('v_platform_monthly_product_cost_actual').select('month_start,platform,sales_revenue,sales_cost,sales_gross_profit').gte('month_start','2026-01-01').lte('month_start','2026-12-31')
+        supabase.rpc('get_management_platform_monthly_product_cost_actual')
       ]);
       const {data,error:loadError}=overviewResult;
       if(!alive)return;
