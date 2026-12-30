@@ -332,14 +332,14 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
         </tbody></table>
       </div>
       <div className="yer-control-card">
-        <div className="yer-control-head"><div><small>🎯 {tr('线上运营费用控制线','온라인 운영비 통제 기준')}</small><strong>{fmtWan(budget.ownSpend)}</strong><span>{tr('年度销售目标的15.0% · 三项合计硬性上限','연간 매출 목표의 15.0% · 3개 항목 합산 상한')}</span></div><div className="yer-control-rate"><b>15.0%</b><small>{tr('年度销售额占比上限','연간 매출 대비 상한')}</small></div></div>
-        <div className="yer-control-bar"><i style={{width:'100%'}}/></div>
-        <div className="yer-control-items">
-          <div><span>{tr('线上广告投入','온라인 광고비')}</span><b>{fmtWan(budget.ads)}</b><i><em style={{width:(budget.ads/budget.ownSpend*100)+'%'}}/></i><small>{(budget.ads/budget.ownSpend*100).toFixed(1)}%</small></div>
-          <div><span>{tr('平台扣费/服务费','플랫폼 수수료·서비스비')}</span><b>{fmtWan(budget.platform)}</b><i><em style={{width:(budget.platform/budget.ownSpend*100)+'%'}}/></i><small>{(budget.platform/budget.ownSpend*100).toFixed(1)}%</small></div>
-          <div><span>{tr('第三方客服','제3자 고객서비스')}</span><b>{fmtWan(budget.service)}</b><i><em style={{width:(budget.service/budget.ownSpend*100)+'%'}}/></i><small>{(budget.service/budget.ownSpend*100).toFixed(1)}%</small></div>
+        <div className="yer-control-head">
+          <div><small>🎯 {tr('线上平台销售目标','온라인 플랫폼 매출 목표')}</small><strong>{fmtWan(budget.onlineSales)}</strong><span>{tr('2027年度平台销售目标合计','2027년 플랫폼 매출 목표 합계')}</span></div>
+          <div className="yer-control-rate"><b>15.0%</b><small>{tr('广告投入比例上限','광고비 집행 상한 비율')}</small></div>
         </div>
-        <p>{tr('广告投入、平台扣费/服务费及第三方客服三项分列管理，年度合计不得突破74.47万元。按此口径测算，预算税前利润约47.49万元，税前利润率9.56%。','광고비·플랫폼 수수료/서비스비·제3자 고객서비스 비용을 각각 구분 관리하되 연간 합계 74.47만 위안을 초과할 수 없습니다. 이 기준의 예상 세전이익은 약 47.49만 위안, 세전이익률은 9.56%입니다.')}</p>
+        <div className="yer-control-bar"><i style={{width:'15%'}}/></div>
+        <div className="yer-control-items">
+          <div><span>{tr('年度广告投入上限','연간 광고집행 상한')}</span><b>{fmtWan(budget.onlineSales*0.15)}</b><i><em style={{width:'100%'}}/></i><small>{tr('平台销售目标 × 15.0%','플랫폼 매출 목표 × 15.0%')}</small></div>
+        </div>
       </div>
       <div style={{marginTop:24,padding:"22px 24px",border:"1px solid #e7e8ec",borderRadius:14,background:"linear-gradient(180deg,#fff 0%,#fbfbfc 100%)"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:16,flexWrap:"wrap",marginBottom:16}}>
