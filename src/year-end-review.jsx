@@ -176,7 +176,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     sales:496.4697,cost:188.5567,gross:307.9133,margin:62.0205,
     admin:113.28,logistics:59.576364,ads:45.799485,platform:26.27097,service:2.4,
     exhibition:3.5,travel:3.6,testing:3.6,finance:2.4,expenses:260.426819,profit:47.486481,
-    ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:262.7097
+    ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:112.71
   };
   const annualForecast=actual?{
     decemberRevenue:200000,decemberCost:70000,decemberPeriodExpenses:180000,
@@ -333,7 +333,7 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
       </div>
       <div className="yer-control-card">
         <div className="yer-control-head">
-          <div><small>🎯 {tr('线上平台销售目标','온라인 플랫폼 매출 목표')}</small><strong>{fmtWan(budget.onlineSales)}</strong><span>{tr('2027年度平台销售目标合计','2027년 플랫폼 매출 목표 합계')}</span></div>
+          <div><small>🎯 {tr('线上平台销售目标','온라인 플랫폼 매출 목표')}</small><strong>{fmtWan(budget.onlineSales)}</strong><span>{tr('2027年四个平台销售目标合计（不含维C跨境）','2027년 4개 플랫폼 매출 목표 합계(비타민C 크로스보더 제외')}</span></div>
           <div className="yer-control-rate"><b>15.0%</b><small>{tr('广告投入比例上限','광고비 집행 상한 비율')}</small></div>
         </div>
         <div className="yer-control-bar"><i style={{width:'15%'}}/></div>
