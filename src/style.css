@@ -498,3 +498,13 @@ button.danger.secondary{background:#fff;border:1px solid #e2c4c9;color:#a92d3d}
 .yer-period-tabs button.active{border-color:var(--accent,#9b5965);background:var(--surface-soft,#f7f7f8);font-weight:650}
 .section-actions{display:flex;align-items:center;gap:8px}
 @media(max-width:760px){.yer-period-controls,.section-actions{width:100%}.yer-period-controls select,.section-actions select{flex:1}.yer-period-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.yer-period-tabs button{padding:8px 6px;font-size:12px}}
+
+/* Employee annual report viewer */
+.employee-report-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.employee-report-tabs button{display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;padding:16px 18px;border:1px solid var(--line,#e5e7eb);border-radius:12px;background:var(--surface,#fff);color:inherit;cursor:pointer}
+.employee-report-tabs button b{font-size:16px}
+.employee-report-tabs button small{font-size:12px;color:var(--muted,#777);line-height:1.5}
+.employee-report-tabs button.active{border-color:#252525;background:#f6f6f4}
+.employee-report-document{margin-top:16px}
+.employee-report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.9 inherit;color:var(--text,#222);margin:0;padding:8px 2px}
+@media(max-width:760px){.employee-report-tabs{grid-template-columns:1fr}.employee-report-tabs button{padding:13px 15px}}
