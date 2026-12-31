@@ -179,12 +179,12 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
     ownSpend:74.470455,benchmark:74.470455,gap:0,onlineSales:112.71
   };
   const annualForecast=actual?{
-    decemberRevenue:200000,decemberCost:70000,decemberPeriodExpenses:180000,
-    revenue:actual.revenue+200000,cost:actual.cost+70000,
-    gross:actual.revenue+200000-(actual.cost+70000),
+    decemberRevenue:210000,decemberCost:116000,decemberPeriodExpenses:180000,
+    revenue:actual.revenue+210000,cost:actual.cost+116000,
+    gross:actual.revenue+210000-(actual.cost+116000),
     selling:actual.expenseByCategory.sales,admin:actual.expenseByCategory.admin,finance:actual.expenseByCategory.finance,
     periodExpenses:actual.expenseTotal+180000,
-    profitBeforeTax:actual.revenue+200000-(actual.cost+70000)-actual.expenseTotal-180000
+    profitBeforeTax:actual.revenue+210000-(actual.cost+116000)-actual.expenseTotal-180000
   }:null;
   const fmtWan=v=>'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+'万';
   return <div className="year-end-review">
@@ -199,25 +199,25 @@ export default function YearEndReview({supabase,lang='zh',productSpecFor}) {
 
     <Section number="01" title={tr('2026年经营回顾','2026년 경영 현황')} subtitle={tr('先看经营结果，再看结果背后的管理改善。','실적뿐 아니라 그 실적을 뒷받침한 관리 개선도 함께 봅니다.')}>
       {loading?<div className="yer-loading">{tr('正在读取金蝶年度数据…','金蝶 연간 데이터를 불러오는 중…')}</div>:error?<div className="error">{error}</div>:<div className="yer-metrics">
-        <Metric label={tr('全年预计营业收入','연간 예상 매출')} value={fmtWan(moneyWan(annualForecast?.revenue))} sub={tr('1—11月实际 + 12月预计20万元','1~11월 실적 + 12월 예상 20만 위안')} accent/>
-        <Metric label={tr('全年预计营业成本','연간 예상 매출원가')} value={fmtWan(moneyWan(annualForecast?.cost))} sub={tr('1—11月实际 + 12月预计7万元','1~11월 실적 + 12월 예상 7만 위안')}/>
+        <Metric label={tr('全年预计营业收入','연간 예상 매출')} value={fmtWan(moneyWan(annualForecast?.revenue))} sub={tr('1—11月实际 + 12月预计21万元','1~11월 실적 + 12월 예상 21만 위안')} accent/>
+        <Metric label={tr('全年预计营业成本','연간 예상 매출원가')} value={fmtWan(moneyWan(annualForecast?.cost))} sub={tr('1—11月实际 + 12月预计11.6万元','1~11월 실적 + 12월 예상 11.6만 위안')}/>
         <Metric label={tr('全年预计期间费用','연간 예상 기간비용')} value={fmtWan(moneyWan(annualForecast?.periodExpenses))} sub={tr('1—11月已核对 + 12月预计18万元','1~11월 확인분 + 12월 예상 18만 위안')}/>
         <Metric label={tr('全年预计税前利润','연간 예상 세전이익')} value={fmtWan(moneyWan(annualForecast?.profitBeforeTax))} sub={tr('营业收入 − 营业成本 − 期间费用','매출 − 매출원가 − 기간비용')} accent/>
       </div>}
       {!loading&&!error&&annualForecast&&<div className="yer-pnl-wrap">
         <div className="yer-pnl-heading"><b>📊 {tr('2026年度预计损益表','2026년 연간 예상 손익계산서')}</b><span>{tr('人民币 · 不含增值税 · 单位：万元','위안화 · 부가세 제외 · 단위: 만 위안')}</span></div>
         <table className="yer-pnl-table"><thead><tr><th>{tr('损益项目','손익 항목')}</th><th>{tr('1—11月实际','1~11월 실적')}</th><th>{tr('12月预计','12월 예상')}</th><th>{tr('全年预计','연간 예상')}</th></tr></thead><tbody>
-          <tr className="major"><td>{tr('营业收入','매출액')}</td><td>{fmtWan(moneyWan(actual.revenue))}</td><td>{fmtWan(20)}</td><td>{fmtWan(moneyWan(annualForecast.revenue))}</td></tr>
-          <tr><td>{tr('营业成本','매출원가')}</td><td>{fmtWan(moneyWan(actual.cost))}</td><td>{fmtWan(7)}</td><td>{fmtWan(moneyWan(annualForecast.cost))}</td></tr>
-          <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(moneyWan(actual.gross))}</td><td>{fmtWan(13)}</td><td>{fmtWan(moneyWan(annualForecast.gross))}</td></tr>
+          <tr className="major"><td>{tr('营业收入','매출액')}</td><td>{fmtWan(moneyWan(actual.revenue))}</td><td>{fmtWan(21)}</td><td>{fmtWan(moneyWan(annualForecast.revenue))}</td></tr>
+          <tr><td>{tr('营业成本','매출원가')}</td><td>{fmtWan(moneyWan(actual.cost))}</td><td>{fmtWan(11.6)}</td><td>{fmtWan(moneyWan(annualForecast.cost))}</td></tr>
+          <tr className="major"><td>{tr('毛利润','매출총이익')}</td><td>{fmtWan(moneyWan(actual.gross))}</td><td>{fmtWan(9.4)}</td><td>{fmtWan(moneyWan(annualForecast.gross))}</td></tr>
           <tr><td>{tr('销售费用','판매비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.sales))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.selling))}</td></tr>
           <tr><td>{tr('管理费用','관리비')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.admin))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.admin))}</td></tr>
           <tr><td>{tr('财务费用','재무비용')}</td><td>{fmtWan(moneyWan(actual.expenseByCategory.finance))}</td><td>—</td><td>{fmtWan(moneyWan(annualForecast.finance))}</td></tr>          <tr><td>{tr('12月期间费用预计（销售/管理/财务）','12월 기간비용 예상(판매/관리/재무)')}</td><td>—</td><td>{fmtWan(18)}</td><td>{fmtWan(18)}</td></tr>
           <tr className="total"><td>{tr('期间费用合计','기간비용 합계')}</td><td>{fmtWan(moneyWan(actual.expenseTotal))}</td><td>{fmtWan(18)}</td><td>{fmtWan(moneyWan(annualForecast.periodExpenses))}</td></tr>
-          <tr className="result"><td>{tr('税前利润','세전이익')}</td><td>{fmtWan(moneyWan(actual.operatingProfit))}</td><td>{fmtWan(-5)}</td><td>{fmtWan(moneyWan(annualForecast.profitBeforeTax))}</td></tr>
+          <tr className="result"><td>{tr('税前利润','세전이익')}</td><td>{fmtWan(moneyWan(actual.operatingProfit))}</td><td>{fmtWan(-8.6)}</td><td>{fmtWan(moneyWan(annualForecast.profitBeforeTax))}</td></tr>
         </tbody></table>
       </div>}
-      <div className="yer-note">{tr('统计口径：复用月度韩国会议的金蝶销售利润表及费用核对规则；仅纳入销售费用、管理费用、财务费用三项均已核对的月份。12月不采用未最终确认的导入值，按管理层预计：销售收入20万元、营业成本7万元、销售/管理/财务费用合计18万元，预计当月亏损5万元。','집계 기준: 월간 한국회의의 金蝶 판매이윤표와 비용 대조 로직을 그대로 적용합니다. 판매비·관리비·재무비 3개 항목이 모두 확인된 월만 반영합니다. 12월은 확정 전 업로드 수치를 사용하지 않고 매출 20만 위안, 매출원가 7만 위안, 판매·관리·재무비 합계 18만 위안으로 예상해 당월 5만 위안 손실로 계산합니다.')}</div>
+      <div className="yer-note">{tr('统计口径：复用月度韩国会议的金蝶销售利润表及费用核对规则；仅纳入销售费用、管理费用、财务费用三项均已核对的月份。12月不采用未最终确认的导入值，按管理层预计：销售收入21万元、营业成本11.6万元、销售/管理/财务费用合计18万元，预计当月亏损8.6万元。','집계 기준: 월간 한국회의의 金蝶 판매이윤표와 비용 대조 로직을 그대로 적용합니다. 판매비·관리비·재무비 3개 항목이 모두 확인된 월만 반영합니다. 12월은 확정 전 업로드 수치를 사용하지 않고 매출 21만 위안, 매출원가 11.6만 위안, 판매·관리·재무비 합계 18만 위안으로 예상해 당월 8.6만 위안 손실로 계산합니다.')}</div>
       {!loading&&!error&&<div className="yer-actual-foot">
         <span>{tr('销售数据覆盖','매출 데이터 기간')}：{actual?.salesMonths||0}{tr('个月','개월')}</span>
         <span>{tr('费用完整核对','비용 완전 대조')}：{actual?.expenseMonths||0}{tr('个月','개월')}</span>
